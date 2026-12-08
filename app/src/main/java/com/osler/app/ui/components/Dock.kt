@@ -46,7 +46,6 @@ val DockBottomMargin = 10.dp
 @Composable
 fun OslerDock(
     selected: TopDest,
-    badges: Map<TopDest, Int>,
     onSelect: (TopDest) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -60,14 +59,14 @@ fun OslerDock(
     ) {
         Row(Modifier.fillMaxSize().padding(6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
             TopDest.entries.forEach { d ->
-                DockItem(d, d == selected, badges[d], onSelect, Modifier.weight(if (d == selected) 1.3f else 1f).fillMaxHeight())
+                DockItem(d, d == selected, onSelect, Modifier.weight(if (d == selected) 1.3f else 1f).fillMaxHeight())
             }
         }
     }
 }
 
 @Composable
-private fun DockItem(dest: TopDest, on: Boolean, badge: Int?, onSelect: (TopDest) -> Unit, modifier: Modifier) {
+private fun DockItem(dest: TopDest, on: Boolean, onSelect: (TopDest) -> Unit, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
     val tint = if (on) cs.onPrimaryContainer else cs.onSurfaceVariant
     val bg by animateColorAsState(if (on) cs.primaryContainer else Color.Transparent, label = "dock-bg")
@@ -77,11 +76,7 @@ private fun DockItem(dest: TopDest, on: Boolean, badge: Int?, onSelect: (TopDest
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             CompositionLocalProviderTint(tint) {
-                if (badge != null && badge > 0) {
-                    BadgedBox({ Badge(containerColor = cs.primary, contentColor = cs.onPrimary) { Text(if (badge > 99) "99+" else "$badge") } }) {
-                        Icon(dest.icon, dest.label, Modifier.size(24.dp))
-                    }
-                } else Icon(dest.icon, dest.label, Modifier.size(24.dp))
+                Icon(dest.icon, dest.label, Modifier.size(24.dp))
             }
             Text(dest.label, color = tint, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
         }

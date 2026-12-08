@@ -65,7 +65,11 @@ private fun countLabel(count: Int): String =
 
 /** Level 1 — installed question packs. */
 @Composable
-fun QBankScreen(onOpen: (String) -> Unit, onImport: () -> Unit, compact: Boolean = false) {
+fun QBankScreen(
+    onOpen: (String) -> Unit,
+    onReview: () -> Unit = {},
+    compact: Boolean = false,
+) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     // The catalog is cached after the first scan, so this usually resolves in a few milliseconds.
@@ -108,8 +112,8 @@ fun QBankScreen(onOpen: (String) -> Unit, onImport: () -> Unit, compact: Boolean
         } else {
             item { BankTotals(list.size, total, done, list.sumOf { it.correct }) }
         }
+        item { ReviewCard(review.values.sum(), onReview, "across your banks", Modifier.padding(top = 2.dp)) }
         item { BankSearch(query, { query = it }, Modifier.padding(top = 2.dp)) }
-        item { SectionHeader("Your packs", Modifier.padding(top = if (compact) 2.dp else 6.dp), "Import", onImport) }
         if (filtered.isEmpty()) {
             item {
                 Text(
@@ -407,10 +411,9 @@ private fun NoBanks(onImport: () -> Unit) {
             IconChip(Icons.AutoMirrored.Rounded.MenuBook, Tone.Teal, size = 56.dp, radius = 20.dp)
             Text("No question banks", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
             Text(
-                "Import a resource pack to add question banks.",
+                "Import a resource pack from Home or More to add question banks.",
                 Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
             )
-            PillButton("Import a pack", onImport, Modifier.fillMaxWidth().padding(top = 16.dp))
         }
     }
 }
@@ -535,11 +538,11 @@ fun SubjectsScreen(
 
 /** Shown on a bank's own screen when it has incorrect answers waiting to be reattempted. */
 @Composable
-private fun ReviewCard(count: Int, onClick: () -> Unit) {
+private fun ReviewCard(count: Int, onClick: () -> Unit, scope: String = "in this bank", modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
     val rose = LocalOsler.current.tones.rose
     Surface(
-        onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+        onClick, modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
         color = rose.copy(alpha = .10f), border = BorderStroke(1.dp, rose.copy(alpha = .45f)),
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -547,8 +550,12 @@ private fun ReviewCard(count: Int, onClick: () -> Unit) {
                 Icon(Icons.Rounded.Replay, null, tint = rose)
             }
             Column(Modifier.weight(1f)) {
-                Text("Review needed", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
-                Text("$count incorrect question${if (count == 1) "" else "s"} in this bank", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                Text(if (count > 0) "Review needed" else "Review", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                Text(
+                    if (count > 0) "$count incorrect question${if (count == 1) "" else "s"} $scope"
+                    else "Wrong answers, highlights and notes",
+                    style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+                )
             }
             Text("Reattempt", style = MaterialTheme.typography.labelLarge, color = rose, fontWeight = FontWeight.SemiBold)
         }

@@ -298,7 +298,7 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                 val alreadyAnswered = session.chosen != null
                 val right = session.submit()
                 if (!alreadyAnswered && session.chosen != null) {
-                    progress.record(session.folder, question.id, right)
+                    progress.record(session.folder, question.id, right, session.chosen)
                 }
             },
             onNext = { if (!session.advance()) onFinish() },

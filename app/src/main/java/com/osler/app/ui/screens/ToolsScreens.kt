@@ -1,5 +1,8 @@
 package com.osler.app.ui.screens
 
+import android.view.ViewGroup
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -16,35 +19,55 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.osler.app.data.CalcDef
 import com.osler.app.data.CalcField
 import com.osler.app.data.CalcFieldType
 import com.osler.app.data.Calculators
+import com.osler.app.data.LexiCalcDetail
+import com.osler.app.data.LexiCalcSummary
+import com.osler.app.data.LexiCalculatorRepository
 import com.osler.app.data.Tone
 import com.osler.app.ui.components.*
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val CalcTones = listOf(Tone.Blue, Tone.Teal, Tone.Violet, Tone.Amber, Tone.Green, Tone.Rose)
 
 private fun calcTone(key: String): Tone = CalcTones[(key.hashCode() and Int.MAX_VALUE) % CalcTones.size]
 
-/** Tools tab: every calculator, grouped and searchable. Works offline on a fresh install. */
+/** Tools tab: native quick calculators plus the full bundled Lexicom calculator pack. */
 @Composable
 fun ToolsScreen(onOpen: (String) -> Unit) {
+    val context = LocalContext.current
     var query by rememberSaveable { mutableStateOf("") }
     val term = query.trim()
-    val matches = remember(term) {
+    val lexi by produceState<List<LexiCalcSummary>>(initialValue = emptyList(), context) {
+        value = withContext(Dispatchers.IO) { runCatching { LexiCalculatorRepository(context).list() }.getOrDefault(emptyList()) }
+    }
+    val nativeMatches = remember(term) {
         if (term.isEmpty()) Calculators.all
         else Calculators.all.filter {
             it.name.contains(term, true) || it.desc.contains(term, true) || it.group.contains(term, true)
         }
     }
+    val lexiMatches = remember(term, lexi) {
+        if (term.isEmpty()) lexi
+        else lexi.filter { it.title.contains(term, true) || it.category.contains(term, true) }
+    }
+    val total = Calculators.all.size + lexi.size
     TopLevelScreen(
         "Tools",
-        subtitle = if (term.isEmpty()) "${Calculators.all.size} clinical calculators" else "${matches.size} matching calculators",
+        subtitle = when {
+            term.isEmpty() && lexi.isEmpty() -> "${Calculators.all.size} clinical calculators"
+            term.isEmpty() -> "$total clinical calculators"
+            else -> "${nativeMatches.size + lexiMatches.size} matching calculators"
+        },
     ) {
         item {
             OutlinedTextField(
@@ -68,7 +91,7 @@ fun ToolsScreen(onOpen: (String) -> Unit) {
                 ),
             )
         }
-        if (matches.isEmpty()) {
+        if (nativeMatches.isEmpty() && lexiMatches.isEmpty()) {
             item {
                 Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     IconChip(Icons.Rounded.Calculate, Tone.Blue, size = 48.dp, radius = 18.dp)
@@ -76,11 +99,23 @@ fun ToolsScreen(onOpen: (String) -> Unit) {
                 }
             }
         } else {
-            val sections = matches.groupBy { it.group }.toList()
-            sections.forEach { (group, defs) ->
-                item { SectionHeader(group, Modifier.padding(top = 4.dp)) }
-                items(defs, key = { it.id }) { def ->
-                    NavRow(Icons.Rounded.Calculate, calcTone(def.id), def.name, def.desc, onClick = { onOpen(def.id) })
+            if (nativeMatches.isNotEmpty()) {
+                val sections = nativeMatches.groupBy { it.group }.toList()
+                sections.forEach { (group, defs) ->
+                    item { SectionHeader(group, Modifier.padding(top = 4.dp)) }
+                    items(defs, key = { "n_${it.id}" }) { def ->
+                        NavRow(Icons.Rounded.Calculate, calcTone(def.id), def.name, def.desc, onClick = { onOpen(def.id) })
+                    }
+                }
+            }
+            if (lexiMatches.isNotEmpty()) {
+                if (nativeMatches.isNotEmpty()) item { SectionLabel("Lexicom calculators", Modifier.padding(top = 10.dp)) }
+                val sections = lexiMatches.groupBy { it.category }.toList().sortedBy { it.first.lowercase(Locale.US) }
+                sections.forEach { (group, defs) ->
+                    item { SectionHeader(group, Modifier.padding(top = 4.dp)) }
+                    items(defs, key = { "lx_${it.id}" }) { def ->
+                        NavRow(Icons.Rounded.Calculate, calcTone("lexi_${def.id}"), def.title, "Lexicom calculator", onClick = { onOpen("lexi:${def.id}") })
+                    }
                 }
             }
         }
@@ -93,22 +128,88 @@ private fun trimNumber(value: Double): String =
 
 private fun parseNumber(text: String): Double? = text.trim().replace(',', '.').toDoubleOrNull()
 
-/** Calculator detail: number fields, option chips, live result and the interpretation bands. */
+/** Calculator detail: native calculators keep the form UI; Lexicom calculators render the bundled pack. */
 @Composable
 fun CalculatorScreen(id: String, onBack: () -> Unit) {
-    val def = remember(id) { Calculators.byId(id) }
-    if (def == null) {
-        Column(Modifier.fillMaxSize()) {
-            BackBar("Calculator", onBack)
-            Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                IconChip(Icons.Rounded.Calculate, Tone.Blue, size = 52.dp, radius = 18.dp)
-                Text("Calculator not found", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium)
-                Text("This calculator isn't part of this build.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-            }
-        }
+    if (id.startsWith("lexi:")) {
+        val docId = id.removePrefix("lexi:").toIntOrNull()
+        if (docId == null) { MissingCalculator(onBack); return }
+        LexiCalculatorBody(docId, onBack)
         return
     }
+    val def = remember(id) { Calculators.byId(id) }
+    if (def == null) { MissingCalculator(onBack); return }
     CalculatorBody(def, onBack)
+}
+
+@Composable
+private fun MissingCalculator(onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        BackBar("Calculator", onBack)
+        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            IconChip(Icons.Rounded.Calculate, Tone.Blue, size = 52.dp, radius = 18.dp)
+            Text("Calculator not found", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium)
+            Text("This calculator isn't part of this build.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+private fun LexiCalculatorBody(docId: Int, onBack: () -> Unit) {
+    val context = LocalContext.current
+    var detail by remember(docId) { mutableStateOf<LexiCalcDetail?>(null) }
+    var loaded by remember(docId) { mutableStateOf(false) }
+    LaunchedEffect(docId) {
+        detail = withContext(Dispatchers.IO) { runCatching { LexiCalculatorRepository(context).detail(docId) }.getOrNull() }
+        loaded = true
+    }
+    Column(Modifier.fillMaxSize()) {
+        BackBar(detail?.title ?: "Calculator", onBack)
+        when {
+            !loaded -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp, color = MaterialTheme.colorScheme.primary)
+            }
+            detail == null -> MissingCalculatorContent()
+            else -> {
+                val d = detail!!
+                if (d.category.isNotBlank()) {
+                    Text(
+                        d.category,
+                        Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                AndroidView(
+                    factory = { ctx ->
+                        WebView(ctx).apply {
+                            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.builtInZoomControls = true
+                            settings.displayZoomControls = false
+                            settings.loadWithOverviewMode = true
+                            settings.useWideViewPort = true
+                            webViewClient = WebViewClient()
+                        }
+                    },
+                    update = { webView ->
+                        webView.loadDataWithBaseURL("https://lexicomp.local/", d.pageHtml, "text/html", "utf-8", null)
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MissingCalculatorContent() {
+    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        IconChip(Icons.Rounded.Calculate, Tone.Blue, size = 52.dp, radius = 18.dp)
+        Text("Calculator not found", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium)
+        Text("This calculator isn't part of this build.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+    }
 }
 
 @Composable

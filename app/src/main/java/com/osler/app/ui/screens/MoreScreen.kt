@@ -7,13 +7,10 @@ import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.osler.app.BuildConfig
 import com.osler.app.data.Tone
 import com.osler.app.ui.components.*
 
@@ -29,8 +26,7 @@ fun MoreScreen(
     onReview: () -> Unit = {},
     onFlashcards: () -> Unit = {},
 ) {
-    val cs = MaterialTheme.colorScheme
-    TopLevelScreen("More", subtitle = "Packs, settings and about") {
+    TopLevelScreen("More", subtitle = "Study, packs and settings") {
         item { SectionLabel("Study", Modifier.padding(top = 12.dp)) }
         item {
             NavRow(
@@ -42,7 +38,7 @@ fun MoreScreen(
         item {
             NavRow(
                 Icons.Rounded.Style, Tone.Violet,
-                "Flashcards", "Decks from your library",
+                "Flashcards", "Spaced review of questions you got wrong",
                 onFlashcards,
             )
         }
@@ -69,25 +65,6 @@ fun MoreScreen(
                 "Settings", "Appearance, question bank style and behaviour",
                 onSettings,
             )
-        }
-        item {
-            HairlineCard(padding = 18.dp) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    BrandMark(size = 34.dp)
-                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                        Text("Osler", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
-                        Text(
-                            "Version ${BuildConfig.VERSION_NAME} · AGPL-3.0",
-                            style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
-                        )
-                    }
-                }
-                Text(
-                    "An offline study shelf for the packs you own. Everything stays on this device.",
-                    Modifier.padding(top = 12.dp),
-                    style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
-                )
-            }
         }
     }
 }

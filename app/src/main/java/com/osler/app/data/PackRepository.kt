@@ -278,11 +278,27 @@ class PackRepository(context: Context) {
             }
             val field = tableName(db, "field")
             if (field != null) {
+                val labels = viewFieldLabels(db)
                 val body = StringBuilder()
                 db.rawQuery(
-                    "SELECT content FROM \"$field\" WHERE document_id = ? ORDER BY CASE WHEN fieldtype_id = 14 THEN 0 ELSE 1 END, id",
+                    """
+                    SELECT fieldtype_id, content FROM "$field"
+                    WHERE document_id = ?
+                    ORDER BY CASE WHEN fieldtype_id = 14 THEN 0 ELSE 1 END, id
+                    """.trimIndent(),
                     arrayOf(docId.toString()),
-                ).use { c -> while (c.moveToNext()) body.append(cleanHtml(c.getString(0))).append("\n\n") }
+                ).use { c ->
+                    while (c.moveToNext()) {
+                        val typeId = c.getInt(0)
+                        val text = cleanHtml(c.getString(1))
+                        if (text.isBlank()) continue
+                        val label = labels[typeId].orEmpty()
+                        // Skip repeating the title as a "Name" field body.
+                        if (typeId == 14 && text.equals(title, ignoreCase = true)) continue
+                        if (label.isNotBlank() && typeId != 14) body.append(label).append("\n")
+                        body.append(text).append("\n\n")
+                    }
+                }
                 if (body.isNotBlank()) return@withDb LibraryDoc(docId, title, body.toString().trim())
             }
             return@withDb LibraryDoc(docId, title, "")
@@ -290,19 +306,49 @@ class PackRepository(context: Context) {
         val diagnoses = tableName(db, "Diagnoses")
         if (diagnoses != null && tableName(db, "Documents") != null) {
             var title = ""
-            var moduleId = -1
-            db.rawQuery(
-                "SELECT d.dName, dm.id FROM \"$diagnoses\" d LEFT JOIN DiagnosesModules dm ON dm.diagnosisId = d.id WHERE d.id = ? ORDER BY dm.id LIMIT 1",
-                arrayOf(docId.toString()),
-            ).use { c -> if (c.moveToFirst()) { title = cleanHtml(c.getString(0)); moduleId = if (c.isNull(1)) -1 else c.getInt(1) } }
+            db.rawQuery("SELECT dName FROM \"$diagnoses\" WHERE id = ?", arrayOf(docId.toString())).use { c ->
+                if (c.moveToFirst()) title = cleanHtml(c.getString(0))
+            }
             val body = StringBuilder()
-            if (moduleId > 0) {
+            val moduleIds = mutableListOf<Pair<Int, String>>()
+            val hasModules = tableName(db, "Modules") != null
+            val modSql = if (hasModules) {
+                "SELECT dm.id, m.longName FROM DiagnosesModules dm LEFT JOIN Modules m ON m.id = dm.moduleId WHERE dm.diagnosisId = ? ORDER BY dm.id"
+            } else {
+                "SELECT id, '' FROM DiagnosesModules WHERE diagnosisId = ? ORDER BY id"
+            }
+            runCatching {
+                db.rawQuery(modSql, arrayOf(docId.toString())).use { c ->
+                    while (c.moveToNext()) moduleIds += c.getInt(0) to cleanHtml(c.getString(1))
+                }
+            }
+            if (moduleIds.isEmpty()) {
+                // Fallback: some VisualDX-shaped DBs may not have DiagnosesModules join shape.
+                runCatching {
+                    db.rawQuery("SELECT id FROM DiagnosesModules WHERE diagnosisId = ? ORDER BY id LIMIT 1", arrayOf(docId.toString())).use { c ->
+                        if (c.moveToFirst()) moduleIds += c.getInt(0) to ""
+                    }
+                }
+            }
+            val images = visualDxImages(db, moduleIds.map { it.first })
+            for ((index, pair) in moduleIds.withIndex()) {
+                val (moduleId, moduleName) = pair
+                if (moduleIds.size > 1 && moduleName.isNotBlank()) {
+                    if (index > 0) body.append("\n")
+                    body.append("Module: ").append(moduleName).append("\n\n")
+                }
                 db.rawQuery("SELECT fieldId, doc FROM Documents WHERE diagnosesModulesId = ? ORDER BY fieldId", arrayOf(moduleId.toString())).use { c ->
                     while (c.moveToNext()) {
                         val label = visualDxField(c.getInt(0))
                         val text = cleanHtml(c.getString(1))
                         if (text.isNotBlank()) body.append(if (label.isEmpty()) "" else "$label\n").append(text).append("\n\n")
                     }
+                }
+                val modImages = images[moduleId].orEmpty()
+                if (modImages.isNotEmpty()) {
+                    body.append("Images\n")
+                    modImages.forEach { img -> body.append("• ").append(img).append("\n") }
+                    body.append("\n")
                 }
             }
             return@withDb LibraryDoc(docId, title, body.toString().trim())
@@ -323,7 +369,20 @@ class PackRepository(context: Context) {
         }
         val document = tableName(db, "document")
         if (document != null) {
-            db.rawQuery("SELECT id, title FROM \"$document\" WHERE title LIKE ? ORDER BY title LIMIT 60", arrayOf(like)).use { c ->
+            val field = tableName(db, "field")
+            val sql = if (field != null) {
+                """
+                SELECT d.id, d.title
+                FROM "$document" d
+                WHERE d.title LIKE ?
+                   OR EXISTS (SELECT 1 FROM "$field" f WHERE f.document_id = d.id AND f.content LIKE ? LIMIT 1)
+                ORDER BY d.title LIMIT 60
+                """.trimIndent()
+            } else {
+                "SELECT id, title FROM \"$document\" WHERE title LIKE ? ORDER BY title LIMIT 60"
+            }
+            val args = if (field != null) arrayOf(like, like) else arrayOf(like)
+            db.rawQuery(sql, args).use { c ->
                 while (c.moveToNext()) out += LibraryDoc(c.getInt(0), cleanHtml(c.getString(1)), "")
             }
             return@withDb out
@@ -337,9 +396,43 @@ class PackRepository(context: Context) {
         out
     } ?: emptyList()
 
+    private fun viewFieldLabels(db: SQLiteDatabase): Map<Int, String> {
+        val viewfield = tableName(db, "viewfield") ?: return emptyMap()
+        val out = mutableMapOf<Int, String>()
+        runCatching {
+            db.rawQuery("SELECT fieldtype_id, label FROM \"$viewfield\" ORDER BY sequence", null).use { c ->
+                while (c.moveToNext()) {
+                    val id = c.getInt(0)
+                    val label = cleanHtml(c.getString(1))
+                    if (label.isNotBlank()) out.putIfAbsent(id, label)
+                }
+            }
+        }
+        return out
+    }
+
+    private fun visualDxImages(db: SQLiteDatabase, moduleIds: List<Int>): Map<Int, List<String>> {
+        if (moduleIds.isEmpty() || tableName(db, "Images") == null) return emptyMap()
+        val out = mutableMapOf<Int, MutableList<String>>()
+        val ids = moduleIds.joinToString(",")
+        runCatching {
+            db.rawQuery("SELECT diagnosesModulesId, imageId, copyRight FROM Images WHERE diagnosesModulesId IN ($ids) ORDER BY imageId", null).use { c ->
+                while (c.moveToNext()) {
+                    val modId = c.getInt(0)
+                    val imageId = c.getString(1).orEmpty().trim()
+                    val copyright = cleanHtml(c.getString(2))
+                    if (imageId.isBlank()) continue
+                    val line = if (copyright.isBlank()) "Image $imageId (Medium/$imageId.jpg)" else "Image $imageId (Medium/$imageId.jpg) — $copyright"
+                    out.getOrPut(modId) { mutableListOf() } += line
+                }
+            }
+        }
+        return out
+    }
+
     private fun visualDxField(id: Int): String = when (id) {
         1 -> "ICD codes"; 2 -> "Synopsis"; 3 -> "Look for"; 4 -> "Diagnostic pearls"
-        5 -> "Differential diagnosis"; 6 -> "Best tests"; 7 -> "Management pearls"
+        5 -> "Differential diagnosis & pitfalls"; 6 -> "Best tests"; 7 -> "Management pearls"
         8 -> "Therapy"; 9 -> "References"; 10 -> "Associated findings"; 11 -> "Associated medications"
         else -> ""
     }

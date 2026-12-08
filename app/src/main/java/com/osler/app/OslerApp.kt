@@ -44,6 +44,7 @@ private object Routes {
     const val Library = "library/{folder}"
     const val Reader = "reader/{folder}/{docId}"
     const val Flashcards = "flashcards/{folder}"
+    const val DueFlashcards = "flashcards-review"
     const val Quiz = "quiz"
     const val Results = "results"
     const val Calc = "calc/{id}"
@@ -64,13 +65,8 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
         if (top != null) lastTop = top
 
         val context = LocalContext.current
-        // Warm the pack catalog once in the background so QBank and Shelf open almost instantly.
+        // The catalog is warmed in the background so QBank, the shelf and the reader open fast.
         LaunchedEffect(Unit) { withContext(Dispatchers.IO) { PackCatalog.prewarm(context) } }
-        // Re-read the cached catalog when the destination changes (an import lands here too). The
-        // scan itself is cached, so this only costs a database read on the first visit.
-        val bankCount by produceState(0, route) {
-            value = withContext(Dispatchers.IO) { PackCatalog.rows(context).count { it.kind.isBank } }
-        }
         val quiz = remember { QuizSession() }
         val scope = rememberCoroutineScope()
         var importUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
@@ -126,7 +122,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onImport = { nav.navigate(Routes.Import) },
                             onResume = { folder -> nav.navigate("bank/$folder") },
                             onReview = { nav.navigate("review/0") },
-                            onFlashcards = { go(TopDest.Library) },
+                            onFlashcards = { nav.navigate(Routes.DueFlashcards) },
                         )
                     }
                     composable(TopDest.Library.route) {
@@ -137,7 +133,11 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                         )
                     }
                     composable(TopDest.QBank.route) {
-                        QBankScreen({ folder -> nav.navigate("bank/$folder") }, { nav.navigate(Routes.Import) }, compact = settings.qbankStyle == 1)
+                        QBankScreen(
+                            { folder -> nav.navigate("bank/$folder") },
+                            onReview = { nav.navigate("review/0") },
+                            compact = settings.qbankStyle == 1,
+                        )
                     }
                     composable(Routes.Bank) { entry ->
                         val folder = entry.arguments?.getString("folder").orEmpty()
@@ -194,6 +194,11 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                         val folder = entry.arguments?.getString("folder").orEmpty()
                         FlashcardScreen(folder) { nav.popBackStack() }
                     }
+                    composable(Routes.DueFlashcards) {
+                        DueFlashcardsScreen(onBack = { nav.popBackStack() }) { folder, qid ->
+                            startReview(folder, listOf(qid), "Question")
+                        }
+                    }
                     composable(TopDest.Tools.route) { ToolsScreen { nav.navigate("calc/$it") } }
                     composable(TopDest.More.route) {
                         MoreScreen(
@@ -201,7 +206,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onModules = { nav.navigate(Routes.Modules) },
                             onImport = { nav.navigate(Routes.Import) },
                             onReview = { nav.navigate("review/0") },
-                            onFlashcards = { go(TopDest.Library) },
+                            onFlashcards = { nav.navigate(Routes.DueFlashcards) },
                         )
                     }
                     composable(Routes.Review) { entry ->
@@ -238,7 +243,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
             }
             AnimatedVisibility(top != null, Modifier.align(Alignment.BottomCenter),
                 enter = slideInVertically(tween(ms)) { it } + fadeIn(tween(ms)), exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(180))) {
-                OslerDock(lastTop, if (bankCount > 0) mapOf(TopDest.QBank to bankCount) else emptyMap(), onSelect = ::go)
+                OslerDock(lastTop, onSelect = ::go)
             }
         }
     }
