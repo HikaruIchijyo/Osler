@@ -21,14 +21,15 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.osler.app.data.PackInfo
+import com.osler.app.data.PackRepository
 import com.osler.app.data.PackStore
 import com.osler.app.data.Tone
 import com.osler.app.ui.components.*
 import com.osler.app.ui.theme.LocalOsler
-import java.io.BufferedInputStream
-import java.io.File
-import java.io.FileOutputStream
-import java.util.zip.ZipInputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private enum class Step { Pick, Importing, Done, Error }
 
@@ -36,37 +37,41 @@ private enum class Step { Pick, Importing, Done, Error }
 @Composable
 fun ImportScreen(onBack: () -> Unit, onOpenQBank: () -> Unit) {
     var step by remember { mutableStateOf(Step.Pick) }
+    var imported by remember { mutableStateOf<PackInfo?>(null) }
+    var questionCount by remember { mutableStateOf(0) }
+    var errorMessage by remember { mutableStateOf("") }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         step = Step.Importing
-        val ok = runCatching {
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                ZipInputStream(BufferedInputStream(input, 1 shl 16)).use { zin ->
-                    var entry = zin.nextEntry
-                    while (entry != null) {
-                        if (!entry.isDirectory) {
-                            val clean = entry.name.replace('\\', '/').trimStart('.', '/')
-                            val target = File(PackStore(context).root, clean).apply { parentFile?.mkdirs() }
-                            FileOutputStream(target).use { zin.copyTo(it) }
-                        }
-                        zin.closeEntry()
-                        entry = zin.nextEntry
-                    }
+        scope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching {
+                    val input = context.contentResolver.openInputStream(uri)
+                        ?: error("The file could not be opened")
+                    input.use { PackStore(context).importZip(it) }
                 }
-            } ?: error("Could not open file")
-        }.isSuccess
-        step = if (ok) Step.Done else Step.Error
+            }
+            val pack = outcome.getOrNull()
+            if (pack != null) {
+                imported = pack
+                questionCount = withContext(Dispatchers.IO) { PackRepository(context).questionCount(pack) }
+                step = Step.Done
+            } else {
+                errorMessage = outcome.exceptionOrNull()?.message ?: "The file couldn't be read as a pack."
+                step = Step.Error
+            }
+        }
     }
-    val title = when (step) { Step.Pick -> "Import"; Step.Importing -> "Importing"; Step.Done -> "Import"; Step.Error -> "Import" }
     Column(Modifier.fillMaxSize()) {
-        BackBar(title, onBack)
+        BackBar("Import", onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(12.dp)) {
             when (step) {
                 Step.Pick -> Picker { launcher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*")) }
                 Step.Importing -> Importing()
-                Step.Done -> Done()
-                Step.Error -> ImportError()
+                Step.Done -> Done(imported, questionCount)
+                Step.Error -> ImportError(errorMessage)
             }
         }
         when (step) {
@@ -116,21 +121,32 @@ private fun LogRow(text: String, done: Boolean) {
 }
 
 @Composable
-private fun Done() {
+private fun Done(pack: PackInfo?, questions: Int) {
     val cs = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(top = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         IconChip(Icons.Rounded.Check, Tone.Green, size = 64.dp, radius = 22.dp)
         Text("Import complete", Modifier.padding(top = 20.dp), style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
-        Text("The pack is now on your Shelf.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
+        if (pack != null) {
+            Text(pack.title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+            Text(
+                if (questions > 0) "$questions questions are now on your Shelf." else "The pack is now on your Shelf.",
+                style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
+            )
+        } else {
+            Text("The pack is now on your Shelf.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
+        }
     }
 }
 
 @Composable
-private fun ImportError() {
+private fun ImportError(message: String) {
     val cs = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(top = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         IconChip(Icons.Rounded.Description, Tone.Rose, size = 64.dp, radius = 22.dp)
         Text("Couldn't import pack", Modifier.padding(top = 20.dp), style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
-        Text("The file couldn't be read as a pack. Make sure it's a valid .osler or .zip file.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
+        Text(
+            message.ifBlank { "The file couldn't be read as a pack. Make sure it's a valid .osler or .zip file." },
+            style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
+        )
     }
 }

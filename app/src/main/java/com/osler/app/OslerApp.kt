@@ -9,11 +9,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavHostController
 import androidx.navigation.compose.*
+import com.osler.app.data.PackRepository
+import com.osler.app.data.PackStore
 import com.osler.app.data.SettingsStore
 import com.osler.app.ui.components.*
 import com.osler.app.ui.screens.*
@@ -31,7 +33,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
-private object Routes { const val Question = "question"; const val Results = "results"; const val Calc = "calc/{id}"; const val Subjects = "subjects/{id}"; const val Import = "import" }
+private object Routes {
+    const val Bank = "bank/{folder}"
+    const val Quiz = "quiz"
+    const val Results = "results"
+    const val Calc = "calc/{id}"
+    const val Import = "import"
+}
 
 @Composable
 fun OslerApp(vm: AppViewModel = viewModel()) {
@@ -42,6 +50,11 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
         val top = TopDest.entries.firstOrNull { it.route == route }
         var lastTop by remember { mutableStateOf(TopDest.Shelf) }
         if (top != null) lastTop = top
+
+        val context = LocalContext.current
+        // Re-count installed packs whenever the destination changes (an import lands here too).
+        val packCount = remember(route) { PackStore(context).installedPacks().size }
+        val quiz = remember { QuizSession() }
 
         val dockInset = DockHeight + DockBottomMargin + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val ms = if (settings.reduceMotion) 140 else 240
@@ -55,20 +68,45 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                     exitTransition = { fadeOut(tween(180)) },
                     popEnterTransition = { fadeIn(tween(ms)) },
                     popExitTransition = { fadeOut(tween(180)) + if (settings.reduceMotion) ExitTransition.None else slideOutHorizontally(tween(180)) { it / 12 } }) {
-                    composable(TopDest.Shelf.route) { ShelfScreen({ nav.navigate(Routes.Question) }, { nav.navigate(Routes.Import) }, { go(TopDest.QBank) }) }
-                    composable(TopDest.QBank.route) { QBankScreen({ nav.navigate("subjects/$it") }, { nav.navigate(Routes.Question) }) }
-                    composable(Routes.Subjects) { SubjectsScreen(it.arguments?.getString("id").orEmpty(), { nav.popBackStack() }) { nav.navigate(Routes.Question) } }
+                    composable(TopDest.Shelf.route) {
+                        ShelfScreen(
+                            onOpenPack = { folder -> nav.navigate("bank/$folder") },
+                            onImport = { nav.navigate(Routes.Import) },
+                            onOpenBank = { go(TopDest.QBank) },
+                        )
+                    }
+                    composable(TopDest.QBank.route) { QBankScreen { folder -> nav.navigate("bank/$folder") } }
+                    composable(Routes.Bank) { entry ->
+                        val folder = entry.arguments?.getString("folder").orEmpty()
+                        SubjectsScreen(folder, { nav.popBackStack() }) { packFolder, subjectId ->
+                            val store = PackStore(context)
+                            val pack = store.find(packFolder)
+                            val repo = PackRepository(context)
+                            val subject = pack?.let { p -> if (subjectId >= 0) repo.subjects(p).firstOrNull { it.id == subjectId } else null }
+                            val questions = pack?.let { p -> repo.questions(p, subjectId.takeIf { it >= 0 }) }.orEmpty()
+                            quiz.start(packFolder, subject?.name ?: pack?.title ?: "Questions", questions)
+                            nav.navigate(Routes.Quiz)
+                        }
+                    }
                     composable(TopDest.Tools.route) { ToolsScreen { nav.navigate("calc/$it") } }
                     composable(TopDest.Settings.route) { SettingsScreen(settings, { n -> vm.update { n } }, { nav.navigate(Routes.Import) }) }
-                    composable(Routes.Question) { QuestionScreen({ nav.popBackStack() }, { nav.navigate(Routes.Results) { popUpTo(Routes.Question) { inclusive = true } } }) }
-                    composable(Routes.Results) { ResultsScreen({ nav.popBackStack(TopDest.QBank.route, false) }, { nav.popBackStack() }) }
+                    composable(Routes.Quiz) {
+                        QuestionScreen(quiz, { nav.popBackStack() }) {
+                            nav.navigate(Routes.Results) { popUpTo(Routes.Quiz) { inclusive = true } }
+                        }
+                    }
+                    composable(Routes.Results) {
+                    ResultsScreen(quiz, { nav.popBackStack() }, { go(TopDest.QBank) })
+                    }
                     composable(Routes.Calc) { CalculatorScreen(it.arguments?.getString("id").orEmpty()) { nav.popBackStack() } }
-                    composable(Routes.Import) { ImportScreen({ nav.popBackStack() }, { nav.popBackStack(); go(TopDest.QBank) }) }
+                    composable(Routes.Import) {
+                        ImportScreen({ nav.popBackStack() }, { nav.popBackStack(); go(TopDest.QBank) })
+                    }
                 }
             }
             AnimatedVisibility(top != null, Modifier.align(Alignment.BottomCenter),
                 enter = slideInVertically(tween(ms)) { it } + fadeIn(tween(ms)), exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(180))) {
-                OslerDock(lastTop, mapOf(TopDest.QBank to 12), ::go)
+                OslerDock(lastTop, if (packCount > 0) mapOf(TopDest.QBank to packCount) else emptyMap(), ::go)
             }
         }
     }
