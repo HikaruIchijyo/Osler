@@ -1,5 +1,9 @@
 package com.osler.app.ui.screens
 
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -13,11 +17,17 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.osler.app.data.PackStore
 import com.osler.app.data.Tone
 import com.osler.app.ui.components.*
 import com.osler.app.ui.theme.LocalOsler
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.util.zip.ZipInputStream
 import kotlinx.coroutines.delay
 
 private enum class Step { Pick, Progress, Done }
@@ -26,13 +36,34 @@ private enum class Step { Pick, Progress, Done }
 @Composable
 fun ImportScreen(onBack: () -> Unit, onOpenQBank: () -> Unit) {
     var step by remember { mutableStateOf(Step.Pick) }; var p by remember { mutableFloatStateOf(0f) }
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                ZipInputStream(BufferedInputStream(input, 1 shl 16)).use { zin ->
+                    var entry = zin.nextEntry
+                    while (entry != null) {
+                        if (!entry.isDirectory) {
+                            val clean = entry.name.replace('\\', '/').trimStart("./")
+                            val target = File(PackStore(context).root, clean).apply { parentFile?.mkdirs() }
+                            FileOutputStream(target).use { zin.copyTo(it) }
+                        }
+                        zin.closeEntry()
+                        entry = zin.nextEntry
+                    }
+                }
+            }
+        }
+        step = Step.Done
+    }
     LaunchedEffect(step) { if (step == Step.Progress) { while (p < 1f) { delay(120); p += .04f }; step = Step.Done } }
     val title = when (step) { Step.Pick -> "Import"; Step.Progress -> "Importing"; Step.Done -> "Import" }
     Column(Modifier.fillMaxSize()) {
         BackBar(title, onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(12.dp)) {
             when (step) {
-                Step.Pick -> Picker { step = Step.Progress }
+                Step.Pick -> Picker({ launcher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*")) })
                 Step.Progress -> Progress(p)
                 Step.Done -> Done()
             }
