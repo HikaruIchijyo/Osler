@@ -24,19 +24,20 @@ The UI follows the **Clinical Editorial** system:
 - **Inter** for UI, **Merriweather** for question stems and explanations only
 - Tabular numerals everywhere numbers matter (scores, timers, lab values)
 - Light, Dark, System (follows the phone) and AMOLED Black themes with eight accent families
-- A floating pill dock on the four top-level destinations (Shelf, QBank, Tools, Settings)
+- A floating pill dock on the four top-level destinations (Shelf, QBank, Tools, More)
 - Quiet motion: short fades and small slides, all gated by the Reduce motion setting
 - Cards over chrome: hairline borders, soft surfaces, generous line height
 - Release builds are minified and resource-shrunk with R8
 
 ## Features
 
-- **Question bank** — packs grouped into families (e.g. FCPS → FCPS Ethics, FCPS Pathology), multi-select subjects with a floating start bar, Clinical and Compact layouts, question bookmarks and private notes
+- **Question bank** — packs grouped into families (e.g. FCPS → FCPS Ethics, FCPS Pathology), multi-select subjects and systems with a floating start bar, Clinical and Compact layouts, question bookmarks and private notes
 - **Flashcards** — flip, shuffle, bookmark
 - **Library** — table of contents, search, reader, bookmarks and notes, for article, Lexidocs, UpToDate and VisualDX style packs
 - **Tools** — 35 offline clinical calculators, grouped and searchable; every value is computed on the device
 - **Modules** — switch any installed pack off without deleting it; it disappears from Shelf, QBank and Library
-- **Import** — pick a pack in the app, or share/open a pack straight from Telegram or a file manager
+- **Import** — pick one or several packs in the app, or share/open packs straight from Telegram or a file manager
+- **More** — a hub for Modules, Import and Settings, with room for more screens
 - **Settings** — theme, accent, dynamic colour, haptics, reduce motion, question-bank style
 
 ## Building
@@ -52,7 +53,7 @@ Grab the APK from the [Releases](https://github.com/HikaruIchijyo/Osler/releases
 | | |
 |---|---|
 | Package | `com.osler.app` |
-| Version | 0.1.6 (versionCode 7) |
+| Version | 0.1.7 (versionCode 8) |
 | minSdk | 26 |
 | compileSdk / targetSdk | 35 |
 | JDK | 17 |
@@ -63,7 +64,7 @@ Osler imports resource packs: a zip containing `manifest.json` plus a `media/` f
 
 ## Status
 
-**Shipped:** the Clinical Editorial UI (Shelf / QBank / Tools / Settings), Light / Dark / System / AMOLED themes, bundled Inter + Merriweather, persisted settings, R8 release builds, the GitHub Actions pre-release pipeline, the real pack and import layer, question sessions with floating Submit/Cancel controls and results, family grouping, multi-select subjects, flashcards, the library reader, 35 calculators, module switches, and importing packs from Telegram.
+**Shipped:** the Clinical Editorial UI (Shelf / QBank / Tools / More), Light / Dark / System / AMOLED themes, bundled Inter + Merriweather, persisted settings, R8 release builds, the GitHub Actions pre-release pipeline, the real pack and import layer, question sessions with floating Submit/Cancel controls and results, family grouping, multi-select subjects and systems, batch import, flashcards, the library reader, 35 calculators, module switches, and importing packs from Telegram.
 
 ## License
 

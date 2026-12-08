@@ -47,6 +47,26 @@ class PackRepository(context: Context) {
 
     fun questionCount(pack: PackInfo): Int = withDb(pack) { db -> db.count("Questions") } ?: 0
 
+    /** Number of questions matching the ticked subjects and systems (blank = everything). */
+    fun countQuestions(pack: PackInfo, subjectIds: List<Int>? = null, systemIds: List<Int>? = null): Int = withDb(pack) { db ->
+        val where = mutableListOf<String>()
+        val args = mutableListOf<String>()
+        if (!subjectIds.isNullOrEmpty()) {
+            where += "subId IN (" + subjectIds.joinToString(",") { "?" } + ")"
+            subjectIds.forEach { args += it.toString() }
+        }
+        if (!systemIds.isNullOrEmpty()) {
+            where += "sysId IN (" + systemIds.joinToString(",") { "?" } + ")"
+            systemIds.forEach { args += it.toString() }
+        }
+        val clause = if (where.isEmpty()) "" else "WHERE " + where.joinToString(" AND ")
+        var n = 0
+        db.rawQuery("SELECT COUNT(*) FROM Questions $clause", args.toTypedArray()).use { c ->
+            if (c.moveToFirst()) n = c.getInt(0)
+        }
+        n
+    } ?: 0
+
     fun subjects(pack: PackInfo): List<PackSubject> = withDb(pack) { db ->
         val list = mutableListOf<PackSubject>()
         db.rawQuery("SELECT id, name, count FROM Subjects ORDER BY name", null).use { c ->
@@ -75,7 +95,7 @@ class PackRepository(context: Context) {
     fun questions(
         pack: PackInfo,
         subjectIds: List<Int>? = null,
-        systemId: Int? = null,
+        systemIds: List<Int>? = null,
         limit: Int = 0,
     ): List<PackQuestion> = withDb(pack) { db ->
         val where = mutableListOf<String>()
@@ -84,7 +104,10 @@ class PackRepository(context: Context) {
             where += "q.subId IN (" + subjectIds.joinToString(",") { "?" } + ")"
             subjectIds.forEach { args += it.toString() }
         }
-        if (systemId != null) { where += "q.sysId = ?"; args += systemId.toString() }
+        if (!systemIds.isNullOrEmpty()) {
+            where += "q.sysId IN (" + systemIds.joinToString(",") { "?" } + ")"
+            systemIds.forEach { args += it.toString() }
+        }
         val clause = if (where.isEmpty()) "" else "WHERE " + where.joinToString(" AND ")
         val cap = if (limit > 0) "LIMIT $limit" else ""
         val sql = """

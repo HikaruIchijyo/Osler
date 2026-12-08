@@ -48,6 +48,7 @@ private object Routes {
     const val Calc = "calc/{id}"
     const val Import = "import"
     const val Modules = "modules"
+    const val Settings = "settings"
 }
 
 @Composable
@@ -70,13 +71,13 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
         }
         val quiz = remember { QuizSession() }
         val scope = rememberCoroutineScope()
-        var importUri by remember { mutableStateOf<Uri?>(null) }
+        var importUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
 
         // A file shared from Telegram (or any app) lands in PendingImport; open Import with it.
-        val pending = PendingImport.uri
+        val pending = PendingImport.uris
         LaunchedEffect(pending) {
-            if (pending != null) {
-                importUri = pending
+            if (pending.isNotEmpty()) {
+                importUris = pending
                 PendingImport.take()
                 nav.navigate(Routes.Import) { launchSingleTop = true }
             }
@@ -112,7 +113,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                     }
                     composable(Routes.Bank) { entry ->
                         val folder = entry.arguments?.getString("folder").orEmpty()
-                        SubjectsScreen(folder, { nav.popBackStack() }) { packFolder, subjectIds, systemId ->
+                        SubjectsScreen(folder, { nav.popBackStack() }) { packFolder, subjectIds, systemIds ->
                             // Navigate first and load the pack off the main thread: a large pack
                             // (thousands of questions) must never block the UI.
                             val token = quiz.beginLoading(packFolder, "Questions")
@@ -124,18 +125,22 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                                             ?: error("This pack isn't installed any more.")
                                         val repo = PackRepository(context)
                                         val subjects = repo.subjects(pack).filter { it.id in subjectIds }
-                                        val system = if (systemId >= 0) repo.systems(pack).firstOrNull { it.id == systemId } else null
+                                        val systems = repo.systems(pack).filter { it.id in systemIds }
                                         val questions = repo.questions(
                                             pack,
                                             subjectIds.takeIf { it.isNotEmpty() },
-                                            systemId.takeIf { it >= 0 },
+                                            systemIds.takeIf { it.isNotEmpty() },
                                         )
-                                        val title = system?.name
-                                            ?: when (subjects.size) {
-                                                0 -> pack.title
-                                                1 -> subjects.first().name
-                                                else -> "${subjects.size} subjects"
+                                        val title = when {
+                                            subjects.size == 1 && systems.isEmpty() -> subjects.first().name
+                                            systems.size == 1 && subjects.isEmpty() -> systems.first().name
+                                            subjects.isEmpty() && systems.isEmpty() -> pack.title
+                                            else -> buildString {
+                                                if (subjects.isNotEmpty()) append("${subjects.size} subject${if (subjects.size == 1) "" else "s"}")
+                                                if (subjects.isNotEmpty() && systems.isNotEmpty()) append(" · ")
+                                                if (systems.isNotEmpty()) append("${systems.size} system${if (systems.size == 1) "" else "s"}")
                                             }
+                                        }
                                         title to questions
                                     }
                                 }
@@ -158,8 +163,21 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                         FlashcardScreen(folder) { nav.popBackStack() }
                     }
                     composable(TopDest.Tools.route) { ToolsScreen { nav.navigate("calc/$it") } }
-                    composable(TopDest.Settings.route) {
-                        SettingsScreen(settings, { n -> vm.update { n } }, { nav.navigate(Routes.Import) }, { nav.navigate(Routes.Modules) })
+                    composable(TopDest.More.route) {
+                        MoreScreen(
+                            onSettings = { nav.navigate(Routes.Settings) },
+                            onModules = { nav.navigate(Routes.Modules) },
+                            onImport = { nav.navigate(Routes.Import) },
+                        )
+                    }
+                    composable(Routes.Settings) {
+                        SettingsScreen(
+                            settings,
+                            { n -> vm.update { n } },
+                            { nav.navigate(Routes.Import) },
+                            { nav.navigate(Routes.Modules) },
+                            onBack = { nav.popBackStack() },
+                        )
                     }
                     composable(Routes.Modules) { ModulesScreen { nav.popBackStack() } }
                     composable(Routes.Quiz) {
@@ -173,9 +191,9 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                     composable(Routes.Calc) { CalculatorScreen(it.arguments?.getString("id").orEmpty()) { nav.popBackStack() } }
                     composable(Routes.Import) {
                         ImportScreen(
-                            initialUri = importUri,
-                            onBack = { nav.popBackStack(); importUri = null },
-                            onOpenQBank = { nav.popBackStack(); importUri = null; go(TopDest.QBank) },
+                            initialUris = importUris,
+                            onBack = { nav.popBackStack(); importUris = emptyList() },
+                            onOpenQBank = { nav.popBackStack(); importUris = emptyList(); go(TopDest.QBank) },
                         )
                     }
                 }

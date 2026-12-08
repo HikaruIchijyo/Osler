@@ -16,12 +16,14 @@ import androidx.core.content.IntentCompat
  * The activity parks the URI here; the app navigates to Import and consumes it.
  */
 object PendingImport {
-    var uri: Uri? by mutableStateOf(null)
+    var uris: List<Uri> by mutableStateOf(emptyList())
         private set
 
-    fun offer(uri: Uri?) { if (uri != null) this.uri = uri }
+    fun offer(uri: Uri?) { if (uri != null) this.uris = listOf(uri) }
 
-    fun take(): Uri? = uri.also { uri = null }
+    fun offerAll(list: List<Uri>) { if (list.isNotEmpty()) this.uris = list }
+
+    fun take(): List<Uri> = uris.also { uris = emptyList() }
 }
 
 class MainActivity : ComponentActivity() {
@@ -43,6 +45,9 @@ class MainActivity : ComponentActivity() {
         when (intent.action) {
             Intent.ACTION_SEND -> PendingImport.offer(
                 IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+            )
+            Intent.ACTION_SEND_MULTIPLE -> PendingImport.offerAll(
+                IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
             )
             Intent.ACTION_VIEW -> PendingImport.offer(intent.data)
         }

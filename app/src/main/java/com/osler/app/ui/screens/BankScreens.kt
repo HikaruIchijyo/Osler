@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import com.osler.app.data.CatalogRow
 import com.osler.app.data.PackCatalog
 import com.osler.app.data.PackInfo
-import com.osler.app.data.PackSubject
 import com.osler.app.data.PackSystem
 import com.osler.app.data.Tone
 import com.osler.app.data.of
@@ -338,11 +337,11 @@ private fun initials(title: String): String {
 }
 
 /**
- * Level 2 — subjects and systems inside a pack. Subjects can be ticked one by one (MedOS style);
- * the floating bar starts a session with exactly the ticked subjects.
+ * Level 2 — subjects and systems inside a pack. Subjects and systems can both be ticked one by
+ * one (MedOS style); the floating bar starts a session with exactly the ticked boxes.
  */
 @Composable
-fun SubjectsScreen(folder: String, onBack: () -> Unit, onStart: (String, List<Int>, Int) -> Unit) {
+fun SubjectsScreen(folder: String, onBack: () -> Unit, onStart: (String, List<Int>, List<Int>) -> Unit) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val row = produceState<CatalogRow?>(null, folder) {
@@ -361,15 +360,33 @@ fun SubjectsScreen(folder: String, onBack: () -> Unit, onStart: (String, List<In
         val tone = packTone(d.pack.id)
         val accent = LocalOsler.current.tones.of(tone)
         val fraction = if (d.total > 0) d.done.toFloat() / d.total else 0f
-        val selected = remember(d.pack.folderName) { mutableStateListOf<Int>() }
-        val allIds = d.subjects.map { it.id }
-        val allChecked = allIds.isNotEmpty() && selected.size == allIds.size
+        val selectedSubjects = remember(d.pack.folderName) { mutableStateListOf<Int>() }
+        val selectedSystems = remember(d.pack.folderName) { mutableStateListOf<Int>() }
+        val subjectIds = d.subjects.map { it.id }
+        val systemIds = d.systems.map { it.id }
+        val allSubjects = subjectIds.isNotEmpty() && selectedSubjects.size == subjectIds.size
+        val allSystems = systemIds.isNotEmpty() && selectedSystems.size == systemIds.size
+        val pickedSubjects = selectedSubjects.toList()
+        val pickedSystems = selectedSystems.toList()
+        val pickCount = selectedSubjects.size + selectedSystems.size
+
+        // Count the questions under the current tick boxes off the main thread.
+        var matchCount by remember(d.pack.folderName) { mutableIntStateOf(d.total) }
+        LaunchedEffect(pickedSubjects, pickedSystems) {
+            matchCount = if (pickedSubjects.isEmpty() && pickedSystems.isEmpty()) d.total else withContext(Dispatchers.IO) {
+                PackRepository(context).countQuestions(
+                    d.pack,
+                    pickedSubjects.takeIf { it.isNotEmpty() },
+                    pickedSystems.takeIf { it.isNotEmpty() },
+                )
+            }
+        }
 
         Box(Modifier.fillMaxSize()) {
             LazyColumn(
                 contentPadding = PaddingValues(
                     start = 20.dp, end = 20.dp, top = 4.dp,
-                    bottom = if (selected.isNotEmpty()) 116.dp else 28.dp,
+                    bottom = if (pickCount > 0) 116.dp else 28.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -378,35 +395,44 @@ fun SubjectsScreen(folder: String, onBack: () -> Unit, onStart: (String, List<In
                     item {
                         SectionLabel("Start a session", Modifier.padding(top = 4.dp))
                         StartAllCard(
-                            total = if (selected.isEmpty()) d.total else d.subjects.filter { it.id in selected }.sumOf { it.count },
-                            subjects = if (selected.isEmpty()) d.subjects.size else selected.size,
+                            total = matchCount,
+                            subjects = selectedSubjects.size,
+                            systems = selectedSystems.size,
                             accent = accent,
-                        ) { onStart(folder, selected.toList(), ALL_SYSTEMS) }
+                        ) { onStart(folder, pickedSubjects, pickedSystems) }
                     }
                     if (d.subjects.isNotEmpty()) {
-                        item { SectionHeader("Subjects", Modifier.padding(top = 4.dp), "Select all", {
-                            if (allChecked) selected.clear() else { selected.clear(); selected.addAll(allIds) }
-                        }) }
-                        itemsIndexed(d.subjects) { i, subject ->
-                            SubjectSelectRow(
-                                subject = subject,
-                                checked = selected.contains(subject.id),
-                                tone = tone,
-                                modifier = Modifier.stagger(i),
-                            ) {
-                                if (!selected.remove(subject.id)) selected.add(subject.id)
+                        item {
+                            SectionHeader("Subjects", Modifier.padding(top = 4.dp), "Select all") {
+                                if (allSubjects) selectedSubjects.clear()
+                                else { selectedSubjects.clear(); selectedSubjects.addAll(subjectIds) }
                             }
+                        }
+                        itemsIndexed(d.subjects) { i, subject ->
+                            BankSelectRow(
+                                name = subject.name,
+                                meta = countLabel(subject.count),
+                                tone = tone,
+                                checked = selectedSubjects.contains(subject.id),
+                                modifier = Modifier.stagger(i),
+                            ) { toggle(selectedSubjects, subject.id) }
                         }
                     }
                     if (d.systems.isNotEmpty()) {
-                        item { SectionHeader("Systems", Modifier.padding(top = 4.dp)) }
+                        item {
+                            SectionHeader("Systems", Modifier.padding(top = 4.dp), "Select all") {
+                                if (allSystems) selectedSystems.clear()
+                                else { selectedSystems.clear(); selectedSystems.addAll(systemIds) }
+                            }
+                        }
                         itemsIndexed(d.systems) { i, system ->
-                            TopicRow(
+                            BankSelectRow(
                                 name = system.name,
                                 meta = countLabel(system.count),
                                 tone = BankTones[(i + 2) % BankTones.size],
+                                checked = selectedSystems.contains(system.id),
                                 modifier = Modifier.stagger(i),
-                            ) { onStart(folder, selected.toList(), system.id) }
+                            ) { toggle(selectedSystems, system.id) }
                         }
                     }
                 } else {
@@ -424,27 +450,41 @@ fun SubjectsScreen(folder: String, onBack: () -> Unit, onStart: (String, List<In
             }
 
             androidx.compose.animation.AnimatedVisibility(
-                selected.isNotEmpty(),
+                pickCount > 0,
                 Modifier.align(Alignment.BottomCenter),
                 enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 },
                 exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { it / 2 },
             ) {
                 SelectionBar(
-                    count = selected.size,
-                    questions = d.subjects.filter { it.id in selected }.sumOf { it.count },
-                    onClear = { selected.clear() },
-                    onStart = { onStart(folder, selected.toList(), ALL_SYSTEMS) },
+                    subjects = selectedSubjects.size,
+                    systems = selectedSystems.size,
+                    questions = matchCount,
+                    onClear = { selectedSubjects.clear(); selectedSystems.clear() },
+                    onStart = { onStart(folder, pickedSubjects, pickedSystems) },
                 )
             }
         }
     }
 }
 
+private fun toggle(list: MutableList<Int>, id: Int) {
+    if (!list.remove(id)) list.add(id)
+}
+
+private fun scopeLabel(subjects: Int, systems: Int): String {
+    val parts = buildList {
+        if (subjects > 0) add("$subjects subject${if (subjects == 1) "" else "s"}")
+        if (systems > 0) add("$systems system${if (systems == 1) "" else "s"}")
+    }
+    return if (parts.isEmpty()) "every subject and system" else parts.joinToString(" and ")
+}
+
 @Composable
-private fun SubjectSelectRow(
-    subject: PackSubject,
-    checked: Boolean,
+private fun BankSelectRow(
+    name: String,
+    meta: String,
     tone: Tone,
+    checked: Boolean,
     modifier: Modifier = Modifier,
     onToggle: () -> Unit,
 ) {
@@ -460,20 +500,21 @@ private fun SubjectSelectRow(
             Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            InitialsChip(initials(subject.name), tone)
+            InitialsChip(initials(name), tone)
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                Text(subject.name, style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(countLabel(subject.count), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                Text(name, style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(meta, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             }
             OslerCheck(if (checked) ToggleableState.On else ToggleableState.Off)
         }
     }
 }
 
-/** Floating bar above the navigation inset: clear + start a session with the ticked subjects. */
+/** Floating bar above the navigation inset: clear + start a session with the ticked boxes. */
 @Composable
-private fun SelectionBar(count: Int, questions: Int, onClear: () -> Unit, onStart: () -> Unit) {
+private fun SelectionBar(subjects: Int, systems: Int, questions: Int, onClear: () -> Unit, onStart: () -> Unit) {
     val cs = MaterialTheme.colorScheme
+    val count = subjects + systems
     var confirm by remember { mutableStateOf(false) }
     Surface(
         Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -486,7 +527,7 @@ private fun SelectionBar(count: Int, questions: Int, onClear: () -> Unit, onStar
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Start a session?", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
                 Text(
-                    "$count subject${if (count == 1) "" else "s"} · ${countLabel(questions)}",
+                    "${scopeLabel(subjects, systems)} · ${countLabel(questions)}",
                     style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
                 )
                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -558,8 +599,9 @@ private fun PackHero(d: CatalogRow, tone: Tone, fraction: Float) {
 }
 
 @Composable
-private fun StartAllCard(total: Int, subjects: Int, accent: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+private fun StartAllCard(total: Int, subjects: Int, systems: Int, accent: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
+    val filtered = subjects > 0 || systems > 0
     Surface(
         onClick,
         Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -571,9 +613,9 @@ private fun StartAllCard(total: Int, subjects: Int, accent: androidx.compose.ui.
                 Icon(Icons.Rounded.PlayArrow, null, tint = cs.onPrimary, modifier = Modifier.size(26.dp))
             }
             Column(Modifier.weight(1f)) {
-                Text(if (subjects <= 1) "All questions" else "Selected questions", style = MaterialTheme.typography.titleMedium, color = cs.onPrimaryContainer)
+                Text(if (filtered) "Selected questions" else "All questions", style = MaterialTheme.typography.titleMedium, color = cs.onPrimaryContainer)
                 Text(
-                    "${countLabel(total)} across ${subjects.coerceAtLeast(1)} subject${if (subjects == 1) "" else "s"}",
+                    "${countLabel(total)} · ${scopeLabel(subjects, systems)}",
                     style = MaterialTheme.typography.bodySmall, color = cs.onPrimaryContainer.copy(alpha = .74f),
                 )
             }
@@ -582,30 +624,3 @@ private fun StartAllCard(total: Int, subjects: Int, accent: androidx.compose.ui.
     }
 }
 
-@Composable
-private fun TopicRow(name: String, meta: String, tone: Tone, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val accent = LocalOsler.current.tones.of(tone)
-    HairlineCard(modifier, onClick) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            InitialsChip(initials(name), tone)
-            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                Text(name, style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(meta, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-            }
-            Surface(shape = RoundedCornerShape(50), color = accent.copy(alpha = .12f)) {
-                Text(
-                    meta.substringBefore(' '),
-                    Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.labelMedium, color = accent,
-                )
-            }
-            Box(Modifier.size(30.dp).padding(start = 6.dp), Alignment.Center) {
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp), tint = cs.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-const val ALL_SUBJECTS = -1
-const val ALL_SYSTEMS = -1

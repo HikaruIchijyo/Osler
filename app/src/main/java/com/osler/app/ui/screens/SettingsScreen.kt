@@ -3,6 +3,8 @@ package com.osler.app.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
@@ -25,8 +27,14 @@ private val ThemeModeLabels = listOf("Light", "Dark", "System", "AMOLED")
 private val BankStyleLabels = listOf("Clinical", "Compact")
 
 @Composable
-fun SettingsScreen(s: AppSettings, onChange: (AppSettings) -> Unit, onImport: () -> Unit, onModules: () -> Unit) {
-    TopLevelScreen("Settings", subtitle = "Appearance, modules and study options") {
+fun SettingsScreen(
+    s: AppSettings,
+    onChange: (AppSettings) -> Unit,
+    onImport: () -> Unit,
+    onModules: () -> Unit,
+    onBack: (() -> Unit)? = null,
+) {
+    val body: LazyListScope.() -> Unit = {
         item { SectionLabel("Appearance", Modifier.padding(top = 12.dp)) }
         item {
             HairlineCard {
@@ -94,6 +102,19 @@ fun SettingsScreen(s: AppSettings, onChange: (AppSettings) -> Unit, onImport: ()
                     textAlign = TextAlign.Center,
                 )
             }
+        }
+    }
+    if (onBack == null) {
+        TopLevelScreen("Settings", subtitle = "Appearance, modules and study options", content = body)
+    } else {
+        Column(Modifier.fillMaxSize()) {
+            BackBar("Settings", onBack)
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                content = body,
+            )
         }
     }
 }

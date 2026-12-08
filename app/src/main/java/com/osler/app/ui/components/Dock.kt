@@ -9,7 +9,7 @@ import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Checklist
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -27,7 +27,7 @@ enum class TopDest(val route: String, val label: String, val icon: ImageVector) 
     Shelf("shelf", "Shelf", Icons.AutoMirrored.Rounded.LibraryBooks),
     QBank("qbank", "QBank", Icons.Rounded.Checklist),
     Tools("tools", "Tools", Icons.Rounded.Calculate),
-    Settings("settings", "Settings", Icons.Rounded.Tune),
+    More("more", "More", Icons.Rounded.MoreHoriz),
 }
 
 val DockHeight = 74.dp
@@ -71,7 +71,7 @@ fun OslerDock(
                 }
             }
             DockItem(TopDest.Tools, selected, badges[TopDest.Tools], onSelect, Modifier.weight(1f))
-            DockItem(TopDest.Settings, selected, badges[TopDest.Settings], onSelect, Modifier.weight(1f))
+            DockItem(TopDest.More, selected, badges[TopDest.More], onSelect, Modifier.weight(1f))
         }
     }
 }
