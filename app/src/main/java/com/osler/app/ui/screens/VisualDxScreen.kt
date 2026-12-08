@@ -29,6 +29,7 @@ import com.osler.app.data.PackStore
 import com.osler.app.data.Tone
 import com.osler.app.data.cleanHtml
 import com.osler.app.ui.components.*
+import com.osler.app.ui.theme.LocalDockInset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -431,7 +432,7 @@ fun VisualDxScreen(folder: String, onBack: () -> Unit) {
                     Text("Something went wrong", style = MaterialTheme.typography.titleMedium, color = cs.error)
                     Text(loadError ?: "Unknown error", Modifier.padding(top = 6.dp), color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                     Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        PillButton("Dismiss") { loadError = null }
+                        PillButton("Dismiss", onClick = { loadError = null })
                     }
                 }
             }
@@ -450,15 +451,7 @@ fun VisualDxScreen(folder: String, onBack: () -> Unit) {
                         item {
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 d.imageFiles.take(60).forEach { path ->
-                                    val bmp = remember(path) { BitmapFactory.decodeFile(path) }
-                                    if (bmp != null) {
-                                        Image(
-                                            bmp.asImageBitmap(), "Diagnosis image",
-                                            Modifier.height(200.dp).widthIn(min = 140.dp, max = 320.dp).clip(RoundedCornerShape(16.dp))
-                                                .border(1.dp, cs.outlineVariant, RoundedCornerShape(16.dp)),
-                                            contentScale = ContentScale.Crop
-                                        )
-                                    }
+                                    DiagnosisImage(path)
                                 }
                             }
                         }
@@ -489,7 +482,9 @@ fun VisualDxScreen(folder: String, onBack: () -> Unit) {
                             trailingIcon = { if (searchQuery.isNotBlank()) IconButton({ searchQuery = ""; searchResults = emptyList() }) { Icon(Icons.Rounded.Close, null) } }
                         )
                     }
-                    item { PillButton("Search", enabled = searchQuery.isNotBlank() && !busy) { doSearch() } }
+                    item {
+                        PillButton("Search", onClick = { if (searchQuery.isNotBlank() && !busy) doSearch() })
+                    }
                     if (searchResults.isEmpty() && searchQuery.isNotBlank() && !busy) {
                         item { Text("No diagnoses matched \"$searchQuery\".", color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
                     }
@@ -557,8 +552,8 @@ fun VisualDxScreen(folder: String, onBack: () -> Unit) {
                     }
                     item {
                         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            PillButton("Continue to findings") { step = VdxStep.Findings }
-                            TextButton({ step = VdxStep.Findings }) { Text("Skip") }
+                            PillButton("Continue to findings", onClick = { step = VdxStep.Findings })
+                            TextButton(onClick = { step = VdxStep.Findings }) { Text("Skip") }
                         }
                     }
                     item { Spacer(Modifier.height(LocalDockInset.current)) }
@@ -835,4 +830,16 @@ private fun visualDxFieldLabel(id: Int): String = when (id) {
     5 -> "Differential diagnosis & pitfalls"; 6 -> "Best tests"; 7 -> "Management pearls"
     8 -> "Therapy"; 9 -> "References"; 10 -> "Associated findings"; 11 -> "Associated medications"
     else -> "Section $id"
+}
+
+@Composable
+private fun DiagnosisImage(path: String) {
+    val cs = MaterialTheme.colorScheme
+    val bmp = remember(path) { runCatching { BitmapFactory.decodeFile(path) }.getOrNull() } ?: return
+    Image(
+        bmp.asImageBitmap(), "Diagnosis image",
+        Modifier.height(200.dp).widthIn(min = 140.dp, max = 320.dp).clip(RoundedCornerShape(16.dp))
+            .border(1.dp, cs.outlineVariant, RoundedCornerShape(16.dp)),
+        contentScale = ContentScale.Crop
+    )
 }
