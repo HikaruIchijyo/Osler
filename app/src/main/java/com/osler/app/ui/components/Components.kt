@@ -86,9 +86,17 @@ fun ProgressHairline(progress: Float, modifier: Modifier = Modifier, height: Dp 
 
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
-    Row(modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (action != null) Text(action, Modifier.heightIn(min = 44.dp).tap(onClick = onAction).wrapContentHeight(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+            if (action != null) Text(action, Modifier.heightIn(min = 32.dp).tap(onClick = onAction).wrapContentHeight(), style = MaterialTheme.typography.labelLarge, color = cs.primary)
+        }
     }
 }
 
@@ -242,10 +250,13 @@ fun NavRow(icon: ImageVector, tone: Tone, title: String, meta: String, onClick: 
 /** Section header: label, hairline rule, optional action. */
 @Composable
 fun SectionHeader(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
-    Row(modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
-        if (action != null) Text(action, Modifier.heightIn(min = 44.dp).tap(onClick = onAction).wrapContentHeight(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    val cs = MaterialTheme.colorScheme
+    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = cs.surfaceContainerLow, border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f))) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+            HorizontalDivider(Modifier.weight(1f), color = cs.outlineVariant)
+            if (action != null) Text(action, Modifier.heightIn(min = 32.dp).tap(onClick = onAction).wrapContentHeight(), style = MaterialTheme.typography.labelLarge, color = cs.primary)
+        }
     }
 }
 

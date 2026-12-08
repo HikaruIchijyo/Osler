@@ -247,6 +247,8 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onOpenLibrary = { nav.popBackStack(); importUris = emptyList(); go(TopDest.Library) },
                             onOpenShelf = { nav.popBackStack(); importUris = emptyList(); go(TopDest.Shelf) },
                             onOpenMore = { nav.popBackStack(); importUris = emptyList(); go(TopDest.More) },
+                            onOpenPack = { folder -> nav.popBackStack(); importUris = emptyList(); nav.navigate("library/$folder") },
+                            onOpenVisualDx = { folder -> nav.popBackStack(); importUris = emptyList(); nav.navigate("visualdx/$folder") },
                         )
                     }
                 }

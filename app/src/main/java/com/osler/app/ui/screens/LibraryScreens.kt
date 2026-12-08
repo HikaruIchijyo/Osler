@@ -13,6 +13,8 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -93,12 +95,13 @@ fun LibraryScreen(folder: String, onBack: () -> Unit, onOpenDoc: (Int) -> Unit) 
             } else {
                 if (crumbs.size > 1) {
                     item {
-                        Text(
-                            "In ${here.name}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
-                        )
+                        HairlineCard(padding = 12.dp) {
+                            Text(
+                                "In ${here.name}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
                 itemsIndexed(entries) { i, entry ->
@@ -199,9 +202,11 @@ private fun LibraryResultRow(doc: LibraryDoc, modifier: Modifier = Modifier, onC
 @Composable
 private fun LibraryEmpty(message: String) {
     val cs = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        IconChip(Icons.AutoMirrored.Rounded.MenuBook, Tone.Violet, size = 52.dp, radius = 18.dp)
-        Text(message, Modifier.padding(top = 14.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
+    HairlineCard(Modifier.fillMaxWidth().padding(top = 24.dp), padding = 20.dp) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            IconChip(Icons.AutoMirrored.Rounded.MenuBook, Tone.Violet, size = 52.dp, radius = 18.dp)
+            Text(message, Modifier.padding(top = 14.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
+        }
     }
 }
 
@@ -240,39 +245,72 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
             return@Column
         }
         val d = doc!!
+        val sections = remember(d.id, d.body) { parseReaderSections(d.body) }
+        val expanded = remember(d.id) { mutableStateMapOf<Int, Boolean>() }
+
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                Text(d.title, style = MaterialTheme.typography.headlineSmall, color = cs.onSurface)
+                HairlineCard {
+                    Text(d.title, style = MaterialTheme.typography.headlineSmall, color = cs.onSurface)
+                    if (sections.isNotEmpty()) {
+                        Text(
+                            "${sections.size} section${if (sections.size == 1) "" else "s"}",
+                            Modifier.padding(top = 6.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                }
             }
             if (d.body.isBlank()) {
                 item {
-                    Text("This article has no text the app can read.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant)
+                    HairlineCard {
+                        Text("This article has no text the app can read.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant)
+                    }
                 }
             } else {
-                val sections = parseReaderSections(d.body)
-                itemsIndexed(sections) { _, sec ->
-                    if (sec.heading.isNotBlank()) {
-                        HairlineCard {
-                            Text(sec.heading, style = MaterialTheme.typography.titleSmall, color = cs.primary)
-                            if (sec.body.isNotBlank()) {
+                itemsIndexed(sections, key = { i, sec -> "${d.id}-$i-${sec.heading}" }) { i, sec ->
+                    val isExpanded = expanded[i] ?: (i == 0 || sec.heading.isBlank())
+                    HairlineCard(onClick = { expanded[i] = !isExpanded }) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
                                 Text(
-                                    sec.body,
-                                    Modifier.padding(top = 8.dp),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = cs.onSurface,
+                                    sec.heading.ifBlank { "Information" },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = cs.primary,
                                 )
+                                if (!isExpanded && sec.body.isNotBlank()) {
+                                    Text(
+                                        sec.body.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().take(90),
+                                        Modifier.padding(top = 4.dp),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
+                            Icon(
+                                if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                contentDescription = if (isExpanded) "Collapse" else "Expand",
+                                tint = cs.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
-                    } else if (sec.body.isNotBlank()) {
-                        Text(
-                            sec.body,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = cs.onSurface,
-                        )
+                        if (isExpanded && sec.body.isNotBlank()) {
+                            Spacer(Modifier.height(8.dp))
+                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                sec.body,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurface,
+                            )
+                        }
                     }
                 }
             }
@@ -333,25 +371,22 @@ private fun parseReaderSections(text: String): List<ReaderSection> {
         if (lines.size >= 2) {
             val first = lines.first().trim()
             val rest = lines.drop(1).joinToString("\n").trim()
-            val looksHeading = first.length in 2..70 && !first.endsWith(".") && !first.endsWith(":") && rest.isNotBlank()
+            val looksHeading = first.length in 2..80 && !first.endsWith(".") && rest.isNotBlank() && !first.contains("  ")
             if (looksHeading) {
-                out += ReaderSection(first, rest)
+                out += ReaderSection(first.removeSuffix(":"), rest)
                 continue
             }
         }
-        // Merge plain paragraphs into the last section when there's no heading.
-        if (out.isNotEmpty() && out.last().heading.isBlank()) {
-            val last = out.removeAt(out.lastIndex)
-            out += ReaderSection("", (last.body + "\n\n" + block).trim())
-        } else if (out.isNotEmpty() && out.last().body.isBlank()) {
-            val last = out.removeAt(out.lastIndex)
-            out += ReaderSection(last.heading, block)
-        } else {
-            out += ReaderSection("", block)
+        // No heading detected.
+        if (out.isEmpty()) out += ReaderSection("Overview", block) else {
+            val last = out.last()
+            if (last.heading == "Overview" || out.size == 1) {
+                out[out.lastIndex] = ReaderSection(last.heading.ifBlank { "Overview" }, (last.body + "\n\n" + block).trim())
+            } else {
+                out += ReaderSection("Details", block)
+            }
         }
     }
-    // Avoid over-splitting: if we produced too many tiny "heading" sections from normal text, fall back.
-    val headingCount = out.count { it.heading.isNotBlank() }
-    if (headingCount == 0) return listOf(ReaderSection("", text.trim()))
+    if (out.isEmpty()) return listOf(ReaderSection("Overview", text.trim()))
     return out
 }

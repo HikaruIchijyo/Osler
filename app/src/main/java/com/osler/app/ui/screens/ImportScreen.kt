@@ -71,6 +71,8 @@ fun ImportScreen(
     onOpenLibrary: () -> Unit = onBack,
     onOpenShelf: () -> Unit = onBack,
     onOpenMore: () -> Unit = onBack,
+    onOpenPack: (String) -> Unit = {},
+    onOpenVisualDx: (String) -> Unit = {},
 ) {
     var step by remember { mutableStateOf(Step.Pick) }
     var outcomes by remember { mutableStateOf<List<ImportOutcome>>(emptyList()) }
@@ -172,7 +174,7 @@ fun ImportScreen(
         }
         when (step) {
             Step.Done -> {
-                val (label, action) = adaptiveImportAction(context, outcomes.filter { it.ok }, onOpenQBank, onOpenLibrary, onOpenShelf, onOpenMore)
+                val (label, action) = adaptiveImportAction(context, outcomes.filter { it.ok }, onOpenQBank, onOpenLibrary, onOpenShelf, onOpenMore, onOpenPack, onOpenVisualDx)
                 ActionDock(label, action, "Shelf", onOpenShelf)
             }
             Step.Error -> ActionDock("Try again", { step = Step.Pick }, "Back", onBack)
@@ -413,6 +415,8 @@ private fun adaptiveImportAction(
     onOpenLibrary: () -> Unit,
     onOpenShelf: () -> Unit,
     onOpenMore: () -> Unit,
+    onOpenPack: (String) -> Unit,
+    onOpenVisualDx: (String) -> Unit,
 ): Pair<String, () -> Unit> {
     if (ok.isEmpty()) return "Shelf" to onOpenShelf
     val packs = ok.mapNotNull { it.pack }
@@ -435,9 +439,15 @@ private fun adaptiveImportAction(
             else -> "other"
         }
     }
+    val single = packs.singleOrNull()
     return when {
-        kinds.any { it == "visualdx" } -> "Open VisualDx" to onOpenMore
-        kinds.all { it == "library" } -> "Open Library" to onOpenLibrary
+        kinds.any { it == "visualdx" } -> {
+            val vdx = packs.firstOrNull { isVisualDx(it) }
+            if (vdx != null) "Open VisualDx" to { onOpenVisualDx(vdx.folderName) } else "Open VisualDx" to onOpenMore
+        }
+        kinds.all { it == "library" } -> {
+            if (single != null) "Open ${single.title.take(28)}" to { onOpenPack(single.folderName) } else "Open Library" to onOpenLibrary
+        }
         kinds.all { it == "flashcards" } -> "Open Shelf" to onOpenShelf
         kinds.any { it == "qbank" } -> "Open QBank" to onOpenQBank
         else -> "Open Shelf" to onOpenShelf

@@ -542,7 +542,7 @@ fun VisualDxScreen(folder: String, onBack: () -> Unit) {
                         PillButton("Search", onClick = { if (searchQuery.isNotBlank() && !busy) doSearch() })
                     }
                     if (searchResults.isEmpty() && searchQuery.isNotBlank() && !busy) {
-                        item { Text("No diagnoses matched \"$searchQuery\".", color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
+                        item { HairlineCard { Text("No diagnoses matched \"$searchQuery\".", color = cs.onSurfaceVariant) } }
                     }
                     items(searchResults, key = { "s-${it.diagnosesModulesId}-${it.name}" }) { dx ->
                         HairlineCard(onClick = { openDetail(dx) }) {
@@ -798,7 +798,7 @@ fun VisualDxScreen(folder: String, onBack: () -> Unit) {
                     }
 
                     if (query.isNotBlank()) {
-                        if (filteredLeaves.isEmpty()) item { Text("No focus areas match \"$query\".", color = cs.onSurfaceVariant) }
+                        if (filteredLeaves.isEmpty()) item { HairlineCard { Text("No focus areas match \"$query\".", color = cs.onSurfaceVariant) } }
                         items(filteredLeaves, key = { "leaf-${it.moduleId}-${it.name}-${it.bodyLocation}" }) { focus ->
                             FocusLeafRow(focus = focus, onClick = { openFocus(focus) })
                         }
@@ -877,15 +877,18 @@ private fun FocusGroupCard(
 private fun NestedFocusGroup(node: VdxFocus, onOpen: (VdxFocus) -> Unit) {
     val cs = MaterialTheme.colorScheme
     var expanded by remember(node.name, node.moduleId) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(cs.surfaceContainerLow).padding(10.dp)) {
+    HairlineCard(padding = 12.dp) {
         Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }, verticalAlignment = Alignment.CenterVertically) {
-            Text(node.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = cs.onSurface, fontWeight = FontWeight.Medium)
-            Text("${countLeaves(node)}", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp))
-            Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            FocusEmojiChip(focusEmoji(node.name, node.bodyLocation))
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(node.name, style = MaterialTheme.typography.titleSmall, color = cs.onSurface, fontWeight = FontWeight.SemiBold)
+                Text("${countLeaves(node)} modules", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            }
+            Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = cs.onSurfaceVariant)
         }
         if (expanded) {
-            Spacer(Modifier.height(8.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Spacer(Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (node.moduleId > 0) {
                     FocusLeafRow(node.copy(children = emptyList(), name = "All ${node.name}"), onClick = { onOpen(node) }, compact = true)
                 }
@@ -904,24 +907,21 @@ private fun NestedFocusGroup(node: VdxFocus, onOpen: (VdxFocus) -> Unit) {
 @Composable
 private fun FocusLeafRow(focus: VdxFocus, onClick: () -> Unit, compact: Boolean = false) {
     val cs = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            .clickable { onClick() }
-            .padding(horizontal = if (compact) 6.dp else 0.dp, vertical = if (compact) 8.dp else 2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (compact) {
-            Box(Modifier.size(8.dp).clip(RoundedCornerShape(99.dp)).background(cs.primary.copy(alpha = 0.7f)))
-            Spacer(Modifier.width(12.dp))
-        } else {
-            FocusEmojiChip(focusEmoji(focus.name, focus.bodyLocation))
+    HairlineCard(onClick = onClick, padding = if (compact) 10.dp else 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (compact) {
+                Box(Modifier.size(10.dp).clip(RoundedCornerShape(99.dp)).background(cs.primary.copy(alpha = 0.75f)))
+                Spacer(Modifier.width(12.dp))
+            } else {
+                FocusEmojiChip(focusEmoji(focus.name, focus.bodyLocation))
+            }
+            Column(Modifier.weight(1f).padding(horizontal = if (compact) 0.dp else 14.dp)) {
+                Text(focus.name, style = if (compact) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleSmall, color = cs.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val loc = focus.bodyLocation.removePrefix("bl_").replace('_', ' ').trim()
+                if (loc.isNotBlank() && !compact) Text(loc.replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale.getDefault()) else it.toString() }, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            }
+            Icon(Icons.Rounded.ChevronRight, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp))
         }
-        Column(Modifier.weight(1f).padding(horizontal = if (compact) 0.dp else 14.dp)) {
-            Text(focus.name, style = if (compact) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleSmall, color = cs.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val loc = focus.bodyLocation.removePrefix("bl_").replace('_', ' ').trim()
-            if (loc.isNotBlank() && !compact) Text(loc.replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale.getDefault()) else it.toString() }, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-        }
-        Icon(Icons.Rounded.ChevronRight, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp))
     }
 }
 
