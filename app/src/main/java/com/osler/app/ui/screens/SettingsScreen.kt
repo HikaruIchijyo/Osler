@@ -51,6 +51,6 @@ fun SettingsScreen(s: AppSettings, onChange: (AppSettings) -> Unit, onImport: ()
             }
         }
         item { NavRow(Icons.Rounded.FileDownload, Tone.Teal, "Import resource", "Add a .osler pack", onImport, Modifier.padding(top = 12.dp)) }
-        item { Text("Osler · version 0.1.0", Modifier.fillMaxWidth().padding(top = 12.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center) }
+        item { Text("Osler · version ${com.osler.app.BuildConfig.VERSION_NAME}", Modifier.fillMaxWidth().padding(top = 12.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center) }
     }
 }
