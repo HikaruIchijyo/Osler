@@ -20,8 +20,8 @@ android {
         applicationId = "com.osler.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 20
-        versionName = "0.1.19"
+        versionCode = 21
+        versionName = "0.1.20"
         resourceConfigurations += listOf("en")
     }
 
@@ -83,7 +83,6 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
-    implementation("br.com.devsrsouza.compose.icons:lucide:1.1.0")
 
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")

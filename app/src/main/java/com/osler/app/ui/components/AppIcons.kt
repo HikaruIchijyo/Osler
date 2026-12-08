@@ -29,94 +29,69 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.material.icons.sharp.AutoAwesome
+import androidx.compose.material.icons.sharp.Bookmark
+import androidx.compose.material.icons.sharp.Calculate
+import androidx.compose.material.icons.sharp.ChevronRight
+import androidx.compose.material.icons.sharp.Close
+import androidx.compose.material.icons.sharp.Dashboard
+import androidx.compose.material.icons.sharp.Delete
+import androidx.compose.material.icons.sharp.Description
+import androidx.compose.material.icons.sharp.EditNote
+import androidx.compose.material.icons.sharp.Home
+import androidx.compose.material.icons.sharp.LibraryBooks
+import androidx.compose.material.icons.sharp.MenuBook
+import androidx.compose.material.icons.sharp.Search
+import androidx.compose.material.icons.sharp.Settings
+import androidx.compose.material.icons.sharp.Style
+import androidx.compose.material.icons.sharp.Tune
 import androidx.compose.ui.graphics.vector.ImageVector
-import com.osler.app.ui.theme.LocalOsler
-import compose.icons.Lucide
-import compose.icons.lucide.BookOpen
-import compose.icons.lucide.Bookmark
-import compose.icons.lucide.Calculator
-import compose.icons.lucide.ChevronRight
-import compose.icons.lucide.FileText
-import compose.icons.lucide.House
-import compose.icons.lucide.LayoutGrid
-import compose.icons.lucide.NotebookPen
-import compose.icons.lucide.Search
-import compose.icons.lucide.Settings
-import compose.icons.lucide.Sparkles
-import compose.icons.lucide.Trash2
-import compose.icons.lucide.X
 
 /**
- * 0 = Rounded, 1 = Outlined, 2 = Filled, 3 = Lucide.
+ * 0 = Rounded, 1 = Outlined, 2 = Filled, 3 = Sharp (clean/minimal).
  * Centralized so settings can switch icon style across the app.
  */
 object AppIcons {
     fun home(style: Int): ImageVector = when (style) {
         1 -> Icons.Outlined.Home
         2 -> Icons.Filled.Home
-        3 -> Lucide.House
+        3 -> Icons.Sharp.Home
         else -> Icons.Rounded.Home
     }
     fun library(style: Int): ImageVector = when (style) {
         1 -> Icons.Outlined.LibraryBooks
         2 -> Icons.Filled.LibraryBooks
-        3 -> Lucide.BookOpen
+        3 -> Icons.Sharp.LibraryBooks
         else -> Icons.Rounded.LibraryBooks
     }
     fun tools(style: Int): ImageVector = when (style) {
         1 -> Icons.Outlined.Calculate
         2 -> Icons.Filled.Calculate
-        3 -> Lucide.Calculator
+        3 -> Icons.Sharp.Calculate
         else -> Icons.Rounded.Calculate
     }
     fun more(style: Int): ImageVector = when (style) {
         1 -> Icons.Outlined.Settings
         2 -> Icons.Filled.Settings
-        3 -> Lucide.Settings
+        3 -> Icons.Sharp.Dashboard
         else -> Icons.Rounded.Dashboard
     }
-    fun search(style: Int): ImageVector = when (style) {
-        3 -> Lucide.Search
-        else -> Icons.Rounded.Search
-    }
-    fun close(style: Int): ImageVector = when (style) {
-        3 -> Lucide.X
-        else -> Icons.Rounded.Close
-    }
+    fun search(style: Int): ImageVector = when (style) { 3 -> Icons.Sharp.Search; else -> Icons.Rounded.Search }
+    fun close(style: Int): ImageVector = when (style) { 3 -> Icons.Sharp.Close; else -> Icons.Rounded.Close }
     fun bookmark(style: Int): ImageVector = when (style) {
         1 -> Icons.Outlined.Bookmark
         2 -> Icons.Filled.Bookmark
-        3 -> Lucide.Bookmark
+        3 -> Icons.Sharp.Bookmark
         else -> Icons.Rounded.Bookmark
     }
-    fun notes(style: Int): ImageVector = when (style) {
-        3 -> Lucide.NotebookPen
-        else -> Icons.Rounded.EditNote
-    }
-    fun doc(style: Int): ImageVector = when (style) {
-        3 -> Lucide.FileText
-        else -> Icons.Rounded.Description
-    }
-    fun chevron(style: Int): ImageVector = when (style) {
-        3 -> Lucide.ChevronRight
-        else -> Icons.Rounded.ChevronRight
-    }
-    fun spark(style: Int): ImageVector = when (style) {
-        3 -> Lucide.Sparkles
-        else -> Icons.Rounded.AutoAwesome
-    }
-    fun delete(style: Int): ImageVector = when (style) {
-        3 -> Lucide.Trash2
-        else -> Icons.Rounded.Delete
-    }
-    fun tune(style: Int): ImageVector = when (style) {
-        3 -> Lucide.LayoutGrid
-        else -> Icons.Rounded.Tune
-    }
+    fun notes(style: Int): ImageVector = when (style) { 3 -> Icons.Sharp.EditNote; else -> Icons.Rounded.EditNote }
+    fun doc(style: Int): ImageVector = when (style) { 3 -> Icons.Sharp.Description; else -> Icons.Rounded.Description }
+    fun chevron(style: Int): ImageVector = when (style) { 3 -> Icons.Sharp.ChevronRight; else -> Icons.Rounded.ChevronRight }
+    fun spark(style: Int): ImageVector = when (style) { 3 -> Icons.Sharp.AutoAwesome; else -> Icons.Rounded.AutoAwesome }
+    fun delete(style: Int): ImageVector = when (style) { 3 -> Icons.Sharp.Delete; else -> Icons.Rounded.Delete }
+    fun tune(style: Int): ImageVector = when (style) { 3 -> Icons.Sharp.Tune; else -> Icons.Rounded.Tune }
     fun expandMore(style: Int): ImageVector = Icons.Rounded.ExpandMore
     fun expandLess(style: Int): ImageVector = Icons.Rounded.ExpandLess
-    fun cards(style: Int): ImageVector = Icons.Rounded.Style
-    fun menuBook(style: Int): ImageVector = when (style) { 3 -> Lucide.BookOpen; else -> Icons.Rounded.MenuBook }
+    fun cards(style: Int): ImageVector = when (style) { 3 -> Icons.Sharp.Style; else -> Icons.Rounded.Style }
+    fun menuBook(style: Int): ImageVector = when (style) { 3 -> Icons.Sharp.MenuBook; else -> Icons.Rounded.MenuBook }
 }
