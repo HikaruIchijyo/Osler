@@ -1,11 +1,15 @@
 package com.osler.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,23 +36,51 @@ fun QBankScreen(onOpen: (String) -> Unit) {
         packs.map { pack -> PackBankRow(pack, repo.questionCount(pack), progress.answeredCount(pack.folderName)) }
     }
     if (rows.isEmpty()) {
-        TopLevelScreen("QBank") { item { NoBanks() } }
+        TopLevelScreen("Question bank") { item { NoBanks() } }
         return
     }
-    TopLevelScreen("QBank", subtitle = "${rows.size} packs · ${rows.sumOf { it.total }} questions") {
+    val total = rows.sumOf { it.total }
+    val done = rows.sumOf { it.done }
+    TopLevelScreen("Question bank", subtitle = "${rows.size} packs · $total questions") {
+        item { BankSummary(rows.size, total, done) }
+        item { SectionHeader("Packs", Modifier.padding(top = 8.dp)) }
         itemsIndexed(rows) { i, row -> BankRow(row, { onOpen(row.pack.folderName) }, Modifier.stagger(i)) }
     }
 }
 
 private data class PackBankRow(val pack: PackInfo, val total: Int, val done: Int) {
     val fraction: Float get() = if (total <= 0) 0f else (done.toFloat() / total).coerceIn(0f, 1f)
+    val percent: Int get() = (fraction * 100).toInt()
+}
+
+@Composable
+private fun BankSummary(packs: Int, total: Int, done: Int) {
+    val cs = MaterialTheme.colorScheme
+    val tones = LocalOsler.current.tones
+    val fraction = if (total > 0) done.toFloat() / total else 0f
+    HairlineCard(padding = 18.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ProgressRing(fraction, size = 78.dp, stroke = 7.dp, color = cs.primary) {
+                Text("${(fraction * 100).toInt()}%", style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+            }
+            Column(Modifier.weight(1f).padding(start = 18.dp)) {
+                Text("Overall progress", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                Text("$done of $total answered", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
+                Text(
+                    "$packs pack${if (packs == 1) "" else "s"} on your shelf",
+                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+                )
+            }
+            Box(Modifier.size(10.dp).background(if (done > 0) tones.green else cs.outlineVariant, RoundedCornerShape(5.dp)))
+        }
+    }
 }
 
 @Composable
 private fun NoBanks() {
     val cs = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        IconChip(Icons.AutoMirrored.Rounded.MenuBook, Tone.Teal, size = 52.dp, radius = 18.dp)
+        IconChip(Icons.AutoMirrored.Rounded.MenuBook, Tone.Teal, size = 56.dp, radius = 20.dp)
         Text("No question banks", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
         Text("Import a resource pack to add question banks.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
     }
@@ -61,7 +93,7 @@ private fun BankRow(row: PackBankRow, onClick: () -> Unit, modifier: Modifier = 
         Row(verticalAlignment = Alignment.CenterVertically) {
             InitialsChip(row.pack.title.take(2).uppercase(), Tone.Teal)
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                Text(row.pack.title, style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                Text(row.pack.title, style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 1)
                 Text(
                     when {
                         row.total <= 0 -> "No questions yet"
@@ -71,10 +103,14 @@ private fun BankRow(row: PackBankRow, onClick: () -> Unit, modifier: Modifier = 
                     style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
                 )
             }
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = cs.onSurfaceVariant)
+            if (row.total > 0) {
+                Text("${row.percent}%", style = MaterialTheme.typography.labelLarge, color = cs.primary)
+            } else {
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = cs.onSurfaceVariant)
+            }
         }
         if (row.total > 0) {
-            ProgressHairline(row.fraction, Modifier.padding(top = 14.dp))
+            ProgressHairline(row.fraction, Modifier.padding(top = 14.dp), height = 5.dp)
         }
     }
 }
@@ -109,52 +145,82 @@ fun SubjectsScreen(folder: String, onBack: () -> Unit, onStart: (String, Int) ->
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                HairlineCard {
-                    Text("Progress", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.SpaceBetween, Alignment.Bottom) {
-                        Text("$done of $total", style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
-                        Text(
-                            if (done > 0) "${(correct * 100 / done)}% correct" else "Not started",
-                            style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
-                        )
+                HairlineCard(padding = 18.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ProgressRing(if (total > 0) done.toFloat() / total else 0f, size = 74.dp, stroke = 7.dp, color = tones.teal) {
+                            Text("${if (total > 0) done * 100 / total else 0}%", style = MaterialTheme.typography.labelLarge, color = cs.onSurface)
+                        }
+                        Column(Modifier.weight(1f).padding(start = 18.dp)) {
+                            Text("Your progress", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                            Text("$done of $total", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
+                            Text(
+                                if (done > 0) "${correct * 100 / done}% correct so far" else "Not started yet",
+                                style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+                            )
+                        }
                     }
-                    ProgressHairline(if (total > 0) done.toFloat() / total else 0f, Modifier.padding(top = 10.dp), color = tones.teal)
                 }
             }
             if (total > 0) {
                 item {
                     SectionLabel("Start a session", Modifier.padding(top = 4.dp))
-                    HairlineCard(onClick = { onStart(folder, ALL_SUBJECTS) }, modifier = Modifier.padding(top = 8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            InitialsChip("ALL", Tone.Violet)
-                            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                                Text("All questions", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
-                                Text("$total across ${subjects.size.coerceAtLeast(1)} subject${if (subjects.size == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                            }
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = cs.onSurfaceVariant)
-                        }
-                    }
+                    StartAllCard(total, subjects.size) { onStart(folder, ALL_SUBJECTS) }
                 }
+                item { SectionHeader("Subjects", Modifier.padding(top = 4.dp)) }
                 itemsIndexed(subjects) { i, subject ->
-                    HairlineCard(onClick = { onStart(folder, subject.id) }, modifier = Modifier.stagger(i + 1)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            InitialsChip(subject.name.take(2).uppercase(), Tone.Teal)
-                            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                                Text(subject.name, style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
-                                Text("${subject.count} questions", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                            }
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = cs.onSurfaceVariant)
-                        }
-                    }
+                    SubjectRow(subject.name, subject.count, Modifier.stagger(i)) { onStart(folder, subject.id) }
                 }
             } else {
                 item {
                     Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        IconChip(Icons.AutoMirrored.Rounded.MenuBook, Tone.Teal, size = 52.dp, radius = 18.dp)
+                        IconChip(Icons.AutoMirrored.Rounded.MenuBook, Tone.Teal, size = 56.dp, radius = 20.dp)
                         Text("No questions in this pack", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
                         Text("This pack's database doesn't contain any questions the app can read.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StartAllCard(total: Int, subjects: Int, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val haptic = rememberHaptic()
+    Surface(
+        { haptic(Tick.Success); onClick() },
+        Modifier.fillMaxWidth().padding(top = 8.dp),
+        shape = RoundedCornerShape(22.dp), color = cs.primaryContainer, contentColor = cs.onPrimaryContainer,
+        border = BorderStroke(1.dp, cs.primary.copy(alpha = .25f)),
+    ) {
+        Row(Modifier.padding(18.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            Box(Modifier.size(46.dp).background(cs.primary, RoundedCornerShape(16.dp)), Alignment.Center) {
+                Icon(Icons.Rounded.PlayArrow, null, tint = cs.onPrimary, modifier = Modifier.size(26.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text("All questions", style = MaterialTheme.typography.titleMedium, color = cs.onPrimaryContainer)
+                Text(
+                    "$total across ${subjects.coerceAtLeast(1)} subject${if (subjects == 1) "" else "s"}",
+                    style = MaterialTheme.typography.bodySmall, color = cs.onPrimaryContainer.copy(alpha = .74f),
+                )
+            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = cs.onPrimaryContainer.copy(alpha = .7f))
+        }
+    }
+}
+
+@Composable
+private fun SubjectRow(name: String, count: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    HairlineCard(modifier, onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            InitialsChip(name.take(2).uppercase(), Tone.Violet)
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                Text(name, style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 1)
+                Text("$count questions", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            }
+            Box(Modifier.size(32.dp).background(cs.surfaceContainerHighest, RoundedCornerShape(12.dp)), Alignment.Center) {
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp), tint = cs.onSurfaceVariant)
             }
         }
     }

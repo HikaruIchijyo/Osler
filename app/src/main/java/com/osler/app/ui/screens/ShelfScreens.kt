@@ -1,6 +1,7 @@
 package com.osler.app.ui.screens
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -12,12 +13,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -26,6 +28,7 @@ import com.osler.app.data.PackRepository
 import com.osler.app.data.PackStore
 import com.osler.app.data.ProgressStore
 import com.osler.app.data.Tone
+import com.osler.app.data.of
 import com.osler.app.ui.components.*
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -49,23 +52,30 @@ fun ShelfScreen(onOpenPack: (String) -> Unit, onImport: () -> Unit, onOpenBank: 
         }
     }
     val featured = rows.maxByOrNull { it.done } ?: rows.first()
+    val totalQuestions = rows.sumOf { it.total }
+    val totalDone = rows.sumOf { it.done }
     val greeting = remember { greeting() }
-    val today = remember { SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date()) }
+    val today = remember { SimpleDateFormat("EEEE d MMMM", Locale.getDefault()).format(Date()) }
 
-    TopLevelScreen(greeting, eyebrow = today, top = { BrandBar(onImport) }) {
+    TopLevelScreen(greeting, subtitle = today, top = { BrandBar(onImport) }) {
+        item {
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MiniStat("Packs", "${rows.size}", Tone.Teal, Modifier.weight(1f))
+                MiniStat("Questions", "$totalQuestions", Tone.Violet, Modifier.weight(1f))
+                MiniStat("Answered", "$totalDone", Tone.Green, Modifier.weight(1f))
+            }
+        }
         item { ContinueCard(featured, Modifier.stagger(0)) { onOpenPack(featured.pack.folderName) } }
-        item { SectionHeader("Shelf", Modifier.padding(top = 12.dp), "See all", onOpenBank) }
+        item { SectionHeader("Your shelf", Modifier.padding(top = 12.dp), "See all", onOpenBank) }
         items2(rows) { i, p ->
-            NavRow(
-                Icons.Rounded.MonitorHeart, Tone.Teal, p.pack.title,
-                shelfMeta(p), { onOpenPack(p.pack.folderName) }, Modifier.stagger(i + 2),
-            )
+            ShelfCard(p, Modifier.stagger(i + 2)) { onOpenPack(p.pack.folderName) }
         }
     }
 }
 
 private data class PackRow(val pack: PackInfo, val total: Int, val done: Int) {
     val fraction: Float get() = if (total <= 0) 0f else (done.toFloat() / total).coerceIn(0f, 1f)
+    val percent: Int get() = (fraction * 100).toInt()
 }
 
 private fun shelfMeta(row: PackRow): String {
@@ -91,13 +101,33 @@ private fun <T> androidx.compose.foundation.lazy.LazyListScope.items2(list: List
     list.forEachIndexed { i, r -> item { row(i, r) } }
 
 @Composable
+private fun MiniStat(label: String, value: String, tone: Tone, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    val fg = com.osler.app.ui.theme.LocalOsler.current.tones.of(tone)
+    Surface(modifier, shape = RoundedCornerShape(20.dp), color = cs.surfaceContainerLow, border = androidx.compose.foundation.BorderStroke(1.dp, cs.outlineVariant)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Box(Modifier.size(8.dp).background(fg, RoundedCornerShape(4.dp)))
+            Text(value, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
 private fun ContinueCard(row: PackRow, modifier: Modifier, onResume: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = cs.primary, contentColor = cs.onPrimary) {
-        Row(Modifier.padding(20.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+    val brush = Brush.linearGradient(listOf(cs.primary, cs.primary.copy(alpha = .78f)))
+    val shape = RoundedCornerShape(26.dp)
+    Box(
+        modifier.fillMaxWidth().clip(shape).background(brush).drawBehind {
+            drawCircle(Color.White.copy(alpha = .07f), radius = size.minDimension * .78f, center = Offset(size.width * .96f, -size.height * .12f))
+            drawCircle(Color.White.copy(alpha = .05f), radius = size.minDimension * .5f, center = Offset(size.width * .78f, size.height * 1.05f))
+        }.padding(20.dp),
+    ) {
+        Row(Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(row.pack.type.ifBlank { "PACK" }.uppercase(), style = MaterialTheme.typography.labelSmall)
-                Text(row.pack.title, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleLarge)
+                Text("CONTINUE STUDYING", style = MaterialTheme.typography.labelSmall, color = cs.onPrimary.copy(alpha = .78f))
+                Text(row.pack.title, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleLarge, color = cs.onPrimary, maxLines = 2)
                 Text(
                     when {
                         row.total <= 0 -> "No questions in this pack yet"
@@ -105,35 +135,52 @@ private fun ContinueCard(row: PackRow, modifier: Modifier, onResume: () -> Unit)
                         row.done >= row.total -> "All ${row.total} questions answered"
                         else -> "${row.done} of ${row.total} answered"
                     },
-                    Modifier.padding(bottom = 10.dp), style = MaterialTheme.typography.bodyMedium,
+                    Modifier.padding(top = 2.dp, bottom = 12.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onPrimary.copy(alpha = .82f),
                 )
-                ProgressHairline(row.fraction, Modifier.width(150.dp).padding(bottom = 14.dp), color = cs.onPrimary, track = cs.onPrimary.copy(alpha = .25f))
-                PillButton(if (row.done <= 0) "Start" else "Continue", onResume, tonal = true, height = 44.dp)
+                val haptic = rememberHaptic()
+                Surface(
+                    { haptic(Tick.Success); onResume() },
+                    Modifier.height(44.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = cs.onPrimary,
+                    contentColor = cs.primary,
+                ) {
+                    Box(Modifier.padding(horizontal = 22.dp), Alignment.Center) {
+                        Text(if (row.done <= 0) "Start" else "Continue", style = MaterialTheme.typography.titleSmall)
+                    }
+                }
             }
-            TickRing(row.fraction)
+            Spacer(Modifier.width(12.dp))
+            ProgressRing(row.fraction, size = 92.dp, stroke = 8.dp, color = cs.onPrimary, track = cs.onPrimary.copy(alpha = .22f)) {
+                Text("${row.percent}%", style = MaterialTheme.typography.titleMedium, color = cs.onPrimary)
+            }
         }
     }
 }
 
-/** Lab-instrument dial: tick ring + progress arc. */
 @Composable
-private fun TickRing(progress: Float) {
-    val fg = LocalContentColor.current
-    Box(Modifier.size(96.dp), Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            val tick = Stroke(3.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 4.6.dp.toPx())))
-            drawCircle(fg.copy(.35f), radius = 44.dp.toPx(), style = tick)
-            val arcSize = Size(68.dp.toPx(), 68.dp.toPx()); val tl = Offset(14.dp.toPx(), 14.dp.toPx())
-            drawArc(fg.copy(.25f), 0f, 360f, false, tl, arcSize, style = Stroke(6.dp.toPx()))
-            drawArc(fg, -90f, 360f * progress, false, tl, arcSize, style = Stroke(6.dp.toPx(), cap = StrokeCap.Round))
+private fun ShelfCard(row: PackRow, modifier: Modifier, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    HairlineCard(modifier, onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            InitialsChip(row.pack.title.take(2).uppercase(), Tone.Teal)
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                Text(row.pack.title, style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 1)
+                Text(shelfMeta(row), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1)
+            }
+            Box(Modifier.size(34.dp).background(cs.primaryContainer, RoundedCornerShape(12.dp)), Alignment.Center) {
+                Icon(Icons.Rounded.MonitorHeart, null, Modifier.size(18.dp), tint = cs.onPrimaryContainer)
+            }
         }
-        Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.titleMedium)
+        if (row.total > 0) {
+            ProgressHairline(row.fraction, Modifier.padding(top = 14.dp), height = 5.dp)
+        }
     }
 }
 
 @Composable
 private fun EmptyShelf(onImport: () -> Unit) = Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 40.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-    IconChip(Icons.AutoMirrored.Rounded.LibraryBooks, Tone.Teal, size = 64.dp, radius = 22.dp)
+    IconChip(Icons.AutoMirrored.Rounded.LibraryBooks, Tone.Teal, size = 68.dp, radius = 24.dp)
     Text("Your shelf is empty", Modifier.padding(top = 20.dp), style = MaterialTheme.typography.titleLarge)
     Text("Import a resource pack to add questions, notes and calculators.", Modifier.padding(top = 4.dp, bottom = 24.dp), style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
@@ -141,10 +188,13 @@ private fun EmptyShelf(onImport: () -> Unit) = Column(Modifier.fillMaxSize().sta
 }
 
 @Composable
-private fun BrandBar(onImport: () -> Unit) = Row(Modifier.fillMaxWidth().padding(bottom = 20.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+private fun BrandBar(onImport: () -> Unit) = Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        BrandMark(size = 32.dp)
-        Text("Osler", style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp))
+        BrandMark(size = 34.dp)
+        Column {
+            Text("Osler", style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp, fontWeight = FontWeight.SemiBold))
+            Text("Clinical study companion", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
     RoundIconButton(Icons.Rounded.FileDownload, "Import resource", onImport)
 }

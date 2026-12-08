@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -21,6 +22,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -63,12 +65,12 @@ fun HairlineCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, p
     val color = MaterialTheme.colorScheme.surfaceContainerLow
     if (onClick != null) {
         val haptic = rememberHaptic()
-        Surface({ haptic(Tick.Select); onClick() }, m, shape = RoundedCornerShape(16.dp), color = color, border = border) { Column(Modifier.padding(padding), content = content) }
-    } else Surface(m, shape = RoundedCornerShape(16.dp), color = color, border = border) { Column(Modifier.padding(padding), content = content) }
+        Surface({ haptic(Tick.Select); onClick() }, m, shape = RoundedCornerShape(20.dp), color = color, border = border) { Column(Modifier.padding(padding), content = content) }
+    } else Surface(m, shape = RoundedCornerShape(20.dp), color = color, border = border) { Column(Modifier.padding(padding), content = content) }
 }
 
 @Composable
-fun IconChip(icon: ImageVector, tone: Tone, modifier: Modifier = Modifier, size: Dp = 40.dp, radius: Dp = 10.dp) {
+fun IconChip(icon: ImageVector, tone: Tone, modifier: Modifier = Modifier, size: Dp = 40.dp, radius: Dp = 14.dp) {
     val fg = LocalOsler.current.tones.of(tone)
     Box(modifier.size(size).clip(RoundedCornerShape(radius)).background(fg.copy(alpha = .14f)), Alignment.Center) {
         Icon(icon, null, tint = fg, modifier = Modifier.size(24.dp))
@@ -101,7 +103,7 @@ fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     val cs = MaterialTheme.colorScheme
     val (bg, fg) = when { tonal -> cs.primaryContainer to cs.onPrimaryContainer; filled -> cs.primary to cs.onPrimary; else -> Color.Transparent to cs.onSurface }
     val haptic = rememberHaptic()
-    Surface({ haptic(Tick.Select); onClick() }, modifier.height(height), shape = CircleShape, color = bg, contentColor = fg,
+    Surface({ haptic(Tick.Select); onClick() }, modifier.height(height), shape = RoundedCornerShape(16.dp), color = bg, contentColor = fg,
         border = if (filled || tonal) null else BorderStroke(1.dp, cs.outlineVariant)) {
         Box(Modifier.padding(horizontal = 24.dp), Alignment.Center) { Text(text, style = MaterialTheme.typography.titleMedium) }
     }
@@ -146,11 +148,20 @@ fun AnswerRail(letter: String, text: String, state: RailState, enabled: Boolean,
         RailState.Correct -> Triple(t.green.copy(.12f), t.green, cs.onSurface)
         RailState.Wrong -> Triple(t.rose.copy(.12f), t.rose, cs.onSurface)
     }
+    val letterFg = when (state) {
+        RailState.Default -> cs.onSurfaceVariant
+        RailState.Selected -> cs.onPrimaryContainer
+        RailState.Correct -> t.green
+        RailState.Wrong -> t.rose
+    }
     val haptic = rememberHaptic()
-    Surface({ haptic(Tick.Select); onClick() }, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = enabled, shape = MaterialTheme.shapes.medium,
+    Surface({ haptic(Tick.Select); onClick() }, Modifier.fillMaxWidth().heightIn(min = 60.dp), enabled = enabled, shape = RoundedCornerShape(18.dp),
         color = bg, contentColor = fg, border = BorderStroke(1.dp, border)) {
-        Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Text(letter, Modifier.width(20.dp), style = MaterialTheme.typography.labelMedium)
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Box(
+                Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).background(letterFg.copy(alpha = .12f)),
+                Alignment.Center,
+            ) { Text(letter, style = MaterialTheme.typography.labelLarge, color = letterFg) }
             Text(text, Modifier.weight(1f).padding(vertical = 12.dp), style = MaterialTheme.typography.bodyLarge)
             if (state == RailState.Correct) Icon(Icons.Rounded.Check, "Correct", tint = t.green)
             if (state == RailState.Wrong) Icon(Icons.Rounded.Close, "Incorrect", tint = t.rose)
@@ -216,11 +227,14 @@ fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
 
 @Composable
 fun NavRow(icon: ImageVector, tone: Tone, title: String, meta: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
     HairlineCard(modifier, onClick) {
-        Row(Modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            IconChip(icon, tone)
-            Column(Modifier.weight(1f)) { Text(title, style = MaterialTheme.typography.titleMedium); Text(meta, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            IconChip(icon, tone, size = 44.dp, radius = 15.dp)
+            Column(Modifier.weight(1f)) { Text(title, style = MaterialTheme.typography.titleMedium); Text(meta, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant) }
+            Box(Modifier.size(32.dp).clip(CircleShape).background(cs.surfaceContainerHighest), Alignment.Center) {
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp), tint = cs.onSurfaceVariant)
+            }
         }
     }
 }
@@ -238,8 +252,34 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier, action: String? =
 @Composable
 fun InitialsChip(text: String, tone: Tone, modifier: Modifier = Modifier) {
     val fg = LocalOsler.current.tones.of(tone)
-    Box(modifier.size(40.dp).clip(MaterialTheme.shapes.small).background(fg.copy(alpha = .14f)), Alignment.Center) {
-        Text(text, style = MaterialTheme.typography.labelLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = fg)
+    Box(
+        modifier.size(44.dp).clip(RoundedCornerShape(15.dp))
+            .background(Brush.linearGradient(listOf(fg.copy(alpha = .22f), fg.copy(alpha = .10f)))),
+        Alignment.Center,
+    ) {
+        Text(text, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold), color = fg)
+    }
+}
+
+/** Thin progress ring with the child (usually a percentage) in the middle. */
+@Composable
+fun ProgressRing(
+    progress: Float, modifier: Modifier = Modifier, size: Dp = 84.dp, stroke: Dp = 7.dp,
+    color: Color = MaterialTheme.colorScheme.primary, track: Color = MaterialTheme.colorScheme.outlineVariant,
+    content: @Composable () -> Unit = {},
+) {
+    val p = progress.coerceIn(0f, 1f)
+    Box(modifier.size(size), Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val w = stroke.toPx()
+            val inset = w / 2f
+            val rect = androidx.compose.ui.geometry.Size(this.size.width - w, this.size.height - w)
+            val tl = androidx.compose.ui.geometry.Offset(inset, inset)
+            drawArc(track, 0f, 360f, false, tl, rect, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+            drawArc(color, -90f, 360f * p, false, tl, rect,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        }
+        content()
     }
 }
 

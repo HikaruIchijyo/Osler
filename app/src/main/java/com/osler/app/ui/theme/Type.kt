@@ -30,11 +30,15 @@ private fun s(size: Int, line: Int, w: FontWeight, track: Float = 0f, family: Fo
     TextStyle(fontFamily = family, fontSize = size.sp, lineHeight = line.sp, fontWeight = w, letterSpacing = track.sp, fontFeatureSettings = TNUM)
 
 val OslerTypography = Typography(
+    displaySmall = s(36, 42, FontWeight.SemiBold, -0.8f),
     headlineMedium = s(30, 36, FontWeight.SemiBold, -0.6f),
+    headlineSmall = s(24, 30, FontWeight.SemiBold, -0.4f),
     titleLarge = s(22, 28, FontWeight.SemiBold, -0.3f),
     titleMedium = s(16, 22, FontWeight.SemiBold),
+    titleSmall = s(14, 20, FontWeight.SemiBold, 0.1f),
     bodyLarge = s(16, 24, FontWeight.Normal),
     bodyMedium = s(14, 20, FontWeight.Normal),
+    bodySmall = s(12, 16, FontWeight.Normal, 0.1f),
     labelLarge = s(14, 20, FontWeight.Medium),
     labelMedium = s(12, 16, FontWeight.Medium, 0.2f),
     labelSmall = s(11, 14, FontWeight.SemiBold, 0.9f),

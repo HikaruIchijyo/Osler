@@ -110,7 +110,12 @@ fun OslerTheme(settings: AppSettings, content: @Composable () -> Unit) {
             }
         }
     }
-    CompositionLocalProvider(LocalOsler provides extras, LocalReducedMotion provides settings.reduceMotion, LocalHapticsOn provides settings.haptics) {
+    CompositionLocalProvider(
+        LocalOsler provides extras,
+        LocalReducedMotion provides settings.reduceMotion,
+        LocalHapticsOn provides settings.haptics,
+        LocalContentColor provides scheme.onSurface,
+    ) {
         MaterialTheme(colorScheme = scheme, typography = OslerTypography, shapes = OslerShapes, content = content)
     }
 }
