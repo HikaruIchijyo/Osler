@@ -40,7 +40,13 @@ Osler imports resource packs: a zip containing `manifest.json` plus a `media/` f
 
 ## Status
 
-Phase 0 — UI shell, theme, fonts, persistence (DataStore), and CI release pipeline. Screens run on sample data; the pack reader, real question bank and calculator registry land in Phase 1.
+**Shipped in v0.1.0:** rebrand to Osler, the Clinical Editorial UI shell (Shelf / QBank / Tools / Settings), Light / Dark / System (follows the phone) / AMOLED themes, bundled Inter + Merriweather fonts, persisted settings (DataStore), R8 minified + resource-shrunk release builds, and the GitHub Actions pre-release pipeline.
+
+**Phase 2 shipped:** the real pack layer — `PackStore` discovers installed packs under `files/packs/*/manifest.json` and parses them via kotlinx JSON; the QBank screen sources its bank list from installed packs, falling back to sample data.
+
+**Phase 3 shipped:** the real import flow — the Import screen picks a pack via the document picker and unpacks it into the pack store with `ZipInputStream`.
+
+**Next:** real question-bank sessions (pack SQLite → questions → answers → results) and the clinical calculator registry / evaluator wired into the Tools screen. Screens still render built-in sample data until those land.
 
 ## License
 

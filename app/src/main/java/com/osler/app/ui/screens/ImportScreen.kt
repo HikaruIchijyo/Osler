@@ -45,7 +45,7 @@ fun ImportScreen(onBack: () -> Unit, onOpenQBank: () -> Unit) {
                     var entry = zin.nextEntry
                     while (entry != null) {
                         if (!entry.isDirectory) {
-                            val clean = entry.name.replace('\\', '/').trimStart("./")
+                            val clean = entry.name.replace('\\', '/').trimStart('.', '/')
                             val target = File(PackStore(context).root, clean).apply { parentFile?.mkdirs() }
                             FileOutputStream(target).use { zin.copyTo(it) }
                         }
