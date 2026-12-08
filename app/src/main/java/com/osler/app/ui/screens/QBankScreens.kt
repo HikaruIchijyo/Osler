@@ -39,7 +39,6 @@ fun ResultsScreen(onReview: () -> Unit, onDone: () -> Unit) {
         BackBar("Session complete", onDone)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            ScoreDial(0f)
             Text("No session data", Modifier.padding(top = 18.dp), style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
             Text("Complete a question session to see your results here.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
             Spacer(Modifier.height(40.dp))

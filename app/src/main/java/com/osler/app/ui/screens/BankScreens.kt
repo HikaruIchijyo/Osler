@@ -27,6 +27,7 @@ import com.osler.app.data.SubBank
 import com.osler.app.data.Tone
 import com.osler.app.data.of
 import com.osler.app.ui.components.*
+import com.osler.app.ui.theme.LocalOsler
 
 /** Level 1 — Banks list. Each row is a parent bank (USMLE, AMBOSS, …). */
 @Composable
@@ -49,7 +50,7 @@ fun QBankScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
         return
     }
     Column(Modifier.fillMaxSize()) {
-        BackBar("QBank", onBack, "${groups.size} banks · ${groups.sumOf { it.total }} questions")
+        BackBar("QBank", onBack)
         LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             itemsIndexed(groups) { i, g -> BankRow(g, { onOpen(g.subs.first().id) }, Modifier.stagger(i)) }
         }
@@ -61,7 +62,7 @@ private fun BankRow(group: BankGroup, onClick: () -> Unit, modifier: Modifier = 
     val cs = MaterialTheme.colorScheme
     HairlineCard(modifier = modifier.fillMaxWidth(), onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MonoAvatar(group.initials, group.tone, 48.dp)
+            InitialsChip(group.initials, group.tone)
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                 Text(group.name, style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
                 Text("${group.subs.size} banks · ${group.total} questions", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
@@ -86,7 +87,7 @@ fun SubBankScreen(groupId: String, onBack: () -> Unit, onOpen: (String) -> Unit)
         return
     }
     Column(Modifier.fillMaxSize()) {
-        BackBar(group.name, onBack, "${group.subs.size} banks")
+        BackBar(group.name, onBack)
         LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             itemsIndexed(group.subs) { i, s -> SubBankRow(s, { onOpen(s.id) }, Modifier.stagger(i)) }
         }
