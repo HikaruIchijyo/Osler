@@ -30,6 +30,9 @@ class QuizSession {
     var loading by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
     var index by mutableStateOf(0)
+    /** Highlighted option before it is submitted. */
+    var selected by mutableStateOf<Int?>(null)
+    /** Submitted option; null until the answer is locked in. */
     var chosen by mutableStateOf<Int?>(null)
     var answered by mutableStateOf(0)
     var correct by mutableStateOf(0)
@@ -48,6 +51,7 @@ class QuizSession {
         loading = true
         error = null
         index = 0
+        selected = null
         chosen = null
         answered = 0
         correct = 0
@@ -70,9 +74,15 @@ class QuizSession {
         error = message
     }
 
-    /** Locks in an answer and returns whether it was correct. */
-    fun choose(option: Int): Boolean {
+    /** Highlights an option; answers stay changeable until they are submitted. */
+    fun select(option: Int) {
+        if (chosen == null) selected = option
+    }
+
+    /** Locks in the highlighted answer and returns whether it was correct. */
+    fun submit(): Boolean {
         if (chosen != null) return false
+        val option = selected ?: return false
         val q = current ?: return false
         chosen = option
         answered++
@@ -88,6 +98,7 @@ class QuizSession {
             return false
         }
         index++
+        selected = null
         chosen = null
         return true
     }
@@ -133,61 +144,113 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
     val last = session.index + 1 >= session.questions.size
     val fraction = (session.index + if (revealed) 1 else 0).toFloat() / session.questions.size
 
-    Column(Modifier.fillMaxSize()) {
-        BackBar(session.title, onBack)
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Surface(shape = RoundedCornerShape(50), color = cs.surfaceContainerHigh, border = BorderStroke(1.dp, cs.outlineVariant)) {
-                    Text(
-                        "Question ${session.index + 1} of ${session.questions.size}",
-                        Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                        style = MaterialTheme.typography.labelMedium, color = cs.onSurface,
-                    )
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            BackBar(session.title, onBack)
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, bottom = 136.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                    Surface(shape = RoundedCornerShape(50), color = cs.surfaceContainerHigh, border = BorderStroke(1.dp, cs.outlineVariant)) {
+                        Text(
+                            "Question ${session.index + 1} of ${session.questions.size}",
+                            Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                            style = MaterialTheme.typography.labelMedium, color = cs.onSurface,
+                        )
+                    }
+                    Text("${session.correct} correct", style = MaterialTheme.typography.labelLarge, color = tones.green)
                 }
-                Text("${session.correct} correct", style = MaterialTheme.typography.labelLarge, color = tones.green)
+                ProgressHairline(fraction, Modifier.padding(bottom = 4.dp), height = 5.dp)
+                StemSlab(question.stem)
+                question.options.forEachIndexed { i, text ->
+                    val state = when {
+                        !revealed -> if (i == session.selected) RailState.Selected else RailState.Default
+                        i == question.correctIndex -> RailState.Correct
+                        i == session.chosen -> RailState.Wrong
+                        else -> RailState.Default
+                    }
+                    AnswerRail(
+                        letter = ('A' + i).toString(),
+                        text = text,
+                        state = state,
+                        enabled = !revealed,
+                    ) { session.select(i) }
+                }
+                if (revealed) {
+                    HairlineCard(Modifier.padding(top = 4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Lightbulb, null, Modifier.size(18.dp), tint = tones.amber)
+                            Text("Explanation", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, color = cs.onSurface)
+                        }
+                        Text(
+                            question.explanation.ifBlank { "No explanation was included for this question." },
+                            Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurface,
+                        )
+                    }
+                }
             }
-            ProgressHairline(fraction, Modifier.padding(bottom = 4.dp), height = 5.dp)
-            StemSlab(question.stem)
-            question.options.forEachIndexed { i, text ->
-                val state = when {
-                    !revealed -> RailState.Default
-                    i == question.correctIndex -> RailState.Correct
-                    i == session.chosen -> RailState.Wrong
-                    else -> RailState.Default
-                }
-                AnswerRail(
-                    letter = ('A' + i).toString(),
-                    text = text,
-                    state = state,
-                    enabled = !revealed,
-                ) {
-                    val right = session.choose(i)
+        }
+        QuizActionBar(
+            revealed = revealed,
+            canSubmit = session.selected != null,
+            last = last,
+            onCancel = onBack,
+            onSubmit = {
+                val alreadyAnswered = session.chosen != null
+                val right = session.submit()
+                if (!alreadyAnswered && session.chosen != null) {
                     progress.record(session.folder, question.id, right)
                 }
-            }
-            if (revealed) {
-                HairlineCard(Modifier.padding(top = 4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Lightbulb, null, Modifier.size(18.dp), tint = tones.amber)
-                        Text("Explanation", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, color = cs.onSurface)
-                    }
-                    Text(
-                        question.explanation.ifBlank { "No explanation was included for this question." },
-                        Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurface,
-                    )
-                }
-                PillButton(
-                    if (last) "See results" else "Next question",
-                    {
-                        if (!session.advance()) onFinish()
+            },
+            onNext = { if (!session.advance()) onFinish() },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+}
+
+/** Floating answer controls, MedOS style: cancel on the left, the one primary action on the right. */
+@Composable
+private fun QuizActionBar(
+    revealed: Boolean,
+    canSubmit: Boolean,
+    last: Boolean,
+    onCancel: () -> Unit,
+    onSubmit: () -> Unit,
+    onNext: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val haptic = rememberHaptic()
+    Surface(
+        modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 10.dp),
+        shape = RoundedCornerShape(24.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+        shadowElevation = 10.dp,
+    ) {
+        Row(Modifier.padding(10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            OutlinedButton(
+                onClick = onCancel,
+                modifier = Modifier.weight(1f).height(50.dp),
+                shape = RoundedCornerShape(14.dp),
+            ) { Text("Cancel") }
+            Button(
+                onClick = { haptic(Tick.Success); if (revealed) onNext() else onSubmit() },
+                modifier = Modifier.weight(1.7f).height(50.dp),
+                enabled = revealed || canSubmit,
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text(
+                    when {
+                        !revealed -> "Submit answer"
+                        last -> "See results"
+                        else -> "Next question"
                     },
-                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    style = MaterialTheme.typography.titleMedium,
                 )
             }
-            Spacer(Modifier.height(24.dp))
         }
     }
 }

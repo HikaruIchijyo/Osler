@@ -1,6 +1,5 @@
 package com.osler.app.ui.screens
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,11 +14,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -127,43 +122,46 @@ private fun MiniStat(label: String, value: String, tone: Tone, modifier: Modifie
 @Composable
 private fun ContinueCard(row: PackRow, modifier: Modifier, onResume: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val brush = Brush.linearGradient(listOf(cs.primary, cs.primary.copy(alpha = .78f)))
-    val shape = RoundedCornerShape(26.dp)
-    Box(
-        modifier.fillMaxWidth().clip(shape).background(brush).drawBehind {
-            drawCircle(Color.White.copy(alpha = .07f), radius = size.minDimension * .78f, center = Offset(size.width * .96f, -size.height * .12f))
-            drawCircle(Color.White.copy(alpha = .05f), radius = size.minDimension * .5f, center = Offset(size.width * .78f, size.height * 1.05f))
-        }.padding(20.dp),
+    // Same treatment as the QBank totals card: a soft primary wash over the surface, hairline border.
+    val brush = Brush.linearGradient(listOf(cs.primary.copy(alpha = .16f), cs.primary.copy(alpha = .03f)))
+    val shape = RoundedCornerShape(22.dp)
+    Surface(
+        modifier.fillMaxWidth(),
+        shape = shape,
+        color = cs.surfaceContainerLow,
+        border = androidx.compose.foundation.BorderStroke(1.dp, cs.outlineVariant),
     ) {
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("CONTINUE STUDYING", style = MaterialTheme.typography.labelSmall, color = cs.onPrimary.copy(alpha = .78f))
-                Text(row.pack.title, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleLarge, color = cs.onPrimary, maxLines = 2)
-                Text(
-                    when {
-                        row.total <= 0 -> "No questions in this pack yet"
-                        row.done <= 0 -> "${row.total} questions ready"
-                        row.done >= row.total -> "All ${row.total} questions answered"
-                        else -> "${row.done} of ${row.total} answered"
-                    },
-                    Modifier.padding(top = 2.dp, bottom = 12.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onPrimary.copy(alpha = .82f),
-                )
-                val haptic = rememberHaptic()
-                Surface(
-                    { haptic(Tick.Success); onResume() },
-                    Modifier.height(44.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    color = cs.onPrimary,
-                    contentColor = cs.primary,
-                ) {
-                    Box(Modifier.padding(horizontal = 22.dp), Alignment.Center) {
-                        Text(if (row.done <= 0) "Start" else "Continue", style = MaterialTheme.typography.titleSmall)
+        Box(Modifier.background(brush).padding(18.dp)) {
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("CONTINUE STUDYING", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                    Text(row.pack.title, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleLarge, color = cs.onSurface, maxLines = 2)
+                    Text(
+                        when {
+                            row.total <= 0 -> "No questions in this pack yet"
+                            row.done <= 0 -> "${row.total} questions ready"
+                            row.done >= row.total -> "All ${row.total} questions answered"
+                            else -> "${row.done} of ${row.total} answered"
+                        },
+                        Modifier.padding(top = 2.dp, bottom = 12.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+                    )
+                    val haptic = rememberHaptic()
+                    Surface(
+                        { haptic(Tick.Success); onResume() },
+                        Modifier.height(44.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        color = cs.primary,
+                        contentColor = cs.onPrimary,
+                    ) {
+                        Box(Modifier.padding(horizontal = 22.dp), Alignment.Center) {
+                            Text(if (row.done <= 0) "Start" else "Continue", style = MaterialTheme.typography.titleSmall)
+                        }
                     }
                 }
-            }
-            Spacer(Modifier.width(12.dp))
-            ProgressRing(row.fraction, size = 92.dp, stroke = 8.dp, color = cs.onPrimary, track = cs.onPrimary.copy(alpha = .22f)) {
-                Text("${row.percent}%", style = MaterialTheme.typography.titleMedium, color = cs.onPrimary)
+                Spacer(Modifier.width(12.dp))
+                ProgressRing(row.fraction, size = 88.dp, stroke = 7.dp, color = cs.primary, track = cs.primary.copy(alpha = .14f)) {
+                    Text("${row.percent}%", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                }
             }
         }
     }

@@ -2,6 +2,7 @@ package com.osler.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -103,7 +104,109 @@ fun QBankScreen(onOpen: (String) -> Unit, onImport: () -> Unit) {
                 )
             }
         } else {
-            itemsIndexed(filtered) { i, row -> BankRow(row, { onOpen(row.pack.folderName) }, Modifier.stagger(i)) }
+            // One card per pack family (FCPS → FCPS Ethics, FCPS Systemic Pathology), so related
+            // packs stay grouped instead of scattering down the list.
+            val families = filtered.groupBy { familyOf(it.pack) }.toList()
+            itemsIndexed(families) { i, entry ->
+                BankFamilyCard(entry.first, entry.second, onOpen = { folder -> onOpen(folder) }, modifier = Modifier.stagger(i))
+            }
+        }
+    }
+}
+
+/** Leading acronym of a pack title ("FCPS Ethics" → "FCPS"), or the whole title when there isn't one. */
+private fun familyOf(pack: PackInfo): String {
+    val title = pack.title.trim().ifBlank { pack.id }
+    val first = title.split(Regex("[\\s_:\\-–—]+")).firstOrNull { it.isNotBlank() } ?: return title
+    val acronym = first.length in 2..6 && first.all { it.isUpperCase() || it.isDigit() }
+    return if (acronym) first else title
+}
+
+/** Pack title with the family prefix removed, so a child row reads "Ethics" inside the FCPS card. */
+private fun memberTitle(pack: PackInfo, family: String): String {
+    val title = pack.title.trim()
+    if (title.length <= family.length || !title.startsWith(family, ignoreCase = true)) return title
+    return title.substring(family.length).trimStart(' ', '_', '-', '–', '—', ':').ifBlank { title }
+}
+
+@Composable
+private fun BankFamilyCard(
+    family: String,
+    members: List<PackBankRow>,
+    onOpen: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val tone = packTone(family)
+    val accent = LocalOsler.current.tones.of(tone)
+    val total = members.sumOf { it.total }
+    val done = members.sumOf { it.done }
+    val pct = if (total > 0) done * 100 / total else 0
+    Surface(
+        modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+    ) {
+        Column {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                InitialsChip(initials(family), tone)
+                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                    Text(family, style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        "${members.size} pack${if (members.size == 1) "" else "s"} · ${countLabel(total)}",
+                        style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1,
+                    )
+                }
+                if (total > 0) {
+                    Surface(shape = RoundedCornerShape(50), color = accent.copy(alpha = .12f)) {
+                        Text(
+                            "$pct%",
+                            Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            style = MaterialTheme.typography.labelLarge, color = accent, fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+            members.forEach { row ->
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = cs.outlineVariant.copy(alpha = .6f))
+                BankMemberRow(row, family, tone) { onOpen(row.pack.folderName) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BankMemberRow(row: PackBankRow, family: String, tone: Tone, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val accent = LocalOsler.current.tones.of(tone)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                memberTitle(row.pack, family),
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                if (row.total <= 0) "No questions yet" else "${row.done} / ${\"%,d\".format(row.total)}",
+                style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant,
+            )
+            Box(Modifier.size(26.dp).padding(start = 4.dp), Alignment.Center) {
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(16.dp), tint = cs.onSurfaceVariant)
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            ProgressHairline(row.fraction, Modifier.weight(1f), height = 4.dp, color = accent)
+            Text(
+                if (row.total <= 0) "—" else "${row.percent}%",
+                Modifier.padding(start = 10.dp),
+                style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.SemiBold,
+            )
         }
     }
 }
@@ -209,48 +312,6 @@ private fun NoBanks(onImport: () -> Unit) {
                 Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
             )
             PillButton("Import a pack", onImport, Modifier.fillMaxWidth().padding(top = 16.dp))
-        }
-    }
-}
-
-@Composable
-private fun BankRow(row: PackBankRow, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val cs = MaterialTheme.colorScheme
-    val tone = packTone(row.pack.id)
-    val accent = LocalOsler.current.tones.of(tone)
-    HairlineCard(modifier = modifier.fillMaxWidth(), onClick = onClick) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            InitialsChip(initials(row.pack.title), tone)
-            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                Text(row.pack.title, style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    when {
-                        row.total <= 0 -> "No questions yet"
-                        else -> "${row.subjects.coerceAtLeast(1)} subject${if (row.subjects == 1) "" else "s"} · ${countLabel(row.total)}"
-                    },
-                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (row.total > 0) {
-                Surface(shape = RoundedCornerShape(50), color = accent.copy(alpha = .12f)) {
-                    Text(
-                        "${row.percent}%",
-                        Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        style = MaterialTheme.typography.labelLarge, color = accent, fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-            Box(Modifier.size(32.dp).padding(start = 8.dp), Alignment.Center) {
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp), tint = cs.onSurfaceVariant)
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            ProgressHairline(row.fraction, Modifier.weight(1f), height = 5.dp, color = accent)
-            Text(
-                if (row.total <= 0) "—" else "${row.done} / ${"%,d".format(row.total)}",
-                Modifier.padding(start = 12.dp),
-                style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant,
-            )
         }
     }
 }
