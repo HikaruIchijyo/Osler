@@ -53,7 +53,7 @@ fun OslerDock(
         border = BorderStroke(1.dp, x.dockBorder),
         shadowElevation = maxOf(x.dockElevation, 12.dp),
     ) {
-        Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), Alignment.CenterVertically) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             DockItem(TopDest.Shelf, selected, badges[TopDest.Shelf], onSelect, Modifier.weight(1f))
             DockItem(TopDest.QBank, selected, badges[TopDest.QBank], onSelect, Modifier.weight(1f))
             Box(Modifier.weight(1f), Alignment.Center) {

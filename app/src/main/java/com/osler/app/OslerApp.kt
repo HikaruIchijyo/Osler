@@ -121,7 +121,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
             }
             AnimatedVisibility(top != null, Modifier.align(Alignment.BottomCenter),
                 enter = slideInVertically(tween(ms)) { it } + fadeIn(tween(ms)), exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(180))) {
-                OslerDock(lastTop, if (packCount > 0) mapOf(TopDest.QBank to packCount) else emptyMap(), ::go) { go(TopDest.QBank) }
+                OslerDock(lastTop, if (packCount > 0) mapOf(TopDest.QBank to packCount) else emptyMap(), onSelect = ::go, onQuickStart = { go(TopDest.QBank) })
             }
         }
     }

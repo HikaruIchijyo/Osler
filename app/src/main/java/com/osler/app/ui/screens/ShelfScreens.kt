@@ -124,7 +124,7 @@ private fun ContinueCard(row: PackRow, modifier: Modifier, onResume: () -> Unit)
             drawCircle(Color.White.copy(alpha = .05f), radius = size.minDimension * .5f, center = Offset(size.width * .78f, size.height * 1.05f))
         }.padding(20.dp),
     ) {
-        Row(Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("CONTINUE STUDYING", style = MaterialTheme.typography.labelSmall, color = cs.onPrimary.copy(alpha = .78f))
                 Text(row.pack.title, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleLarge, color = cs.onPrimary, maxLines = 2)
