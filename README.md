@@ -1,6 +1,19 @@
-# Osler
+<p align="center">
+  <img src="docs/logo.png" width="128" height="128" alt="Osler logo">
+</p>
 
-A personal, offline-first medical exam-prep app for Android. Built for one thing above all: a calm, editorial reading experience that doesn't look like a flashcard app.
+<h1 align="center">Osler</h1>
+
+<p align="center">
+  A personal, offline-first medical exam-prep app for Android.<br>
+  A calm, editorial reading experience that doesn't look like a flashcard app.
+</p>
+
+<p align="center">
+  <a href="https://github.com/HikaruIchijyo/Osler/actions/workflows/build.yml"><img src="https://github.com/HikaruIchijyo/Osler/actions/workflows/build.yml/badge.svg" alt="Build"></a>
+  <a href="https://github.com/HikaruIchijyo/Osler/releases"><img src="https://img.shields.io/github/v/release/HikaruIchijyo/Osler?include_prereleases&label=release&color=0F766E" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-6D4AE0" alt="License: AGPL-3.0"></a>
+</p>
 
 Kotlin · Jetpack Compose · Material 3 · single `:app` module.
 
@@ -16,6 +29,16 @@ The UI follows the **Clinical Editorial** system:
 - Cards over chrome: hairline borders, soft surfaces, generous line height
 - Release builds are minified and resource-shrunk with R8
 
+## Features
+
+- **Question bank** — packs grouped into families (e.g. FCPS → FCPS Ethics, FCPS Pathology), multi-select subjects with a floating start bar, Clinical and Compact layouts, question bookmarks and private notes
+- **Flashcards** — flip, shuffle, bookmark
+- **Library** — table of contents, search, reader, bookmarks and notes, for article, Lexidocs, UpToDate and VisualDX style packs
+- **Tools** — 35 offline clinical calculators, grouped and searchable; every value is computed on the device
+- **Modules** — switch any installed pack off without deleting it; it disappears from Shelf, QBank and Library
+- **Import** — pick a pack in the app, or share/open a pack straight from Telegram or a file manager
+- **Settings** — theme, accent, dynamic colour, haptics, reduce motion, question-bank style
+
 ## Building
 
 Nothing is built locally. Every push to `main` runs GitHub Actions, which:
@@ -24,29 +47,23 @@ Nothing is built locally. Every push to `main` runs GitHub Actions, which:
 2. Uploads both APKs as workflow artifacts
 3. Publishes them to a GitHub **pre-release** tagged `v<versionName>`
 
-Grab the APK from the [Releases](https://github.com/HikaruIchijyo/MedOsPersonal/releases) page. Release APKs are signed with a keystore stored only in GitHub Actions secrets, so each build updates the previous one in place.
+Grab the APK from the [Releases](https://github.com/HikaruIchijyo/Osler/releases) page. Release APKs are signed with a keystore stored only in GitHub Actions secrets, so each build updates the previous one in place.
 
 | | |
 |---|---|
 | Package | `com.osler.app` |
-| Version | 0.1.0 (versionCode 1) |
+| Version | 0.1.6 (versionCode 7) |
 | minSdk | 26 |
 | compileSdk / targetSdk | 35 |
 | JDK | 17 |
 
 ## Import format
 
-Osler imports resource packs: a zip containing `manifest.json` plus a `media/` folder, using the `Questions` / `Answers` / `Subjects` / `Systems` schema. The compat layer detects the schema on import and maps it to Osler's own models.
+Osler imports resource packs: a zip containing `manifest.json` plus a `media/` folder, using the `Questions` / `Answers` / `Subjects` / `Systems` schema. The compat layer detects the schema on import and maps it to Osler's own models. Packs are unpacked under `files/packs/<resourceId>/`; nothing is bundled with the app.
 
 ## Status
 
-**Shipped in v0.1.0:** rebrand to Osler, the Clinical Editorial UI shell (Shelf / QBank / Tools / Settings), Light / Dark / System (follows the phone) / AMOLED themes, bundled Inter + Merriweather fonts, persisted settings (DataStore), R8 minified + resource-shrunk release builds, and the GitHub Actions pre-release pipeline.
-
-**Phase 2 shipped:** the real pack layer — `PackStore` discovers installed packs under `files/packs/*/manifest.json` and parses them via kotlinx JSON; the QBank screen sources its bank list from installed packs, falling back to sample data.
-
-**Phase 3 shipped:** the real import flow — the Import screen picks a pack via the document picker and unpacks it into the pack store with `ZipInputStream`.
-
-**Next:** real question-bank sessions (pack SQLite → questions → answers → results) and the clinical calculator registry / evaluator wired into the Tools screen. Screens still render built-in sample data until those land.
+**Shipped:** the Clinical Editorial UI (Shelf / QBank / Tools / Settings), Light / Dark / System / AMOLED themes, bundled Inter + Merriweather, persisted settings, R8 release builds, the GitHub Actions pre-release pipeline, the real pack and import layer, question sessions with floating Submit/Cancel controls and results, family grouping, multi-select subjects, flashcards, the library reader, 35 calculators, module switches, and importing packs from Telegram.
 
 ## License
 
