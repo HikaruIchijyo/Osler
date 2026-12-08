@@ -244,6 +244,9 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             initialUris = importUris,
                             onBack = { nav.popBackStack(); importUris = emptyList() },
                             onOpenQBank = { nav.popBackStack(); importUris = emptyList(); go(TopDest.QBank) },
+                            onOpenLibrary = { nav.popBackStack(); importUris = emptyList(); go(TopDest.Library) },
+                            onOpenShelf = { nav.popBackStack(); importUris = emptyList(); go(TopDest.Shelf) },
+                            onOpenMore = { nav.popBackStack(); importUris = emptyList(); go(TopDest.More) },
                         )
                     }
                 }

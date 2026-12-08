@@ -97,6 +97,13 @@ class PackStore(context: Context) {
         }.getOrNull()
     }
 
+    /** Deletes an installed pack folder from the device. Returns true when something was removed. */
+    fun delete(folderName: String): Boolean {
+        val dir = File(root, folderName)
+        if (!dir.exists() || !dir.canonicalPath.startsWith(root.canonicalPath)) return false
+        return dir.deleteRecursively()
+    }
+
     /**
      * Installs a pack from a zip stream. Handles zips whose entry names use Windows separators
      * (`folder\manifest.json`) and archives that wrap everything in one top-level folder.

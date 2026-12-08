@@ -248,12 +248,33 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
             item {
                 Text(d.title, style = MaterialTheme.typography.headlineSmall, color = cs.onSurface)
             }
-            item {
-                Text(
-                    d.body.ifBlank { "This article has no text the app can read." },
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (d.body.isBlank()) cs.onSurfaceVariant else cs.onSurface,
-                )
+            if (d.body.isBlank()) {
+                item {
+                    Text("This article has no text the app can read.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant)
+                }
+            } else {
+                val sections = parseReaderSections(d.body)
+                itemsIndexed(sections) { _, sec ->
+                    if (sec.heading.isNotBlank()) {
+                        HairlineCard {
+                            Text(sec.heading, style = MaterialTheme.typography.titleSmall, color = cs.primary)
+                            if (sec.body.isNotBlank()) {
+                                Text(
+                                    sec.body,
+                                    Modifier.padding(top = 8.dp),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = cs.onSurface,
+                                )
+                            }
+                        }
+                    } else if (sec.body.isNotBlank()) {
+                        Text(
+                            sec.body,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = cs.onSurface,
+                        )
+                    }
+                }
             }
             item {
                 if (editing) {
@@ -299,4 +320,38 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
             }
         }
     }
+}
+
+private data class ReaderSection(val heading: String, val body: String)
+
+private fun parseReaderSections(text: String): List<ReaderSection> {
+    val blocks = text.replace("\r\n", "\n").split(Regex("\n{2,}")).map { it.trim() }.filter { it.isNotBlank() }
+    if (blocks.isEmpty()) return emptyList()
+    val out = mutableListOf<ReaderSection>()
+    for (block in blocks) {
+        val lines = block.lines()
+        if (lines.size >= 2) {
+            val first = lines.first().trim()
+            val rest = lines.drop(1).joinToString("\n").trim()
+            val looksHeading = first.length in 2..70 && !first.endsWith(".") && !first.endsWith(":") && rest.isNotBlank()
+            if (looksHeading) {
+                out += ReaderSection(first, rest)
+                continue
+            }
+        }
+        // Merge plain paragraphs into the last section when there's no heading.
+        if (out.isNotEmpty() && out.last().heading.isBlank()) {
+            val last = out.removeAt(out.lastIndex)
+            out += ReaderSection("", (last.body + "\n\n" + block).trim())
+        } else if (out.isNotEmpty() && out.last().body.isBlank()) {
+            val last = out.removeAt(out.lastIndex)
+            out += ReaderSection(last.heading, block)
+        } else {
+            out += ReaderSection("", block)
+        }
+    }
+    // Avoid over-splitting: if we produced too many tiny "heading" sections from normal text, fall back.
+    val headingCount = out.count { it.heading.isNotBlank() }
+    if (headingCount == 0) return listOf(ReaderSection("", text.trim()))
+    return out
 }

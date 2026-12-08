@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.*
@@ -17,29 +18,35 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.osler.app.data.CatalogRow
 import com.osler.app.data.ModuleStore
+import com.osler.app.data.PackCache
 import com.osler.app.data.PackCatalog
 import com.osler.app.data.PackKind
+import com.osler.app.data.PackStore
 import com.osler.app.data.Tone
 import com.osler.app.ui.components.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Settings → Modules: all installed packs, switched on or off without deleting them. */
+/** Settings → Modules: all installed packs, switched on/off or deleted. */
 @Composable
 fun ModulesScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val store = remember { ModuleStore(context) }
+    val packStore = remember { PackStore(context) }
+    val scope = rememberCoroutineScope()
     var rows by remember { mutableStateOf<List<CatalogRow>?>(null) }
     var disabled by remember { mutableStateOf(store.disabled()) }
     var revision by remember { mutableIntStateOf(0) }
+    var pendingDelete by remember { mutableStateOf<CatalogRow?>(null) }
 
     LaunchedEffect(revision) {
         rows = withContext(Dispatchers.IO) {
             val catalog = PackCatalog.rows(context)
             // PackCatalog hides disabled packs, so read the installed list for the ones switched off.
             val visible = catalog.associateBy { it.pack.folderName }
-            val all = com.osler.app.data.PackStore(context).installedPacks()
+            val all = PackStore(context).installedPacks()
             all.map { pack ->
                 visible[pack.folderName] ?: CatalogRow(
                     pack = pack,
@@ -52,6 +59,31 @@ fun ModulesScreen(onBack: () -> Unit) {
                 )
             }
         }
+    }
+
+    val toDelete = pendingDelete
+    if (toDelete != null) {
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Delete module?") },
+            text = { Text("Delete “${toDelete.pack.title}” from this device? This removes its imported files. You can import it again later.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val folder = toDelete.pack.folderName
+                    pendingDelete = null
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            packStore.delete(folder)
+                            store.setEnabled(folder, true) // clear disabled entry effect
+                            PackCache.clear()
+                        }
+                        disabled = store.disabled()
+                        revision++
+                    }
+                }) { Text("Delete", color = cs.error) }
+            },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } }
+        )
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -73,7 +105,7 @@ fun ModulesScreen(onBack: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconChip(Icons.Rounded.Tune, Tone.Violet, size = 36.dp, radius = 12.dp)
                         Text(
-                            "Switching a module off hides it from the shelf, question bank and library. Its files stay on your device, and you can switch it back on any time.",
+                            "Switch a module off to hide it without deleting files. Use delete to remove an imported pack from this device.",
                             Modifier.padding(start = 12.dp),
                             style = MaterialTheme.typography.bodyMedium,
                             color = cs.onSurfaceVariant,
@@ -92,12 +124,17 @@ fun ModulesScreen(onBack: () -> Unit) {
             } else {
                 items(list, key = { it.pack.folderName }) { row ->
                     val on = row.pack.folderName !in disabled
-                    ModuleRow(row, on) {
-                        val next = on.not()
-                        store.setEnabled(row.pack.folderName, next)
-                        disabled = store.disabled()
-                        revision++
-                    }
+                    ModuleRow(
+                        row = row,
+                        enabled = on,
+                        onToggle = {
+                            val next = !on
+                            store.setEnabled(row.pack.folderName, next)
+                            disabled = store.disabled()
+                            revision++
+                        },
+                        onDelete = { pendingDelete = row }
+                    )
                 }
             }
         }
@@ -105,7 +142,7 @@ fun ModulesScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun ModuleRow(row: CatalogRow, enabled: Boolean, onToggle: () -> Unit) {
+private fun ModuleRow(row: CatalogRow, enabled: Boolean, onToggle: () -> Unit, onDelete: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val tone = when (row.kind) {
         PackKind.QBank -> Tone.Teal
@@ -144,6 +181,9 @@ private fun ModuleRow(row: CatalogRow, enabled: Boolean, onToggle: () -> Unit) {
                     color = cs.onSurfaceVariant,
                     maxLines = 1,
                 )
+            }
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete module", tint = cs.error.copy(alpha = 0.85f))
             }
             Switch(checked = enabled, onCheckedChange = { onToggle() })
         }

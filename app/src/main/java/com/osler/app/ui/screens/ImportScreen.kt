@@ -30,6 +30,7 @@ import com.osler.app.data.AlreadyInstalledException
 import com.osler.app.data.ImportProgress
 import com.osler.app.data.PackCatalog
 import com.osler.app.data.PackInfo
+import com.osler.app.data.PackKind
 import com.osler.app.data.PackRepository
 import com.osler.app.data.PackStore
 import com.osler.app.data.Tone
@@ -63,7 +64,14 @@ private data class ImportOutcome(
 
 /** Import flow: picker -> import -> done. Secondary screens, no dock. Accepts several files at once. */
 @Composable
-fun ImportScreen(initialUris: List<Uri> = emptyList(), onBack: () -> Unit, onOpenQBank: () -> Unit) {
+fun ImportScreen(
+    initialUris: List<Uri> = emptyList(),
+    onBack: () -> Unit,
+    onOpenQBank: () -> Unit,
+    onOpenLibrary: () -> Unit = onBack,
+    onOpenShelf: () -> Unit = onBack,
+    onOpenMore: () -> Unit = onBack,
+) {
     var step by remember { mutableStateOf(Step.Pick) }
     var outcomes by remember { mutableStateOf<List<ImportOutcome>>(emptyList()) }
     var errorMessage by remember { mutableStateOf("") }
@@ -135,6 +143,7 @@ fun ImportScreen(initialUris: List<Uri> = emptyList(), onBack: () -> Unit, onOpe
                 outcomes = results.toList()
                 index = i + 1
             }
+            if (results.any { it.ok }) com.osler.app.data.PackCache.clear()
             if (results.none { it.ok } && results.none { it.skippedDuplicate }) {
                 errorMessage = results.firstOrNull()?.error ?: "The files couldn't be read as packs."
                 step = Step.Error
@@ -162,7 +171,10 @@ fun ImportScreen(initialUris: List<Uri> = emptyList(), onBack: () -> Unit, onOpe
             }
         }
         when (step) {
-            Step.Done -> ActionDock("Open QBank", onOpenQBank, "Shelf", onBack)
+            Step.Done -> {
+                val (label, action) = adaptiveImportAction(context, outcomes.filter { it.ok }, onOpenQBank, onOpenLibrary, onOpenShelf, onOpenMore)
+                ActionDock(label, action, "Shelf", onOpenShelf)
+            }
             Step.Error -> ActionDock("Try again", { step = Step.Pick }, "Back", onBack)
             else -> {}
         }
@@ -210,8 +222,15 @@ private fun Importing(index: Int, total: Int, name: String, progress: ImportProg
             progress.bytesDone > 0 -> formatBytes(progress.bytesDone)
             else -> "Starting…"
         }
+        val pct = if (progress.totalBytes > 0) ((progress.bytesDone.toDouble() / progress.totalBytes.toDouble()) * 100).toInt().coerceIn(0, 100) else null
         Text(
-            "${progress.phase.ifBlank { "Working" }} · ${progress.filesDone} files · $bytesText · ${String.format(Locale.US, "%.1f", elapsed)}s",
+            buildString {
+                append(progress.phase.ifBlank { "Working" })
+                if (pct != null) append(" · $pct%")
+                append(" · ${progress.filesDone} files")
+                append(" · $bytesText")
+                append(" · ${String.format(Locale.US, "%.1f", elapsed)}s")
+            },
             Modifier.padding(top = 10.dp),
             style = MaterialTheme.typography.labelMedium,
             color = cs.onSurfaceVariant,
@@ -274,8 +293,15 @@ private fun Done(outcomes: List<ImportOutcome>, onReplace: (ImportOutcome) -> Un
         Text(
             when {
                 ok.isEmpty() -> "Nothing was changed. You can replace an installed pack with the file you picked."
-                questions > 0 -> "$questions questions are now on your Shelf."
-                else -> "Everything is now on your Shelf."
+                questions > 0 -> "$questions questions are ready."
+                else -> {
+                    val names = ok.mapNotNull { it.pack?.title }.take(2)
+                    when {
+                        names.isEmpty() -> "Imported and ready to use."
+                        names.size == 1 -> "${names[0]} is ready to use."
+                        else -> "${names[0]} and ${names[1]} are ready to use."
+                    }
+                }
             },
             Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
         )
@@ -377,5 +403,43 @@ private fun ImportError(message: String, log: List<String>) {
                 Text(line, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             }
         }
+    }
+}
+
+private fun adaptiveImportAction(
+    context: android.content.Context,
+    ok: List<ImportOutcome>,
+    onOpenQBank: () -> Unit,
+    onOpenLibrary: () -> Unit,
+    onOpenShelf: () -> Unit,
+    onOpenMore: () -> Unit,
+): Pair<String, () -> Unit> {
+    if (ok.isEmpty()) return "Shelf" to onOpenShelf
+    val packs = ok.mapNotNull { it.pack }
+    fun isVisualDx(p: PackInfo): Boolean {
+        val t = "${p.title} ${p.id} ${p.folderName} ${p.type}".lowercase()
+        return "visualdx" in t || "visual dx" in t
+    }
+    fun isDrug(p: PackInfo): Boolean {
+        val t = "${p.title} ${p.id} ${p.folderName} ${p.type}".lowercase()
+        return "drug" in t || "micromedex" in t || "etg" in t || "therapeutic" in t || "lexidrug" in t || "neofax" in t
+    }
+    val kinds = packs.map { p ->
+        val t = p.type.lowercase()
+        when {
+            isVisualDx(p) -> "visualdx"
+            t in setOf("qbank", "q-bank", "quiz", "mcq") -> "qbank"
+            t in setOf("flashcard", "flashcards", "cards") -> "flashcards"
+            t in setOf("article", "library", "uptodate", "lexidocs", "notes") || isDrug(p) -> "library"
+            t == "visualdx" -> "visualdx"
+            else -> "other"
+        }
+    }
+    return when {
+        kinds.any { it == "visualdx" } -> "Open VisualDx" to onOpenMore
+        kinds.all { it == "library" } -> "Open Library" to onOpenLibrary
+        kinds.all { it == "flashcards" } -> "Open Shelf" to onOpenShelf
+        kinds.any { it == "qbank" } -> "Open QBank" to onOpenQBank
+        else -> "Open Shelf" to onOpenShelf
     }
 }

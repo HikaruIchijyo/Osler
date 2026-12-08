@@ -81,13 +81,13 @@ fun SettingsScreen(
         item {
             HairlineCard(padding = 16.dp) {
                 Text(
-                    "Modules are the packs you've imported. Switch one off to hide it from the shelf, question bank and library without deleting its files.",
+                    "Modules are the packs you've imported. Switch one off to hide it, or delete it to remove its files from this device.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
-        item { NavRow(Icons.Rounded.Tune, Tone.Violet, "Modules", "Turn imported packs on or off", onModules) }
+        item { NavRow(Icons.Rounded.Tune, Tone.Violet, "Modules", "Turn packs on/off or delete them", onModules) }
         item { NavRow(Icons.Rounded.FileDownload, Tone.Teal, "Import resource", "Add a .zip pack, or share one from Telegram", onImport) }
 
         item { SectionLabel("About", Modifier.padding(top = 12.dp)) }
