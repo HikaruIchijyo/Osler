@@ -469,32 +469,50 @@ private fun SQLiteDatabase.count(table: String): Int =
 
 private val tagRx = Regex("<[^>]*>")
 private val brRx = Regex("(?i)<br\\s*/?>")
-private val paraRx = Regex("(?i)</p\\s*>")
-private val liRx = Regex("(?i)<li\\s*>")
+private val blockOpenRx = Regex("(?i)<(p|div|section|article|header|footer|table|thead|tbody|tr|ul|ol|h[1-6])\\b[^>]*>")
+private val blockCloseRx = Regex("(?i)</(p|div|section|article|header|footer|table|thead|tbody|ul|ol|h[1-6])\\s*>")
+private val rowCloseRx = Regex("(?i)</tr\\s*>")
+private val cellRx = Regex("(?i)</?(td|th)\\b[^>]*>")
+private val liRx = Regex("(?i)<li\\b[^>]*>")
+private val liEndRx = Regex("(?i)</li\\s*>")
 private val spaceRx = Regex("[ \\t\\r\\f\\u00A0]+")
 private val blankLinesRx = Regex("\\n{3,}")
+private val numEntityRx = Regex("&#(x?[0-9a-fA-F]+);")
 
-/** Turns the HTML snippets stored in pack databases into plain text. */
+/** Turns the HTML snippets stored in pack databases into readable plain text. */
 fun cleanHtml(raw: String?): String {
     if (raw.isNullOrBlank()) return ""
     val withBreaks = raw
         .replace(brRx, "\n")
-        .replace(paraRx, "\n\n")
-        .replace(liRx, "• ")
-    return tagRx.replace(withBreaks, "")
-        .replace("&nbsp;", " ")
-        .replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'")
-        .replace("&#x27;", "'")
-        .replace("&rsquo;", "'")
-        .replace("&lsquo;", "'")
-        .replace("&ldquo;", "\"")
-        .replace("&rdquo;", "\"")
-        .replace("&mdash;", "—")
-        .replace("&ndash;", "–")
+        .replace(liRx, "\n• ")
+        .replace(liEndRx, "\n")
+        .replace(rowCloseRx, "\n")
+        .replace(cellRx, "  ")
+        .replace(blockCloseRx, "\n")
+        .replace(blockOpenRx, "\n")
+    val stripped = tagRx.replace(withBreaks, "")
+        .replace("&nbsp;", " ").replace("&#160;", " ")
+        .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+        .replace("&quot;", "\"").replace("&#34;", "\"")
+        .replace("&#39;", "'").replace("&#x27;", "'").replace("&apos;", "'")
+        .replace("&rsquo;", "'").replace("&lsquo;", "'").replace("&#8217;", "'").replace("&#8216;", "'")
+        .replace("&ldquo;", "\"").replace("&rdquo;", "\"").replace("&#8220;", "\"").replace("&#8221;", "\"")
+        .replace("&mdash;", "—").replace("&#8212;", "—")
+        .replace("&ndash;", "–").replace("&#8211;", "–")
+        .replace("&bull;", "•").replace("&#8226;", "•")
+        .replace("&deg;", "°").replace("&times;", "×").replace("&divide;", "÷")
+        .replace("&plusmn;", "±").replace("&micro;", "µ")
+        .replace("&hellip;", "…").replace("&trade;", "™")
+        .replace("&copy;", "©").replace("&reg;", "®")
+        .replace("&frac12;", "½").replace("&frac14;", "¼").replace("&frac34;", "¾")
+    val decoded = numEntityRx.replace(stripped) { m ->
+        val v = m.groupValues[1]
+        runCatching {
+            val code = if (v.startsWith("x", true)) v.drop(1).toInt(16) else v.toInt(10)
+            if (code in 0..0x10FFFF) String(Character.toChars(code)) else m.value
+        }.getOrDefault(m.value)
+    }
+    return decoded
         .lines()
         .joinToString("\n") { line -> spaceRx.replace(line, " ").trim() }
         .let { blankLinesRx.replace(it, "\n\n") }

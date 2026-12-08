@@ -109,12 +109,11 @@ fun ToolsScreen(onOpen: (String) -> Unit) {
                 }
             }
             if (lexiMatches.isNotEmpty()) {
-                if (nativeMatches.isNotEmpty()) item { SectionLabel("Lexicom calculators", Modifier.padding(top = 10.dp)) }
                 val sections = lexiMatches.groupBy { it.category }.toList().sortedBy { it.first.lowercase(Locale.US) }
                 sections.forEach { (group, defs) ->
-                    item { SectionHeader(group, Modifier.padding(top = 4.dp)) }
+                    item { SectionHeader(group, Modifier.padding(top = if (nativeMatches.isNotEmpty()) 6.dp else 4.dp)) }
                     items(defs, key = { "lx_${it.id}" }) { def ->
-                        NavRow(Icons.Rounded.Calculate, calcTone("lexi_${def.id}"), def.title, "Lexicom calculator", onClick = { onOpen("lexi:${def.id}") })
+                        NavRow(Icons.Rounded.Calculate, calcTone("lexi_${def.id}"), def.title, "Calculator", onClick = { onOpen("lexi:${def.id}") })
                     }
                 }
             }
