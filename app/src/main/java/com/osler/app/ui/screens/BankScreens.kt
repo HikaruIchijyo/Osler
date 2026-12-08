@@ -97,7 +97,7 @@ fun SubBankScreen(groupId: String, onBack: () -> Unit, onOpen: (String) -> Unit)
 @Composable
 private fun SubBankRow(sub: SubBank, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme; val t = LocalOsler.current.tones
-    val track = if (LocalOsler.current.isDark) t.track else cs.surfaceVariant
+    val track = cs.surfaceVariant
     HairlineCard(modifier = modifier.fillMaxWidth(), onClick = onClick) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Text(sub.name, style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
