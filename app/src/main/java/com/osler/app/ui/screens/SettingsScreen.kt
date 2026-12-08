@@ -24,7 +24,8 @@ import com.osler.app.ui.theme.*
 
 private val ThemeModeOptions = listOf(ThemeMode.Light, ThemeMode.Dark, ThemeMode.System, ThemeMode.Black)
 private val ThemeModeLabels = listOf("Light", "Dark", "System", "AMOLED")
-private val BankStyleLabels = listOf("Clinical", "Compact")
+private val BankStyleLabels = listOf("Clinical", "Compact", "Focus")
+private val IconStyleLabels = listOf("Rounded", "Outlined", "Filled", "Lucide")
 
 @Composable
 fun SettingsScreen(
@@ -50,6 +51,9 @@ fun SettingsScreen(
                         }
                     }
                 }
+                Text("Icons", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.labelLarge)
+                Text("Choose icon style used across Osler.", Modifier.padding(top = 2.dp, bottom = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Segmented(IconStyleLabels, s.iconStyle.coerceIn(0, 3)) { onChange(s.copy(iconStyle = it)) }
             }
         }
 

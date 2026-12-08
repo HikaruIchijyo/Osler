@@ -137,7 +137,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                         QBankScreen(
                             { folder -> nav.navigate("bank/$folder") },
                             onReview = { nav.navigate("review/0") },
-                            compact = settings.qbankStyle == 1,
+                            compact = settings.qbankStyle != 0,
                         )
                     }
                     composable(Routes.Bank) { entry ->

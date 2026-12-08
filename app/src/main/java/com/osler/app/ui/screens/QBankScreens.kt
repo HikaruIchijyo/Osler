@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
 import com.osler.app.data.PackQuestion
 import com.osler.app.data.ProgressStore
 import com.osler.app.data.StudyStore
@@ -361,6 +362,8 @@ fun ResultsScreen(session: QuizSession, onBack: () -> Unit, onDone: () -> Unit) 
     val answered = session.answered
     val correct = session.correct
     val score = if (answered > 0) correct * 100 / answered else 0
+    val nbme = (180 + (score * 1.2)).toInt().coerceIn(120, 300)
+    val pass = nbme >= 196
 
     Column(Modifier.fillMaxSize()) {
         BackBar("Session complete", onDone)
@@ -374,7 +377,17 @@ fun ResultsScreen(session: QuizSession, onBack: () -> Unit, onDone: () -> Unit) 
             if (answered < total) {
                 Text("$total questions in this session", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             }
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(16.dp))
+            HairlineCard(Modifier.fillMaxWidth(), padding = 16.dp) {
+                Text("NBME-style estimate", style = MaterialTheme.typography.labelLarge, color = cs.primary)
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Bottom) {
+                    Text("$nbme", style = MaterialTheme.typography.headlineMedium, color = cs.onSurface, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(10.dp))
+                    Text(if (pass) "Pass range estimate" else "Below pass estimate", style = MaterialTheme.typography.bodyMedium, color = if (pass) tones.green else tones.rose, modifier = Modifier.padding(bottom = 4.dp))
+                }
+                Text("Estimate only, based on this session percentage. Not an official NBME score.", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 HairlineCard(Modifier.weight(1f), padding = 12.dp) {
                     Text("$correct", style = MaterialTheme.typography.titleLarge, color = tones.green)

@@ -25,6 +25,8 @@ data class AppSettings(
     val reduceMotion: Boolean = false,
     /** 0 = Clinical (serif, roomy), 1 = Compact (dense list, faster scanning). */
     val qbankStyle: Int = 0,
+    /** 0 = Rounded, 1 = Outlined, 2 = Filled, 3 = Lucide. */
+    val iconStyle: Int = 0,
 )
 
 @Immutable
@@ -35,6 +37,7 @@ data class OslerExtras(
 val LocalOsler = staticCompositionLocalOf<OslerExtras> { error("OslerTheme missing") }
 val LocalReducedMotion = staticCompositionLocalOf { false }
 val LocalHapticsOn = staticCompositionLocalOf { true }
+val LocalIconStyle = staticCompositionLocalOf { 0 }
 /** Bottom content padding = dock height + gesture inset on top-level screens, 0 on secondary screens. */
 val LocalDockInset = compositionLocalOf { 0.dp }
 
@@ -116,6 +119,7 @@ fun OslerTheme(settings: AppSettings, content: @Composable () -> Unit) {
         LocalOsler provides extras,
         LocalReducedMotion provides settings.reduceMotion,
         LocalHapticsOn provides settings.haptics,
+        LocalIconStyle provides settings.iconStyle,
         LocalContentColor provides scheme.onSurface,
     ) {
         MaterialTheme(colorScheme = scheme, typography = OslerTypography, shapes = OslerShapes, content = content)
