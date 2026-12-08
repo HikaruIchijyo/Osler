@@ -1,0 +1,267 @@
+package com.osler.app.ui.components
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.*
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.osler.app.data.Tone
+import com.osler.app.data.of
+import com.osler.app.ui.theme.*
+import kotlinx.coroutines.delay
+
+// ---------- Haptics + tap ----------
+enum class Tick { Select, Success, Dock }
+
+@Composable
+fun rememberHaptic(): (Tick) -> Unit {
+    val h = LocalHapticFeedback.current; val on = LocalHapticsOn.current
+    return remember(h, on) { { t -> if (on) h.performHapticFeedback(if (t == Tick.Success) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove) } }
+}
+
+/** Every state-changing tap gets a haptic tick and a >=44dp target. */
+@Composable
+fun Modifier.tap(role: Role = Role.Button, tick: Tick = Tick.Select, onClick: () -> Unit): Modifier {
+    val haptic = rememberHaptic()
+    return this.clickable(role = role) { haptic(tick); onClick() }
+}
+
+/** List entry stagger: 40ms per index, 240ms (140ms reduced). */
+@Composable
+fun Modifier.stagger(index: Int): Modifier {
+    val reduced = LocalReducedMotion.current
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(index * 40L); shown = true }
+    val a by animateFloatAsState(if (shown) 1f else 0f, tween(if (reduced) 140 else 240), label = "stagger")
+    return graphicsLayer { alpha = a; if (!reduced) translationY = (1 - a) * 12.dp.toPx() }
+}
+
+// ---------- Surfaces ----------
+@Composable
+fun HairlineCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
+    val m = modifier.fillMaxWidth()
+    val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    val color = MaterialTheme.colorScheme.surfaceContainerLow
+    if (onClick != null) {
+        val haptic = rememberHaptic()
+        Surface({ haptic(Tick.Select); onClick() }, m, shape = MaterialTheme.shapes.medium, color = color, border = border) { Column(Modifier.padding(padding), content = content) }
+    } else Surface(m, shape = MaterialTheme.shapes.medium, color = color, border = border) { Column(Modifier.padding(padding), content = content) }
+}
+
+@Composable
+fun IconChip(icon: ImageVector, tone: Tone, modifier: Modifier = Modifier, size: Dp = 40.dp, radius: Dp = 10.dp) {
+    val fg = LocalOsler.current.tones.of(tone)
+    Box(modifier.size(size).clip(RoundedCornerShape(radius)).background(fg.copy(alpha = .14f)), Alignment.Center) {
+        Icon(icon, null, tint = fg, modifier = Modifier.size(24.dp))
+    }
+}
+
+@Composable
+fun ProgressHairline(progress: Float, modifier: Modifier = Modifier, height: Dp = 4.dp, color: Color = MaterialTheme.colorScheme.primary, track: Color = MaterialTheme.colorScheme.outlineVariant) {
+    Box(modifier.fillMaxWidth().height(height).clip(CircleShape).background(track)) {
+        Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(color))
+    }
+}
+
+@Composable
+fun SectionLabel(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
+    Row(modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (action != null) Text(action, Modifier.heightIn(min = 44.dp).tap(onClick = onAction).wrapContentHeight(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+fun TypeChip(text: String) = Surface(shape = MaterialTheme.shapes.extraSmall, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), color = Color.Transparent) {
+    Text(text, Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+// ---------- Buttons ----------
+@Composable
+fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, filled: Boolean = true, tonal: Boolean = false, height: Dp = 52.dp) {
+    val cs = MaterialTheme.colorScheme
+    val (bg, fg) = when { tonal -> cs.primaryContainer to cs.onPrimaryContainer; filled -> cs.primary to cs.onPrimary; else -> Color.Transparent to cs.onSurface }
+    val haptic = rememberHaptic()
+    Surface({ haptic(Tick.Select); onClick() }, modifier.height(height), shape = CircleShape, color = bg, contentColor = fg,
+        border = if (filled || tonal) null else BorderStroke(1.dp, cs.outlineVariant)) {
+        Box(Modifier.padding(horizontal = 24.dp), Alignment.Center) { Text(text, style = MaterialTheme.typography.titleMedium) }
+    }
+}
+
+@Composable
+fun RoundIconButton(icon: ImageVector, desc: String, onClick: () -> Unit, outlined: Boolean = true) {
+    val cs = MaterialTheme.colorScheme
+    Surface(onClick, Modifier.size(44.dp), shape = CircleShape, color = if (outlined) cs.surfaceContainerLow else Color.Transparent,
+        border = if (outlined) BorderStroke(1.dp, cs.outlineVariant) else null) {
+        Box(Modifier.fillMaxSize(), Alignment.Center) { Icon(icon, desc, tint = if (outlined) cs.primary else cs.onSurface) }
+    }
+}
+
+/** Bottom action bar for secondary screens: secondary + primary trailing, or one full-width primary. */
+@Composable
+fun ActionDock(primary: String, onPrimary: () -> Unit, secondary: String? = null, onSecondary: () -> Unit = {}) {
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (secondary != null) PillButton(secondary, onSecondary, filled = false)
+            PillButton(primary, onPrimary, Modifier.weight(1f))
+        }
+    }
+}
+
+// ---------- Quiz components ----------
+@Composable
+fun StemSlab(text: String, modifier: Modifier = Modifier) = Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+    color = MaterialTheme.colorScheme.surfaceContainerLow, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+    Text(text, Modifier.padding(20.dp), style = StemStyle)
+}
+
+enum class RailState { Default, Selected, Correct, Wrong }
+
+@Composable
+fun AnswerRail(letter: String, text: String, state: RailState, enabled: Boolean, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme; val t = LocalOsler.current.tones
+    val (bg, border, fg) = when (state) {
+        RailState.Default -> Triple(cs.surfaceContainerLow, cs.outlineVariant, cs.onSurface)
+        RailState.Selected -> Triple(cs.primaryContainer, cs.primary, cs.onPrimaryContainer)
+        RailState.Correct -> Triple(t.green.copy(.12f), t.green, cs.onSurface)
+        RailState.Wrong -> Triple(t.rose.copy(.12f), t.rose, cs.onSurface)
+    }
+    val haptic = rememberHaptic()
+    Surface({ haptic(Tick.Select); onClick() }, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = enabled, shape = MaterialTheme.shapes.medium,
+        color = bg, contentColor = fg, border = BorderStroke(1.dp, border)) {
+        Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Text(letter, Modifier.width(20.dp), style = MaterialTheme.typography.labelMedium)
+            Text(text, Modifier.weight(1f).padding(vertical = 12.dp), style = MaterialTheme.typography.bodyLarge)
+            if (state == RailState.Correct) Icon(Icons.Rounded.Check, "Correct", tint = t.green)
+            if (state == RailState.Wrong) Icon(Icons.Rounded.Close, "Incorrect", tint = t.rose)
+        }
+    }
+}
+
+@Composable
+fun StatTile(value: String, label: String, modifier: Modifier = Modifier) = HairlineCard(modifier, padding = 12.dp) {
+    Text(value, style = MaterialTheme.typography.titleLarge)
+    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+enum class Band { Normal, Warn, Critical }
+
+@Composable
+fun ResultSlab(label: String, value: String, unit: String? = null, interpretation: String, band: Band, tiles: @Composable RowScope.() -> Unit = {}) {
+    val t = LocalOsler.current.tones
+    val bandColor = when (band) { Band.Normal -> t.green; Band.Warn -> t.amber; Band.Critical -> t.rose }
+    HairlineCard(padding = 20.dp) {
+        Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(value, style = MaterialTheme.typography.headlineMedium)
+            if (unit != null) Text(" $unit", Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(interpretation, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelLarge, color = bandColor)
+        Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = tiles)
+    }
+}
+
+// ---------- Segmented + chips + toggle ----------
+@Composable
+fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(cs.surfaceContainerHighest).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        options.forEachIndexed { i, o ->
+            val on = i == selected
+            Box(Modifier.weight(1f).height(44.dp).clip(MaterialTheme.shapes.small).background(if (on) cs.primaryContainer else Color.Transparent)
+                .tap(Role.RadioButton) { onSelect(i) }, Alignment.Center) {
+                Text(o, style = MaterialTheme.typography.labelLarge, color = if (on) cs.onPrimaryContainer else cs.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+fun FilterPill(text: String, selected: Boolean, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Box(Modifier.height(44.dp).clip(MaterialTheme.shapes.medium).background(if (selected) cs.primaryContainer else cs.surfaceContainerLow)
+        .border(1.dp, if (selected) cs.primary else cs.outlineVariant, MaterialTheme.shapes.medium).tap(Role.Checkbox, onClick = onClick).padding(horizontal = 16.dp), Alignment.Center) {
+        Text(text, style = MaterialTheme.typography.labelLarge, color = if (selected) cs.onPrimaryContainer else cs.onSurface)
+    }
+}
+
+@Composable
+fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val haptic = rememberHaptic()
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Switch) { haptic(Tick.Select); onChange(!checked) }, Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+        Switch(checked, null, colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary, checkedThumbColor = MaterialTheme.colorScheme.onPrimary))
+    }
+}
+
+@Composable
+fun NavRow(icon: ImageVector, tone: Tone, title: String, meta: String, onClick: () -> Unit, modifier: Modifier = Modifier) =
+    HairlineCard(modifier, onClick) {
+        Row(Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            IconChip(icon, tone)
+            Column(Modifier.weight(1f)) { Text(title, style = MaterialTheme.typography.titleMedium); Text(meta, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+
+/** Section header: label, hairline rule, optional action. */
+@Composable
+fun SectionHeader(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
+    Row(modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+        if (action != null) Text(action, Modifier.heightIn(min = 44.dp).tap(onClick = onAction).wrapContentHeight(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+fun InitialsChip(text: String, tone: Tone, modifier: Modifier = Modifier) {
+    val fg = LocalOsler.current.tones.of(tone)
+    Box(modifier.size(40.dp).clip(MaterialTheme.shapes.small).background(fg.copy(alpha = .14f)), Alignment.Center) {
+        Text(text, style = MaterialTheme.typography.labelLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = fg)
+    }
+}
+
+@Composable
+fun OslerCheck(state: androidx.compose.ui.state.ToggleableState) {
+    val cs = MaterialTheme.colorScheme; val on = state != androidx.compose.ui.state.ToggleableState.Off
+    Box(Modifier.size(24.dp).clip(MaterialTheme.shapes.extraSmall).background(if (on) cs.primary else Color.Transparent)
+        .border(2.dp, if (on) cs.primary else cs.onSurfaceVariant, MaterialTheme.shapes.extraSmall), Alignment.Center) {
+        if (on) Icon(if (state == androidx.compose.ui.state.ToggleableState.On) Icons.Rounded.Check else Icons.Rounded.Remove, null, Modifier.size(16.dp), tint = cs.onPrimary)
+    }
+}
+
+/** Osler mark: instrument dial (tick ring, progress arc, center point) on the accent. */
+@Composable
+fun BrandMark(modifier: Modifier = Modifier, size: Dp = 32.dp) {
+    val cs = MaterialTheme.colorScheme
+    androidx.compose.foundation.Canvas(modifier.size(size)) {
+        val u = this.size.minDimension / 96f
+        drawRoundRect(cs.primary, cornerRadius = androidx.compose.ui.geometry.CornerRadius(22f * u))
+        val ctr = androidx.compose.ui.geometry.Offset(this.size.width / 2, this.size.height / 2)
+        drawCircle(cs.onPrimary.copy(.55f), 34f * u, ctr, style = androidx.compose.ui.graphics.drawscope.Stroke(3f * u, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(2f * u, 4.6f * u))))
+        drawArc(cs.onPrimary, -90f, 270f, false, androidx.compose.ui.geometry.Offset(24f * u, 24f * u), androidx.compose.ui.geometry.Size(48f * u, 48f * u),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(7f * u, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        drawCircle(cs.onPrimary, 5f * u, ctr)
+    }
+}
