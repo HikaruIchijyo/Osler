@@ -54,8 +54,11 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
         if (top != null) lastTop = top
 
         val context = LocalContext.current
-        // Re-count installed packs whenever the destination changes (an import lands here too).
-        val packCount = remember(route) { PackStore(context).installedPacks().size }
+        // Re-count installed packs whenever the destination changes (an import lands here too),
+        // off the main thread so a large shelf never stutters the transition.
+        val packCount by produceState(0, route) {
+            value = withContext(Dispatchers.IO) { PackStore(context).installedPacks().size }
+        }
         val quiz = remember { QuizSession() }
         val scope = rememberCoroutineScope()
 
@@ -78,14 +81,13 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onOpenBank = { go(TopDest.QBank) },
                         )
                     }
-                    composable(TopDest.QBank.route) { QBankScreen { folder -> nav.navigate("bank/$folder") } }
+                    composable(TopDest.QBank.route) { QBankScreen({ folder -> nav.navigate("bank/$folder") }, { nav.navigate(Routes.Import) }) }
                     composable(Routes.Bank) { entry ->
                         val folder = entry.arguments?.getString("folder").orEmpty()
-                        SubjectsScreen(folder, { nav.popBackStack() }) { packFolder, subjectId ->
+                        SubjectsScreen(folder, { nav.popBackStack() }) { packFolder, subjectId, systemId ->
                             // Navigate first and load the pack off the main thread: a large pack
                             // (thousands of questions) must never block the UI.
-                            val packTitle = PackStore(context).find(packFolder)?.title ?: "Questions"
-                            val token = quiz.beginLoading(packFolder, packTitle)
+                            val token = quiz.beginLoading(packFolder, "Questions")
                             nav.navigate(Routes.Quiz)
                             scope.launch {
                                 val loaded = withContext(Dispatchers.IO) {
@@ -94,8 +96,13 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                                             ?: error("This pack isn't installed any more.")
                                         val repo = PackRepository(context)
                                         val subject = if (subjectId >= 0) repo.subjects(pack).firstOrNull { it.id == subjectId } else null
-                                        val questions = repo.questions(pack, subjectId.takeIf { it >= 0 })
-                                        (subject?.name ?: pack.title) to questions
+                                        val system = if (systemId >= 0) repo.systems(pack).firstOrNull { it.id == systemId } else null
+                                        val questions = repo.questions(
+                                            pack,
+                                            subjectId.takeIf { it >= 0 },
+                                            systemId.takeIf { it >= 0 },
+                                        )
+                                        (subject?.name ?: system?.name ?: pack.title) to questions
                                     }
                                 }
                                 loaded.onSuccess { (title, questions) -> quiz.load(token, title, questions) }
@@ -121,7 +128,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
             }
             AnimatedVisibility(top != null, Modifier.align(Alignment.BottomCenter),
                 enter = slideInVertically(tween(ms)) { it } + fadeIn(tween(ms)), exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(180))) {
-                OslerDock(lastTop, if (packCount > 0) mapOf(TopDest.QBank to packCount) else emptyMap(), onSelect = ::go, onQuickStart = { go(TopDest.QBank) })
+                OslerDock(lastTop, if (packCount > 0) mapOf(TopDest.QBank to packCount) else emptyMap(), onSelect = ::go, onQuickStart = { nav.navigate(Routes.Import) })
             }
         }
     }
