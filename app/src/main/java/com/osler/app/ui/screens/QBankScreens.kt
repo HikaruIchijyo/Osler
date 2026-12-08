@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.itemsIndexed
 import com.osler.app.ui.components.*
+import com.osler.app.ui.theme.LocalDockInset
 import com.osler.app.ui.theme.LocalOsler
 import com.osler.app.ui.theme.OslerShapes
 

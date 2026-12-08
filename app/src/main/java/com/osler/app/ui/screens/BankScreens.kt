@@ -11,10 +11,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
+import com.osler.app.data.BankGroup
+import com.osler.app.data.PackStore
 import com.osler.app.data.Sample
+import com.osler.app.data.SubBank
+import com.osler.app.data.Tone
 import com.osler.app.data.of
 import com.osler.app.ui.components.*
 import com.osler.app.ui.theme.LocalDockInset
@@ -25,8 +30,13 @@ import com.osler.app.ui.theme.OslerShapes
 @Composable
 fun QBankScreen(onOpenSub: (String) -> Unit, onResume: () -> Unit) {
     var expanded by remember { mutableStateOf(setOf("USMLE")) } // last used stays open, the rest collapsed
-    val banks = Sample.groups.sumOf { it.subs.size }
-    TopLevelScreen("QBank", "%,d questions across %d banks".format(Sample.groups.sumOf { it.total }, banks),
+    val context = LocalContext.current
+    val packs = remember { PackStore(context).installedPacks() }
+    val groups: List<BankGroup> = if (packs.isNotEmpty()) {
+        packs.map { p -> BankGroup(p.id.take(2).uppercase(), p.title, Tone.Teal, listOf(SubBank(p.id, "Questions", 0, 0f))) }
+    } else Sample.groups
+    val banks = groups.sumOf { it.subs.size }
+    TopLevelScreen("QBank", "%,d questions across %d banks".format(groups.sumOf { it.total }, banks),
         trailing = { RoundIconButton(Icons.Rounded.Search, "Search banks", {}) }) {
         item {
             Surface(onResume, Modifier.fillMaxWidth().padding(top = 8.dp), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
@@ -37,7 +47,7 @@ fun QBankScreen(onOpenSub: (String) -> Unit, onResume: () -> Unit) {
                 }
             }
         }
-        itemsIndexed(Sample.groups) { i, g ->
+        itemsIndexed(groups) { i, g ->
             val open = g.name in expanded; val tone = LocalOsler.current.tones.of(g.tone)
             HairlineCard(Modifier.stagger(i)) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).tap(Role.Button) { expanded = if (open) expanded - g.name else expanded + g.name },

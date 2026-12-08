@@ -217,7 +217,7 @@ fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
 @Composable
 fun NavRow(icon: ImageVector, tone: Tone, title: String, meta: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     HairlineCard(modifier, onClick) {
-        Row(Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Row(Modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             IconChip(icon, tone)
             Column(Modifier.weight(1f)) { Text(title, style = MaterialTheme.typography.titleMedium); Text(meta, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
