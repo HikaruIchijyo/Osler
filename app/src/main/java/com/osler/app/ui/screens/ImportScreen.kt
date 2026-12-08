@@ -5,6 +5,8 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -25,16 +27,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.osler.app.data.AlreadyInstalledException
+import com.osler.app.data.ImportProgress
 import com.osler.app.data.PackCatalog
 import com.osler.app.data.PackInfo
 import com.osler.app.data.PackRepository
 import com.osler.app.data.PackStore
 import com.osler.app.data.Tone
+import com.osler.app.data.formatBytes
 import com.osler.app.ui.components.*
 import com.osler.app.ui.theme.LocalOsler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 private enum class Step { Pick, Importing, Done, Error }
 
@@ -47,6 +52,10 @@ private data class ImportOutcome(
     val uri: Uri? = null,
     /** The pack was already on this device and was left untouched. */
     val duplicate: PackInfo? = null,
+    val sizeBytes: Long = -1L,
+    val elapsedMs: Long = 0L,
+    val files: Int = 0,
+    val log: List<String> = emptyList(),
 ) {
     val ok: Boolean get() = pack != null
     val skippedDuplicate: Boolean get() = duplicate != null
@@ -58,9 +67,10 @@ fun ImportScreen(initialUris: List<Uri> = emptyList(), onBack: () -> Unit, onOpe
     var step by remember { mutableStateOf(Step.Pick) }
     var outcomes by remember { mutableStateOf<List<ImportOutcome>>(emptyList()) }
     var errorMessage by remember { mutableStateOf("") }
-    var total by remember { mutableStateOf(0) }
-    var index by remember { mutableStateOf(0) }
+    var total by remember { mutableIntStateOf(0) }
+    var index by remember { mutableIntStateOf(0) }
     var currentName by remember { mutableStateOf("") }
+    var progress by remember { mutableStateOf(ImportProgress()) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -71,6 +81,13 @@ fun ImportScreen(initialUris: List<Uri> = emptyList(), onBack: () -> Unit, onOpe
             }
         }.getOrNull() ?: uri.lastPathSegment ?: "pack"
 
+    fun sizeOf(uri: Uri): Long =
+        runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getLong(0) else -1L
+            }
+        }.getOrNull() ?: -1L
+
     fun startImport(uris: List<Uri>, replace: Boolean = false) {
         val picks = uris.distinct()
         if (picks.isEmpty()) return
@@ -80,17 +97,24 @@ fun ImportScreen(initialUris: List<Uri> = emptyList(), onBack: () -> Unit, onOpe
         index = 0
         currentName = ""
         errorMessage = ""
+        progress = ImportProgress()
         scope.launch {
             val results = mutableListOf<ImportOutcome>()
             for ((i, uri) in picks.withIndex()) {
                 index = i
                 val name = displayName(uri)
+                val fileSize = sizeOf(uri)
                 currentName = name
+                progress = ImportProgress(phase = "Opening", totalBytes = fileSize, log = listOf("[0s] Selected $name" + if (fileSize > 0) " (${formatBytes(fileSize)})" else ""))
                 val outcome = withContext(Dispatchers.IO) {
                     runCatching {
                         val input = context.contentResolver.openInputStream(uri)
                             ?: error("The file could not be opened")
-                        input.use { PackStore(context).importZip(it, replace) }
+                        input.use {
+                            PackStore(context).importZip(it, replace, totalBytes = fileSize) { p ->
+                                progress = p
+                            }
+                        }
                     }
                 }
                 val pack = outcome.getOrNull()
@@ -99,13 +123,13 @@ fun ImportScreen(initialUris: List<Uri> = emptyList(), onBack: () -> Unit, onOpe
                         PackCatalog.row(context, pack.folderName)?.total
                             ?: PackRepository(context).questionCount(pack)
                     }
-                    results += ImportOutcome(name, pack, counts, null)
+                    results += ImportOutcome(name, pack, counts, null, sizeBytes = fileSize, elapsedMs = progress.elapsedMs, files = progress.filesDone, log = progress.log)
                 } else {
                     val failure = outcome.exceptionOrNull()
                     results += if (failure is AlreadyInstalledException) {
-                        ImportOutcome(name, null, 0, null, uri, failure.pack)
+                        ImportOutcome(name, null, 0, null, uri, failure.pack, sizeBytes = fileSize, elapsedMs = progress.elapsedMs, files = progress.filesDone, log = progress.log)
                     } else {
-                        ImportOutcome(name, null, 0, failure?.message ?: "The file couldn't be read as a pack.", uri)
+                        ImportOutcome(name, null, 0, failure?.message ?: "The file couldn't be read as a pack.", uri, sizeBytes = fileSize, elapsedMs = progress.elapsedMs, files = progress.filesDone, log = progress.log + "[!] ${failure?.message ?: "Import failed"}")
                     }
                 }
                 outcomes = results.toList()
@@ -132,9 +156,9 @@ fun ImportScreen(initialUris: List<Uri> = emptyList(), onBack: () -> Unit, onOpe
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(12.dp)) {
             when (step) {
                 Step.Pick -> Picker { launcher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*")) }
-                Step.Importing -> Importing(index, total, currentName)
+                Step.Importing -> Importing(index, total, currentName, progress)
                 Step.Done -> Done(outcomes) { o -> o.uri?.let { startImport(listOf(it), replace = true) } }
-                Step.Error -> ImportError(errorMessage)
+                Step.Error -> ImportError(errorMessage, progress.log)
             }
         }
         when (step) {
@@ -163,7 +187,7 @@ private fun Picker(onPick: () -> Unit) {
 }
 
 @Composable
-private fun Importing(index: Int, total: Int, name: String) {
+private fun Importing(index: Int, total: Int, name: String, progress: ImportProgress) {
     val cs = MaterialTheme.colorScheme
     HairlineCard {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -180,13 +204,43 @@ private fun Importing(index: Int, total: Int, name: String) {
                 )
             }
         }
-        if (total > 1) {
+        val elapsed = progress.elapsedMs / 1000.0
+        val bytesText = when {
+            progress.totalBytes > 0 -> "${formatBytes(progress.bytesDone)} / ${formatBytes(progress.totalBytes)}"
+            progress.bytesDone > 0 -> formatBytes(progress.bytesDone)
+            else -> "Starting…"
+        }
+        Text(
+            "${progress.phase.ifBlank { "Working" }} · ${progress.filesDone} files · $bytesText · ${String.format(Locale.US, "%.1f", elapsed)}s",
+            Modifier.padding(top = 10.dp),
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onSurfaceVariant,
+        )
+        if (progress.totalBytes > 0) {
             LinearProgressIndicator(
-                progress = { index.toFloat() / total },
-                Modifier.fillMaxWidth().padding(top = 12.dp),
+                progress = { (progress.bytesDone.toFloat() / progress.totalBytes.toFloat()).coerceIn(0f, 1f) },
+                Modifier.fillMaxWidth().padding(top = 10.dp),
             )
         } else {
-            LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 10.dp))
+        }
+        if (progress.currentFile.isNotBlank()) {
+            Text(
+                progress.currentFile,
+                Modifier.padding(top = 8.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+    if (progress.log.isNotEmpty()) {
+        SectionLabel("Import log", Modifier.padding(top = 4.dp))
+        HairlineCard(padding = 14.dp) {
+            progress.log.takeLast(30).forEach { line ->
+                Text(line, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            }
         }
     }
 }
@@ -207,7 +261,7 @@ private fun Done(outcomes: List<ImportOutcome>, onReplace: (ImportOutcome) -> Un
     val already = outcomes.filter { it.skippedDuplicate }
     val failed = outcomes.filterNot { it.ok || it.skippedDuplicate }
     val questions = ok.sumOf { it.questions }
-    Column(Modifier.fillMaxWidth().padding(top = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         IconChip(if (ok.isEmpty()) Icons.Rounded.Info else Icons.Rounded.Check, if (ok.isEmpty()) Tone.Amber else Tone.Green, size = 64.dp, radius = 22.dp)
         Text(
             when {
@@ -238,6 +292,15 @@ private fun Done(outcomes: List<ImportOutcome>, onReplace: (ImportOutcome) -> Un
         SectionLabel("Skipped", Modifier.padding(top = 12.dp))
         failed.forEach { o -> OutcomeRow(o) }
     }
+    val logs = outcomes.flatMap { it.log }
+    if (logs.isNotEmpty()) {
+        SectionLabel("Import log", Modifier.padding(top = 12.dp))
+        HairlineCard(padding = 14.dp) {
+            logs.takeLast(60).forEach { line ->
+                Text(line, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            }
+        }
+    }
 }
 
 @Composable
@@ -263,12 +326,13 @@ private fun AlreadyRow(o: ImportOutcome, onReplace: () -> Unit) {
 @Composable
 private fun OutcomeRow(o: ImportOutcome) {
     val cs = MaterialTheme.colorScheme
+    val tones = LocalOsler.current.tones
     HairlineCard(padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(
                 if (o.ok) Icons.Rounded.Check else Icons.Rounded.Description,
                 null,
-                tint = if (o.ok) LocalOsler.current.tones.green else LocalOsler.current.tones.rose,
+                tint = if (o.ok) tones.green else tones.rose,
             )
             Column(Modifier.weight(1f)) {
                 Text(
@@ -276,11 +340,16 @@ private fun OutcomeRow(o: ImportOutcome) {
                     style = MaterialTheme.typography.titleSmall, color = cs.onSurface,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
+                val meta = buildList {
+                    if (o.sizeBytes > 0) add(formatBytes(o.sizeBytes))
+                    if (o.files > 0) add("${o.files} files")
+                    if (o.elapsedMs > 0) add(String.format(Locale.US, "%.1fs", o.elapsedMs / 1000.0))
+                }.joinToString(" · ")
                 Text(
                     when {
                         !o.ok -> o.error.orEmpty().ifBlank { "Couldn't be read as a pack." }
-                        o.questions > 0 -> "${"%,d".format(o.questions)} questions"
-                        else -> "Added to your Shelf"
+                        o.questions > 0 -> "${"%,d".format(o.questions)} questions" + if (meta.isNotBlank()) " · $meta" else ""
+                        else -> "Added to your Shelf" + if (meta.isNotBlank()) " · $meta" else ""
                     },
                     style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -291,7 +360,7 @@ private fun OutcomeRow(o: ImportOutcome) {
 }
 
 @Composable
-private fun ImportError(message: String) {
+private fun ImportError(message: String, log: List<String>) {
     val cs = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(top = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         IconChip(Icons.Rounded.Description, Tone.Rose, size = 64.dp, radius = 22.dp)
@@ -300,5 +369,13 @@ private fun ImportError(message: String) {
             message.ifBlank { "The files couldn't be read as packs. Make sure they're valid Osler .zip files." },
             style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
         )
+    }
+    if (log.isNotEmpty()) {
+        SectionLabel("Import log", Modifier.padding(top = 16.dp))
+        HairlineCard(padding = 14.dp) {
+            log.takeLast(60).forEach { line ->
+                Text(line, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            }
+        }
     }
 }
