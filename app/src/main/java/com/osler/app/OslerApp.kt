@@ -45,6 +45,7 @@ private object Routes {
     const val Reader = "reader/{folder}/{docId}"
     const val Flashcards = "flashcards/{folder}"
     const val DueFlashcards = "flashcards-review"
+    const val VisualDx = "visualdx/{folder}"
     const val Quiz = "quiz"
     const val Results = "results"
     const val Calc = "calc/{id}"
@@ -207,7 +208,13 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onImport = { nav.navigate(Routes.Import) },
                             onReview = { nav.navigate("review/0") },
                             onFlashcards = { nav.navigate(Routes.DueFlashcards) },
+                            onOpenVisualDx = { nav.navigate("visualdx/$it") },
+                            onOpenDrugs = { nav.navigate("library/$it") },
                         )
+                    }
+                    composable(Routes.VisualDx) { entry ->
+                        val folder = entry.arguments?.getString("folder").orEmpty()
+                        VisualDxScreen(folder) { nav.popBackStack() }
                     }
                     composable(Routes.Review) { entry ->
                         val tab = entry.arguments?.getString("tab")?.toIntOrNull() ?: 0

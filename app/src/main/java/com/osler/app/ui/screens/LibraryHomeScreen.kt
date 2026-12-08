@@ -25,12 +25,14 @@ import androidx.compose.ui.unit.dp
 import com.osler.app.data.CatalogRow
 import com.osler.app.data.PackCatalog
 import com.osler.app.data.PackKind
+import com.osler.app.data.PackStore
 import com.osler.app.data.Tone
 import com.osler.app.data.of
 import com.osler.app.ui.components.*
 import com.osler.app.ui.theme.LocalOsler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 
 private val CoverTones = listOf(Tone.Teal, Tone.Violet, Tone.Blue, Tone.Rose, Tone.Green, Tone.Amber)
 
@@ -44,10 +46,10 @@ fun LibraryHomeScreen(onOpenPack: (CatalogRow) -> Unit, onReview: (Int) -> Unit,
     val cs = MaterialTheme.colorScheme
     val rows by produceState<List<CatalogRow>?>(null) { value = withContext(Dispatchers.IO) { PackCatalog.rows(context) } }
     val list = rows
-    val books = list.orEmpty().filter { it.kind == PackKind.Library }
-    val decks = list.orEmpty().filter { it.kind == PackKind.Flashcards }
+    val books = list.orEmpty().filter { it.kind == PackKind.Library && isPdfEpub(context, it) }
+    val decks = emptyList<CatalogRow>() // Library tab is for PDF/EPUB books only.
 
-    TopLevelScreen("Library", subtitle = "Books, flashcards and your notes") {
+    TopLevelScreen("Library", subtitle = "PDF and EPUB books") {
         if (list == null) {
             item { Box(Modifier.fillMaxWidth().padding(top = 56.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp) } }
             return@TopLevelScreen
@@ -63,8 +65,8 @@ fun LibraryHomeScreen(onOpenPack: (CatalogRow) -> Unit, onReview: (Int) -> Unit,
             item {
                 HairlineCard(padding = 22.dp) {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("No books or decks yet", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
-                        Text("Import a library or flashcard pack to fill this shelf.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                        Text("No books yet", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                        Text("Import a PDF or EPUB pack to fill this shelf.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                         PillButton("Import a pack", onImport, Modifier.fillMaxWidth().padding(top = 16.dp))
                     }
                 }
@@ -125,3 +127,16 @@ private fun Cover(row: CatalogRow, modifier: Modifier, onClick: () -> Unit) {
 }
 
 private fun Color.compositeOverBlack(): Color = this.compositeOver(Color.Black)
+
+private fun isPdfEpub(context: android.content.Context, row: CatalogRow): Boolean {
+    val store = PackStore(context)
+    val dir = java.io.File(store.root, row.pack.folderName)
+    if (!dir.isDirectory) return false
+    val type = row.pack.type.lowercase()
+    if (type == "pdf" || type == "epub" || type == "book") return true
+    // DB-backed clinical libraries (VisualDX/Micromedex/Lexi) are not PDF/EPUB books.
+    val hasDb = row.pack.dbName.endsWith(".db", true) || row.pack.dbName.endsWith(".sqlite", true) ||
+        dir.listFiles()?.any { it.isFile && (it.name.endsWith(".db", true) || it.name.endsWith(".sqlite", true)) } == true
+    if (hasDb) return false
+    return dir.walkTopDown().maxDepth(3).any { it.isFile && (it.name.endsWith(".pdf", true) || it.name.endsWith(".epub", true)) }
+}
