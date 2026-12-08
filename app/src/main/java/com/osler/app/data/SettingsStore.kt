@@ -1,0 +1,52 @@
+package com.osler.app.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.osler.app.ui.theme.AppSettings
+import com.osler.app.ui.theme.ThemeMode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+
+private val Context.settingsDataStore by preferencesDataStore(name = "osler_settings")
+
+/** Persists [AppSettings] (theme mode, accent, haptics, motion) on device. */
+class SettingsStore(context: Context) {
+
+    private val app = context.applicationContext
+
+    private object Keys {
+        val mode = stringPreferencesKey("theme_mode")
+        val accent = intPreferencesKey("accent")
+        val dynamicColor = booleanPreferencesKey("dynamic_color")
+        val haptics = booleanPreferencesKey("haptics")
+        val reduceMotion = booleanPreferencesKey("reduce_motion")
+    }
+
+    val settings: Flow<AppSettings> = app.settingsDataStore.data
+        .catch { emit(emptyPreferences()) }
+        .map { p ->
+            AppSettings(
+                mode = runCatching { ThemeMode.valueOf(p[Keys.mode] ?: "") }.getOrDefault(ThemeMode.System),
+                accent = p[Keys.accent] ?: 0,
+                dynamicColor = p[Keys.dynamicColor] ?: false,
+                haptics = p[Keys.haptics] ?: true,
+                reduceMotion = p[Keys.reduceMotion] ?: false,
+            )
+        }
+
+    suspend fun update(settings: AppSettings) {
+        app.settingsDataStore.edit { p ->
+            p[Keys.mode] = settings.mode.name
+            p[Keys.accent] = settings.accent
+            p[Keys.dynamicColor] = settings.dynamicColor
+            p[Keys.haptics] = settings.haptics
+            p[Keys.reduceMotion] = settings.reduceMotion
+        }
+    }
+}

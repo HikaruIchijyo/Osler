@@ -1,0 +1,18 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Release signing material is never committed; CI restores it from repository secrets.
+app/osler-release.jks
+app/keystore.properties
+*.jks
+*.keystore
+
+# Build outputs staged by CI (never committed)
+dist/

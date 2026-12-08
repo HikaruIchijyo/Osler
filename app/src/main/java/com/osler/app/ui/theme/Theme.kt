@@ -1,0 +1,109 @@
+package com.osler.app.ui.theme
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+
+enum class ThemeMode { Light, Dark, System, Black }
+
+data class AppSettings(
+    val mode: ThemeMode = ThemeMode.System,
+    val accent: Int = 0,
+    val dynamicColor: Boolean = false, // opt-in only
+    val haptics: Boolean = true,
+    val reduceMotion: Boolean = false,
+)
+
+@Immutable
+data class OslerExtras(
+    val tones: Tones, val dock: Color, val dockBorder: Color, val dockElevation: Dp, val isDark: Boolean,
+)
+
+val LocalOsler = staticCompositionLocalOf<OslerExtras> { error("OslerTheme missing") }
+val LocalReducedMotion = staticCompositionLocalOf { false }
+val LocalHapticsOn = staticCompositionLocalOf { true }
+/** Bottom content padding = dock height + gesture inset on top-level screens, 0 on secondary screens. */
+val LocalDockInset = compositionLocalOf { 0.dp }
+
+val OslerShapes = Shapes(
+    extraSmall = RoundedCornerShape(6.dp), small = RoundedCornerShape(10.dp), medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(18.dp), extraLarge = RoundedCornerShape(28.dp),
+)
+
+private fun c(v: Long) = Color(v)
+
+/** Compose's LocalView context is often a ContextThemeWrapper; unwrap to the Activity for window control. */
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+private fun lightScheme(a: Accent) = lightColorScheme(
+    primary = a.lightPrimary, onPrimary = Color.White, primaryContainer = a.lightContainer, onPrimaryContainer = a.onLightContainer,
+    secondary = c(0xFF4A635F), onSecondary = Color.White,
+    background = c(0xFFF5F7F8), onBackground = c(0xFF111718), surface = c(0xFFF5F7F8), onSurface = c(0xFF111718),
+    surfaceVariant = c(0xFFE6ECED), onSurfaceVariant = c(0xFF566366), outline = c(0xFF8A9699), outlineVariant = c(0xFFDCE3E5),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White, surfaceContainer = c(0xFFEFF3F4),
+    surfaceContainerHigh = Color.White, surfaceContainerHighest = c(0xFFE6ECED), error = c(0xFFBA1A1A),
+)
+
+private fun darkScheme(a: Accent) = darkColorScheme(
+    primary = a.darkPrimary, onPrimary = a.darkOnPrimary, primaryContainer = a.darkContainer, onPrimaryContainer = a.onDarkContainer,
+    secondary = c(0xFFA9C7C1), onSecondary = c(0xFF133530),
+    background = c(0xFF0D1214), onBackground = c(0xFFE6EDEE), surface = c(0xFF0D1214), onSurface = c(0xFFE6EDEE),
+    surfaceVariant = c(0xFF1D292E), onSurfaceVariant = c(0xFF9AAAAE), outline = c(0xFF677579), outlineVariant = c(0xFF26343A),
+    surfaceContainerLowest = c(0xFF090D0F), surfaceContainerLow = c(0xFF121A1D), surfaceContainer = c(0xFF172125),
+    surfaceContainerHigh = c(0xFF1D292E), surfaceContainerHighest = c(0xFF243238), error = c(0xFFFFB4AB),
+)
+
+private fun blackScheme(a: Accent) = darkScheme(a).copy(
+    background = Color.Black, surface = Color.Black, surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = c(0xFF0A0B0B), surfaceContainer = c(0xFF101213), surfaceContainerHigh = c(0xFF161819),
+    surfaceContainerHighest = c(0xFF1E2122), surfaceVariant = c(0xFF161819), outlineVariant = c(0xFF232627),
+)
+
+@Composable
+fun OslerTheme(settings: AppSettings, content: @Composable () -> Unit) {
+    val a = Accents[settings.accent.coerceIn(Accents.indices)]
+    val systemDark = isSystemInDarkTheme()
+    val dark = when (settings.mode) {
+        ThemeMode.Light -> false
+        ThemeMode.Dark, ThemeMode.Black -> true
+        ThemeMode.System -> systemDark
+    }
+    val scheme = when {
+        settings.mode == ThemeMode.Black -> blackScheme(a)
+        dark -> darkScheme(a)
+        else -> lightScheme(a)
+    }
+    val extras = when {
+        settings.mode == ThemeMode.Black -> OslerExtras(DarkTones, c(0xFF0A0D0E), c(0xFF2A3135), 0.dp, true) // AMOLED: flat
+        dark -> OslerExtras(DarkTones, c(0xFF111A1E), c(0xFF26343A), 10.dp, true)
+        else -> OslerExtras(LightTones, Color.White, c(0xFFD6DEE0), 0.dp, false)
+    }
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = view.context.findActivity()?.window
+            if (window != null) {
+                WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
+        }
+    }
+    CompositionLocalProvider(LocalOsler provides extras, LocalReducedMotion provides settings.reduceMotion, LocalHapticsOn provides settings.haptics) {
+        MaterialTheme(colorScheme = scheme, typography = OslerTypography, shapes = OslerShapes, content = content)
+    }
+}
