@@ -3,11 +3,13 @@ package com.osler.app.ui.theme
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -82,7 +84,10 @@ fun OslerTheme(settings: AppSettings, content: @Composable () -> Unit) {
         ThemeMode.System -> systemDark
     }
     // Dynamic color (Material You) from the wallpaper, when the user opted in via Settings.
-    val dynamic = if (settings.dynamicColor) dynamicColor() else null
+    val context = LocalContext.current
+    val dynamic = if (settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else null
     val scheme = when {
         settings.mode == ThemeMode.Black -> blackScheme(a)
         dark -> dynamic ?: darkScheme(a)
