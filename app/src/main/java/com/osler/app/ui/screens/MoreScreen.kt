@@ -111,5 +111,6 @@ private fun isVisualDx(row: CatalogRow): Boolean {
 
 private fun isDrugLibrary(row: CatalogRow): Boolean {
     val t = (row.pack.title + " " + row.pack.id + " " + row.pack.folderName + " " + row.pack.type).lowercase()
-    return "drug" in t || "micromedex" in t || "lexi" in t || "pharmac" in t || "sanford" in t
+    if ("lexicom" in t || "calculator" in t) return false
+    return "drug" in t || "micromedex" in t || "lexidrug" in t || "pharmac" in t || "sanford" in t
 }

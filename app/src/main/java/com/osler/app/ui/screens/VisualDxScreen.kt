@@ -2,6 +2,7 @@ package com.osler.app.ui.screens
 
 import android.database.sqlite.SQLiteDatabase
 import android.graphics.BitmapFactory
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -245,6 +246,45 @@ fun VisualDxScreen(folder: String, onBack: () -> Unit) {
         }.getOrNull()
     }
 
+    suspend fun resolveFindingNames(mod: VdxModule): VdxModule = withContext(Dispatchers.IO) {
+        val dir = packDir ?: return@withContext mod
+        val dbFile = File(dir, "VisualDX.db")
+        if (!dbFile.isFile) return@withContext mod
+        val ids = linkedSetOf<Int>()
+        fun collect(list: List<VdxFinding>) { list.forEach { if (it.id > 0) ids += it.id; collect(it.children) } }
+        collect(mod.lesionFindings); collect(mod.distributionFindings)
+        mod.questions.forEach { collect(it.options) }
+        if (ids.isEmpty()) return@withContext mod
+        val names = mutableMapOf<Int, String>()
+        SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READONLY).use { conn ->
+            ids.chunked(400).forEach { chunk ->
+                val ph = chunk.joinToString(",") { "?" }
+                runCatching {
+                    conn.rawQuery("SELECT id, shortName FROM Findings WHERE id IN ($ph)", chunk.map { it.toString() }.toTypedArray()).use { c ->
+                        while (c.moveToNext()) names[c.getInt(0)] = cleanHtml(c.getString(1))
+                    }
+                }
+                // Some DBs use different column names; fall back to name.
+                if (names.keys.none { it in chunk }) {
+                    runCatching {
+                        conn.rawQuery("SELECT id, name FROM Findings WHERE id IN ($ph)", chunk.map { it.toString() }.toTypedArray()).use { c ->
+                            while (c.moveToNext()) names[c.getInt(0)] = cleanHtml(c.getString(1))
+                        }
+                    }
+                }
+            }
+        }
+        fun fill(list: List<VdxFinding>): List<VdxFinding> = list.map { f ->
+            val resolved = f.name.ifBlank { names[f.id].orEmpty() }
+            f.copy(name = resolved, children = fill(f.children))
+        }
+        mod.copy(
+            lesionFindings = fill(mod.lesionFindings),
+            distributionFindings = fill(mod.distributionFindings),
+            questions = mod.questions.map { q -> q.copy(options = fill(q.options)) },
+        )
+    }
+
     suspend fun loadDifferential(focus: VdxFocus, findingIds: Set<Int>): List<VdxDx> = withContext(Dispatchers.IO) {
         val dir = packDir ?: return@withContext emptyList()
         val dbFile = File(dir, "VisualDX.db")
@@ -355,7 +395,12 @@ fun VisualDxScreen(folder: String, onBack: () -> Unit) {
         differential = emptyList(); detail = null; query = ""; loadError = null
         busy = true
         scope.launch {
-            runCatching { loadModule(focus) to loadBodyConfig(focus) }
+            runCatching {
+                val m = loadModule(focus)
+                val bc = loadBodyConfig(focus)
+                val resolved = resolveFindingNames(m)
+                resolved to bc
+            }
                 .onSuccess { (m, bc) ->
                     module = m; bodyConfig = bc
                     step = if (bc != null && (bc.regions.isNotEmpty() || bc.distribution.isNotEmpty())) VdxStep.Body else VdxStep.Findings
@@ -409,20 +454,23 @@ fun VisualDxScreen(folder: String, onBack: () -> Unit) {
         VdxStep.Focus -> "VisualDx"
     }
 
-    Column(Modifier.fillMaxSize()) {
-        BackBar(title, onBack = {
-            when (step) {
-                VdxStep.Detail -> { detail = null; step = VdxStep.Results }
-                VdxStep.Search -> { searchQuery = ""; searchResults = emptyList(); step = if (selectedFocus == null) VdxStep.Focus else VdxStep.Findings }
-                VdxStep.Results -> { differential = emptyList(); step = VdxStep.Findings }
-                VdxStep.Findings -> {
-                    if (bodyConfig != null && (bodyConfig!!.regions.isNotEmpty() || bodyConfig!!.distribution.isNotEmpty())) step = VdxStep.Body
-                    else resetToFocus()
-                }
-                VdxStep.Body -> resetToFocus()
-                VdxStep.Focus -> onBack()
+    fun goBack() {
+        when (step) {
+            VdxStep.Detail -> { detail = null; step = VdxStep.Results }
+            VdxStep.Search -> { searchQuery = ""; searchResults = emptyList(); step = if (selectedFocus == null) VdxStep.Focus else VdxStep.Findings }
+            VdxStep.Results -> { differential = emptyList(); step = VdxStep.Findings }
+            VdxStep.Findings -> {
+                if (bodyConfig != null && (bodyConfig!!.regions.isNotEmpty() || bodyConfig!!.distribution.isNotEmpty())) step = VdxStep.Body
+                else resetToFocus()
             }
-        })
+            VdxStep.Body -> resetToFocus()
+            VdxStep.Focus -> onBack()
+        }
+    }
+    BackHandler { goBack() }
+
+    Column(Modifier.fillMaxSize()) {
+        BackBar(title, onBack = { goBack() })
 
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = cs.primary, trackColor = cs.surfaceVariant)
 
@@ -567,12 +615,13 @@ fun VisualDxScreen(folder: String, onBack: () -> Unit) {
                 val visibleQuestions = m?.questions.orEmpty().filter { q -> query.isBlank() || q.title.contains(query, true) || q.options.any { it.name.contains(query, true) } }
                 val selectedCount = allSelectedFindingIds().size
 
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.fillMaxSize()) {
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item {
                         Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             HairlineCard {
                                 Text("Select findings", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
-                                Text("Pick lesion types, distribution and key-question answers, then build a differential.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                                Text("Pick lesion types, distribution and key-question answers. Then tap Build differential to see matching diagnoses.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                             }
                             OutlinedTextField(
                                 value = query, onValueChange = { query = it },
@@ -581,16 +630,6 @@ fun VisualDxScreen(folder: String, onBack: () -> Unit) {
                                 leadingIcon = { Icon(Icons.Rounded.FilterList, null) },
                                 trailingIcon = { if (query.isNotBlank()) IconButton({ query = "" }) { Icon(Icons.Rounded.Close, null) } }
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Button(onClick = { buildDifferential() }, enabled = selectedCount > 0 && !busy) {
-                                    Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("Build differential ($selectedCount)")
-                                }
-                                if (selectedCount > 0) TextButton({
-                                    selectedLesions = emptySet(); selectedDistFindings = emptySet(); radioAnswers = emptyMap(); checkAnswers = emptySet(); extraFindingIds = emptySet()
-                                }) { Text("Clear") }
-                            }
                         }
                     }
 
@@ -674,7 +713,33 @@ fun VisualDxScreen(folder: String, onBack: () -> Unit) {
                         }
                     }
 
-                    item { Spacer(Modifier.height(LocalDockInset.current)) }
+                    item { Spacer(Modifier.height(8.dp)) }
+                }
+
+                Surface(color = cs.surface, tonalElevation = 1.dp, shadowElevation = 6.dp) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).navigationBarsPadding(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                if (selectedCount == 0) "Select findings to continue" else "$selectedCount finding${if (selectedCount == 1) "" else "s"} selected",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = cs.onSurfaceVariant
+                            )
+                            if (selectedCount == 0) Text("Then build the differential.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                        }
+                        if (selectedCount > 0) {
+                            TextButton(onClick = {
+                                selectedLesions = emptySet(); selectedDistFindings = emptySet(); radioAnswers = emptyMap(); checkAnswers = emptySet(); extraFindingIds = emptySet()
+                            }) { Text("Clear") }
+                        }
+                        Button(onClick = { buildDifferential() }, enabled = selectedCount > 0 && !busy) {
+                            Text("Build differential")
+                        }
+                    }
+                }
                 }
             }
 
@@ -716,7 +781,7 @@ fun VisualDxScreen(folder: String, onBack: () -> Unit) {
                     items(filtered, key = { "${it.moduleId}-${it.name}-${it.bodyLocation}" }) { focus ->
                         HairlineCard(onClick = { openFocus(focus) }) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconChip(Icons.Rounded.Biotech, Tone.Teal)
+                                FocusEmojiChip(focusEmoji(focus.name, focus.bodyLocation))
                                 Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                                     Text(focus.name, style = MaterialTheme.typography.titleSmall, color = cs.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     val loc = focus.bodyLocation.removePrefix("bl_").replace('_', ' ').trim()
@@ -842,4 +907,41 @@ private fun DiagnosisImage(path: String) {
             .border(1.dp, cs.outlineVariant, RoundedCornerShape(16.dp)),
         contentScale = ContentScale.Crop
     )
+}
+
+@Composable
+private fun FocusEmojiChip(emoji: String) {
+    val cs = MaterialTheme.colorScheme
+    Box(
+        Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(cs.primary.copy(alpha = 0.10f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(emoji, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+private fun focusEmoji(name: String, bodyLocation: String): String {
+    val t = ("$name $bodyLocation").lowercase()
+    return when {
+        "oral" in t || "mouth" in t || "lip" in t -> "👄"
+        "eye" in t || "vision" in t || "ocular" in t -> "👁️"
+        "ear" in t || "hearing" in t -> "👂"
+        "nose" in t || "nasal" in t -> "👃"
+        "nail" in t -> "💅"
+        "hair" in t || "scalp" in t -> "💇"
+        "genital" in t || "groin" in t || "anogenital" in t -> "🩺"
+        "pulmonary" in t || "lung" in t || "chest" in t || "respir" in t -> "🫁"
+        "drug" in t || "medication" in t -> "💊"
+        "public health" in t || "travel" in t -> "🌍"
+        "pediatric" in t || "child" in t || "neonat" in t || "infant" in t -> "👶"
+        "pregnan" in t || "obstet" in t -> "🤰"
+        "fever" in t -> "🌡️"
+        "bite" in t || "insect" in t || "infest" in t -> "🦟"
+        "cosmetic" in t || "aesthetic" in t -> "✨"
+        "emergency" in t || "acute" in t || "toxic" in t -> "🚨"
+        "hand" in t || "foot" in t || "extrem" in t -> "🖐️"
+        "skin" in t || "derm" in t || "rash" in t || "lesion" in t -> "🩹"
+        "adult" in t -> "🧑"
+        else -> "🩺"
+    }
 }
