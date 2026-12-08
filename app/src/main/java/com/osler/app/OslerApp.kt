@@ -31,7 +31,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
-private object R { const val Question = "question"; const val Results = "results"; const val Calc = "calc/{id}"; const val Subjects = "subjects/{id}"; const val Import = "import" }
+private object Routes { const val Question = "question"; const val Results = "results"; const val Calc = "calc/{id}"; const val Subjects = "subjects/{id}"; const val Import = "import" }
 
 @Composable
 fun OslerApp(vm: AppViewModel = viewModel()) {
@@ -49,21 +49,21 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
 
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             // Dock inset is applied only while a top-level destination is showing; secondary screens get 0.
-            CompositionLocalProvider(LocalDockInset provides if (top != null) dockInset else androidx.compose.ui.unit.Dp.Zero) {
+            CompositionLocalProvider(LocalDockInset provides if (top != null) dockInset else androidx.compose.ui.unit.Dp(0f)) {
                 NavHost(nav, TopDest.Shelf.route, Modifier.fillMaxSize(),
                     enterTransition = { fadeIn(tween(ms)) + if (settings.reduceMotion) EnterTransition.None else slideInHorizontally(tween(ms)) { it / 12 } },
                     exitTransition = { fadeOut(tween(180)) },
                     popEnterTransition = { fadeIn(tween(ms)) },
                     popExitTransition = { fadeOut(tween(180)) + if (settings.reduceMotion) ExitTransition.None else slideOutHorizontally(tween(180)) { it / 12 } }) {
-                    composable(TopDest.Shelf.route) { ShelfScreen({ nav.navigate(R.Question) }, { nav.navigate(R.Import) }, { go(TopDest.QBank) }) }
-                    composable(TopDest.QBank.route) { QBankScreen({ nav.navigate("subjects/$it") }, { nav.navigate(R.Question) }) }
-                    composable(R.Subjects) { SubjectsScreen(it.arguments?.getString("id").orEmpty(), { nav.popBackStack() }) { nav.navigate(R.Question) } }
+                    composable(TopDest.Shelf.route) { ShelfScreen({ nav.navigate(Routes.Question) }, { nav.navigate(Routes.Import) }, { go(TopDest.QBank) }) }
+                    composable(TopDest.QBank.route) { QBankScreen({ nav.navigate("subjects/$it") }, { nav.navigate(Routes.Question) }) }
+                    composable(Routes.Subjects) { SubjectsScreen(it.arguments?.getString("id").orEmpty(), { nav.popBackStack() }) { nav.navigate(Routes.Question) } }
                     composable(TopDest.Tools.route) { ToolsScreen { nav.navigate("calc/$it") } }
-                    composable(TopDest.Settings.route) { SettingsScreen(settings, { n -> vm.update { n } }, { nav.navigate(R.Import) }) }
-                    composable(R.Question) { QuestionScreen({ nav.popBackStack() }, { nav.navigate(R.Results) { popUpTo(R.Question) { inclusive = true } } }) }
-                    composable(R.Results) { ResultsScreen({ nav.popBackStack(TopDest.QBank.route, false) }, { nav.popBackStack() }) }
-                    composable(R.Calc) { CalculatorScreen(it.arguments?.getString("id").orEmpty()) { nav.popBackStack() } }
-                    composable(R.Import) { ImportScreen({ nav.popBackStack() }, { nav.popBackStack(); go(TopDest.QBank) }) }
+                    composable(TopDest.Settings.route) { SettingsScreen(settings, { n -> vm.update { n } }, { nav.navigate(Routes.Import) }) }
+                    composable(Routes.Question) { QuestionScreen({ nav.popBackStack() }, { nav.navigate(Routes.Results) { popUpTo(Routes.Question) { inclusive = true } } }) }
+                    composable(Routes.Results) { ResultsScreen({ nav.popBackStack(TopDest.QBank.route, false) }, { nav.popBackStack() }) }
+                    composable(Routes.Calc) { CalculatorScreen(it.arguments?.getString("id").orEmpty()) { nav.popBackStack() } }
+                    composable(Routes.Import) { ImportScreen({ nav.popBackStack() }, { nav.popBackStack(); go(TopDest.QBank) }) }
                 }
             }
             AnimatedVisibility(top != null, Modifier.align(Alignment.BottomCenter),

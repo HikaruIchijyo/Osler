@@ -215,7 +215,7 @@ fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
 }
 
 @Composable
-fun NavRow(icon: ImageVector, tone: Tone, title: String, meta: String, onClick: () -> Unit, modifier: Modifier = Modifier) =
+fun NavRow(icon: ImageVector, tone: Tone, title: String, meta: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     HairlineCard(modifier, onClick) {
         Row(Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             IconChip(icon, tone)
@@ -223,6 +223,7 @@ fun NavRow(icon: ImageVector, tone: Tone, title: String, meta: String, onClick: 
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
 
 /** Section header: label, hairline rule, optional action. */
 @Composable
