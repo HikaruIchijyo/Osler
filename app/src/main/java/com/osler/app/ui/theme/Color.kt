@@ -21,7 +21,7 @@ data class Accent(
 
 private fun c(v: Long) = Color(v)
 val Accents = listOf(
-    Accent("Teal", c(0xFF0F766E), c(0xFFD3F0EB), c(0xFF053F3A), c(0xFF4FD1C0), c(0xFF12403B), c(0xFFB9F2EA), c(0xFF00201C)),
+    Accent("Teal", c(0xFF0F766E), c(0xFFD3F0EB), c(0xFF053F3A), c(0xFF2DD4BF), c(0xFF14403F), c(0xFFA8F0E4), c(0xFF04201D)),
     Accent("Blue", c(0xFF1D6FB8), c(0xFFD6E8F8), c(0xFF0B3558), c(0xFF60A5FA), c(0xFF17324F), c(0xFFD3E6FC)),
     Accent("Indigo", c(0xFF4F46E5), c(0xFFE0E1FB), c(0xFF1B1A5E), c(0xFF818CF8), c(0xFF25264F), c(0xFFE0E3FF)),
     Accent("Violet", c(0xFF6D4AE0), c(0xFFE6DFFB), c(0xFF2B1A6B), c(0xFFA78BFA), c(0xFF2E2552), c(0xFFE9E2FF)),

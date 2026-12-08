@@ -7,7 +7,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Style
+import androidx.compose.ui.graphics.compositeOver
+import com.osler.app.data.ProgressStore
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,41 +39,118 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Shelf / Home. Continue card for the most recent pack, shelf preview of the rest. */
+/** Home: resume card, progress, study shortcuts and the packs you are furthest into. */
 @Composable
-fun ShelfScreen(onOpenPack: (CatalogRow) -> Unit, onImport: () -> Unit, onOpenBank: () -> Unit) {
+fun ShelfScreen(
+    onOpenPack: (CatalogRow) -> Unit,
+    onImport: () -> Unit,
+    onResume: (String) -> Unit,
+    onReview: () -> Unit,
+    onFlashcards: () -> Unit,
+) {
     val context = LocalContext.current
     // The catalog is cached after the first scan, so returning home never re-measures every pack.
-    val loaded by produceState<List<CatalogRow>?>(null) {
-        value = withContext(Dispatchers.IO) { PackCatalog.rows(context) }
+    val loaded by produceState<HomeData?>(null) {
+        value = withContext(Dispatchers.IO) {
+            val rows = PackCatalog.rows(context)
+            val progress = ProgressStore(context)
+            HomeData(
+                rows = rows,
+                last = progress.last(),
+                toRedo = rows.filter { it.kind == PackKind.QBank }.sumOf { progress.incorrect(it.pack.folderName).size },
+            )
+        }
     }
-    val rows = loaded
-    if (rows == null) {
+    val data = loaded
+    if (data == null) {
         Column(Modifier.fillMaxSize().statusBarsPadding(), Arrangement.Center, Alignment.CenterHorizontally) {
             CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp)
         }
         return
     }
+    val rows = data.rows
     if (rows.isEmpty()) { EmptyShelf(onImport); return }
 
-    val featured = rows.maxByOrNull { it.done } ?: rows.first()
-    val totalQuestions = rows.sumOf { it.total }
-    val totalDone = rows.sumOf { it.done }
+    val banks = rows.filter { it.kind == PackKind.QBank }
+    val resume = banks.firstOrNull { it.pack.folderName == data.last } ?: banks.maxByOrNull { it.done }
+    val answered = banks.sumOf { it.done }
+    val total = banks.sumOf { it.total }
+    val correct = banks.sumOf { it.correct }
+    val cards = rows.filter { it.kind == PackKind.Flashcards }.sumOf { it.total }
     val greeting = remember { greeting() }
     val today = remember { SimpleDateFormat("EEEE d MMMM", Locale.getDefault()).format(Date()) }
+    val cs = MaterialTheme.colorScheme
 
     TopLevelScreen(greeting, subtitle = today, top = { BrandBar(onImport) }) {
-        item {
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MiniStat("Packs", "${rows.size}", Tone.Teal, Modifier.weight(1f))
-                MiniStat("Questions", "$totalQuestions", Tone.Violet, Modifier.weight(1f))
-                MiniStat("Answered", "$totalDone", Tone.Green, Modifier.weight(1f))
+        if (resume != null) item { ResumeCard(resume, Modifier.stagger(0)) { onResume(resume.pack.folderName) } }
+        if (total > 0) item {
+            HairlineCard(Modifier.stagger(1)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    val fraction = answered.toFloat() / total
+                    ProgressRing(fraction, size = 72.dp, stroke = 7.dp, color = cs.primary) {
+                        Text("${(fraction * 100).toInt()}%", style = MaterialTheme.typography.labelLarge, color = cs.onSurface)
+                    }
+                    Row(Modifier.weight(1f)) {
+                        HomeStat("Answered", "%,d".format(answered), cs.onSurface, Modifier.weight(1f))
+                        HomeStat("Correct", if (answered == 0) "–" else "${correct * 100 / answered}%", cs.primary, Modifier.weight(1f))
+                    }
+                }
             }
         }
-        item { ContinueCard(featured, Modifier.stagger(0)) { onOpenPack(featured) } }
-        item { SectionHeader("Your shelf", Modifier.padding(top = 12.dp), "See all", onOpenBank) }
-        items2(rows) { i, p ->
-            ShelfCard(p, Modifier.stagger(i + 2)) { onOpenPack(p) }
+        item {
+            Row(Modifier.fillMaxWidth().stagger(2), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                HomeTile(Icons.Rounded.Replay, "Review", if (data.toRedo == 0) "Nothing to redo" else "${data.toRedo} to redo", Modifier.weight(1f), onReview)
+                HomeTile(Icons.Rounded.Style, "Flashcards", if (cards == 0) "No decks yet" else "%,d cards".format(cards), Modifier.weight(1f), onFlashcards)
+            }
+        }
+        item { SectionHeader("Continue", Modifier.padding(top = 8.dp)) }
+        items2(rows.sortedByDescending { it.done }.take(4)) { i, p ->
+            ShelfCard(p, Modifier.stagger(i + 3)) { onOpenPack(p) }
+        }
+    }
+}
+
+private data class HomeData(val rows: List<CatalogRow>, val last: String?, val toRedo: Int)
+
+@Composable
+private fun HomeStat(label: String, value: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.titleLarge, color = color)
+    }
+}
+
+@Composable
+private fun HomeTile(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, meta: String, modifier: Modifier, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    HairlineCard(modifier, onClick) {
+        Icon(icon, null, tint = cs.primary)
+        Text(title, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+        Text(meta, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+    }
+}
+
+/** Resume card in the MedOS style: tinted surface, bank name, one round play button. */
+@Composable
+private fun ResumeCard(row: CatalogRow, modifier: Modifier, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        onClick, modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+        color = cs.primary.copy(alpha = .12f).compositeOver(cs.surfaceContainerLow),
+        border = androidx.compose.foundation.BorderStroke(1.dp, cs.outlineVariant),
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("Resume", style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                Text(row.pack.title, style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    if (row.total <= 0) "No questions yet" else "${row.done} of ${"%,d".format(row.total)} answered",
+                    style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+                )
+            }
+            FilledIconButton(onClick, colors = IconButtonDefaults.filledIconButtonColors(containerColor = cs.primary, contentColor = cs.onPrimary)) {
+                Icon(Icons.Rounded.PlayArrow, "Resume")
+            }
         }
     }
 }

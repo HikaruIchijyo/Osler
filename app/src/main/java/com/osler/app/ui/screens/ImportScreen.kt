@@ -10,6 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.osler.app.data.AlreadyInstalledException
 import com.osler.app.data.PackCatalog
 import com.osler.app.data.PackInfo
 import com.osler.app.data.PackRepository
@@ -42,8 +44,12 @@ private data class ImportOutcome(
     val pack: PackInfo?,
     val questions: Int,
     val error: String?,
+    val uri: Uri? = null,
+    /** The pack was already on this device and was left untouched. */
+    val duplicate: PackInfo? = null,
 ) {
     val ok: Boolean get() = pack != null
+    val skippedDuplicate: Boolean get() = duplicate != null
 }
 
 /** Import flow: picker -> import -> done. Secondary screens, no dock. Accepts several files at once. */
@@ -65,7 +71,7 @@ fun ImportScreen(initialUris: List<Uri> = emptyList(), onBack: () -> Unit, onOpe
             }
         }.getOrNull() ?: uri.lastPathSegment ?: "pack"
 
-    fun startImport(uris: List<Uri>) {
+    fun startImport(uris: List<Uri>, replace: Boolean = false) {
         val picks = uris.distinct()
         if (picks.isEmpty()) return
         step = Step.Importing
@@ -84,7 +90,7 @@ fun ImportScreen(initialUris: List<Uri> = emptyList(), onBack: () -> Unit, onOpe
                     runCatching {
                         val input = context.contentResolver.openInputStream(uri)
                             ?: error("The file could not be opened")
-                        input.use { PackStore(context).importZip(it) }
+                        input.use { PackStore(context).importZip(it, replace) }
                     }
                 }
                 val pack = outcome.getOrNull()
@@ -95,15 +101,17 @@ fun ImportScreen(initialUris: List<Uri> = emptyList(), onBack: () -> Unit, onOpe
                     }
                     results += ImportOutcome(name, pack, counts, null)
                 } else {
-                    results += ImportOutcome(
-                        name, null, 0,
-                        outcome.exceptionOrNull()?.message ?: "The file couldn't be read as a pack.",
-                    )
+                    val failure = outcome.exceptionOrNull()
+                    results += if (failure is AlreadyInstalledException) {
+                        ImportOutcome(name, null, 0, null, uri, failure.pack)
+                    } else {
+                        ImportOutcome(name, null, 0, failure?.message ?: "The file couldn't be read as a pack.", uri)
+                    }
                 }
                 outcomes = results.toList()
                 index = i + 1
             }
-            if (results.none { it.ok }) {
+            if (results.none { it.ok } && results.none { it.skippedDuplicate }) {
                 errorMessage = results.firstOrNull()?.error ?: "The files couldn't be read as packs."
                 step = Step.Error
             } else {
@@ -125,7 +133,7 @@ fun ImportScreen(initialUris: List<Uri> = emptyList(), onBack: () -> Unit, onOpe
             when (step) {
                 Step.Pick -> Picker { launcher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*")) }
                 Step.Importing -> Importing(index, total, currentName)
-                Step.Done -> Done(outcomes)
+                Step.Done -> Done(outcomes) { o -> o.uri?.let { startImport(listOf(it), replace = true) } }
                 Step.Error -> ImportError(errorMessage)
             }
         }
@@ -193,19 +201,28 @@ private fun LogRow(text: String, done: Boolean) {
 }
 
 @Composable
-private fun Done(outcomes: List<ImportOutcome>) {
+private fun Done(outcomes: List<ImportOutcome>, onReplace: (ImportOutcome) -> Unit) {
     val cs = MaterialTheme.colorScheme
     val ok = outcomes.filter { it.ok }
-    val failed = outcomes.filterNot { it.ok }
+    val already = outcomes.filter { it.skippedDuplicate }
+    val failed = outcomes.filterNot { it.ok || it.skippedDuplicate }
     val questions = ok.sumOf { it.questions }
     Column(Modifier.fillMaxWidth().padding(top = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        IconChip(Icons.Rounded.Check, Tone.Green, size = 64.dp, radius = 22.dp)
+        IconChip(if (ok.isEmpty()) Icons.Rounded.Info else Icons.Rounded.Check, if (ok.isEmpty()) Tone.Amber else Tone.Green, size = 64.dp, radius = 22.dp)
         Text(
-            if (ok.size == 1) "Import complete" else "${ok.size} packs imported",
+            when {
+                ok.isEmpty() -> if (already.size == 1) "Already installed" else "${already.size} packs already installed"
+                ok.size == 1 -> "Import complete"
+                else -> "${ok.size} packs imported"
+            },
             Modifier.padding(top = 20.dp), style = MaterialTheme.typography.titleLarge, color = cs.onSurface,
         )
         Text(
-            if (questions > 0) "$questions questions are now on your Shelf." else "Everything is now on your Shelf.",
+            when {
+                ok.isEmpty() -> "Nothing was changed. You can replace an installed pack with the file you picked."
+                questions > 0 -> "$questions questions are now on your Shelf."
+                else -> "Everything is now on your Shelf."
+            },
             Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
         )
     }
@@ -213,9 +230,33 @@ private fun Done(outcomes: List<ImportOutcome>) {
         SectionLabel("Imported", Modifier.padding(top = 12.dp))
         ok.forEach { o -> OutcomeRow(o) }
     }
+    if (already.isNotEmpty()) {
+        SectionLabel("Already installed", Modifier.padding(top = 12.dp))
+        already.forEach { o -> AlreadyRow(o) { onReplace(o) } }
+    }
     if (failed.isNotEmpty()) {
         SectionLabel("Skipped", Modifier.padding(top = 12.dp))
         failed.forEach { o -> OutcomeRow(o) }
+    }
+}
+
+@Composable
+private fun AlreadyRow(o: ImportOutcome, onReplace: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val tones = LocalOsler.current.tones
+    val pack = o.duplicate ?: return
+    HairlineCard(padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Rounded.Info, null, tint = tones.amber)
+            Column(Modifier.weight(1f)) {
+                Text(pack.title, style = MaterialTheme.typography.titleSmall, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "This module is already installed" + if (pack.version.isNotBlank()) " (v${pack.version})." else ".",
+                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            TextButton(onReplace) { Text("Replace") }
+        }
     }
 }
 

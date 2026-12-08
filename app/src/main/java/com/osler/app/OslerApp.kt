@@ -19,6 +19,7 @@ import com.osler.app.data.PackCatalog
 import com.osler.app.data.PackKind
 import com.osler.app.data.PackRepository
 import com.osler.app.data.PackStore
+import com.osler.app.data.ProgressStore
 import com.osler.app.data.SettingsStore
 import com.osler.app.ui.components.*
 import com.osler.app.ui.screens.*
@@ -48,6 +49,7 @@ private object Routes {
     const val Calc = "calc/{id}"
     const val Import = "import"
     const val Modules = "modules"
+    const val Review = "review/{tab}"
     const val Settings = "settings"
 }
 
@@ -85,7 +87,30 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
 
         val dockInset = DockHeight + DockBottomMargin + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val ms = if (settings.reduceMotion) 140 else 240
+        fun openPack(row: com.osler.app.data.CatalogRow) {
+            when (row.kind) {
+                PackKind.Library -> nav.navigate("library/${row.pack.folderName}")
+                PackKind.Flashcards -> nav.navigate("flashcards/${row.pack.folderName}")
+                else -> nav.navigate("bank/${row.pack.folderName}")
+            }
+        }
         fun go(d: TopDest) = nav.navigate(d.route) { popUpTo(nav.graph.startDestinationId) { saveState = true }; launchSingleTop = true; restoreState = true }
+
+        // Starts a session from an explicit list of question ids (reattempt incorrect, saved, noted).
+        fun startReview(folder: String, ids: List<Int>, title: String) {
+            val token = quiz.beginLoading(folder, title)
+            nav.navigate(Routes.Quiz)
+            scope.launch {
+                val loaded = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val pack = PackStore(context).find(folder) ?: error("This pack isn't installed any more.")
+                        PackRepository(context).questions(pack, questionIds = ids)
+                    }
+                }
+                loaded.onSuccess { quiz.load(token, title, it) }
+                    .onFailure { quiz.fail(token, it.message ?: "The pack couldn't be read.") }
+            }
+        }
 
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             // Dock inset is applied only while a top-level destination is showing; secondary screens get 0.
@@ -97,15 +122,18 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                     popExitTransition = { fadeOut(tween(180)) + if (settings.reduceMotion) ExitTransition.None else slideOutHorizontally(tween(180)) { it / 12 } }) {
                     composable(TopDest.Shelf.route) {
                         ShelfScreen(
-                            onOpenPack = { row ->
-                                when (row.kind) {
-                                    PackKind.Library -> nav.navigate("library/${row.pack.folderName}")
-                                    PackKind.Flashcards -> nav.navigate("flashcards/${row.pack.folderName}")
-                                    else -> nav.navigate("bank/${row.pack.folderName}")
-                                }
-                            },
+                            onOpenPack = { row -> openPack(row) },
                             onImport = { nav.navigate(Routes.Import) },
-                            onOpenBank = { go(TopDest.QBank) },
+                            onResume = { folder -> nav.navigate("bank/$folder") },
+                            onReview = { nav.navigate("review/0") },
+                            onFlashcards = { go(TopDest.Library) },
+                        )
+                    }
+                    composable(TopDest.Library.route) {
+                        LibraryHomeScreen(
+                            onOpenPack = { row -> openPack(row) },
+                            onReview = { tab -> nav.navigate("review/$tab") },
+                            onImport = { nav.navigate(Routes.Import) },
                         )
                     }
                     composable(TopDest.QBank.route) {
@@ -113,10 +141,14 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                     }
                     composable(Routes.Bank) { entry ->
                         val folder = entry.arguments?.getString("folder").orEmpty()
-                        SubjectsScreen(folder, { nav.popBackStack() }) { packFolder, subjectIds, systemIds ->
+                        LaunchedEffect(folder) { withContext(Dispatchers.IO) { ProgressStore(context).setLast(folder) } }
+                        SubjectsScreen(
+                            folder, { nav.popBackStack() },
+                            onReattempt = { f, ids, title -> startReview(f, ids, title) },
+                        ) { packFolder, subjectIds, systemIds, timed, count ->
                             // Navigate first and load the pack off the main thread: a large pack
                             // (thousands of questions) must never block the UI.
-                            val token = quiz.beginLoading(packFolder, "Questions")
+                            val token = quiz.beginLoading(packFolder, "Questions", timed)
                             nav.navigate(Routes.Quiz)
                             scope.launch {
                                 val loaded = withContext(Dispatchers.IO) {
@@ -130,7 +162,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                                             pack,
                                             subjectIds.takeIf { it.isNotEmpty() },
                                             systemIds.takeIf { it.isNotEmpty() },
-                                        )
+                                        ).shuffled().take(count)
                                         val title = when {
                                             subjects.size == 1 && systems.isEmpty() -> subjects.first().name
                                             systems.size == 1 && subjects.isEmpty() -> systems.first().name
@@ -168,7 +200,13 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onSettings = { nav.navigate(Routes.Settings) },
                             onModules = { nav.navigate(Routes.Modules) },
                             onImport = { nav.navigate(Routes.Import) },
+                            onReview = { nav.navigate("review/0") },
+                            onFlashcards = { go(TopDest.Library) },
                         )
+                    }
+                    composable(Routes.Review) { entry ->
+                        val tab = entry.arguments?.getString("tab")?.toIntOrNull() ?: 0
+                        ReviewScreen(tab, { nav.popBackStack() }, ::startReview) { folder, docId -> nav.navigate("reader/$folder/$docId") }
                     }
                     composable(Routes.Settings) {
                         SettingsScreen(
@@ -200,7 +238,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
             }
             AnimatedVisibility(top != null, Modifier.align(Alignment.BottomCenter),
                 enter = slideInVertically(tween(ms)) { it } + fadeIn(tween(ms)), exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(180))) {
-                OslerDock(lastTop, if (bankCount > 0) mapOf(TopDest.QBank to bankCount) else emptyMap(), onSelect = ::go, onQuickStart = { nav.navigate(Routes.Import) })
+                OslerDock(lastTop, if (bankCount > 0) mapOf(TopDest.QBank to bankCount) else emptyMap(), onSelect = ::go)
             }
         }
     }

@@ -12,6 +12,9 @@ class ProgressStore(context: Context) {
     fun answered(pack: String): Set<Int> = ints(prefs.getStringSet("answered_$pack", null))
     fun correct(pack: String): Set<Int> = ints(prefs.getStringSet("correct_$pack", null))
 
+    /** Questions answered at least once whose latest answer was wrong. */
+    fun incorrect(pack: String): Set<Int> = answered(pack) - correct(pack)
+
     fun answeredCount(pack: String): Int = answered(pack).size
     fun correctCount(pack: String): Int = correct(pack).size
 
@@ -24,6 +27,10 @@ class ProgressStore(context: Context) {
         if (correctAnswer) correct += questionId.toString() else correct -= questionId.toString()
         prefs.edit().putStringSet(answeredKey, answered).putStringSet(correctKey, correct).apply()
     }
+
+    /** The bank the learner opened last; drives the Resume card on Home. */
+    fun last(): String? = prefs.getString("last_folder", null)
+    fun setLast(folder: String) { prefs.edit().putString("last_folder", folder).apply() }
 
     fun reset(pack: String) {
         prefs.edit().remove("answered_$pack").remove("correct_$pack").apply()

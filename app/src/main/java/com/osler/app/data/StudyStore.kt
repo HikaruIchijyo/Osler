@@ -45,4 +45,25 @@ class StudyStore(context: Context) {
         val key = noteKey(pack, item)
         prefs.edit().apply { if (text.isBlank()) remove(key) else putString(key, text.trim()) }.apply()
     }
+
+    // ---- Highlights: sentences the learner marked in a question stem or article ----
+    private fun hlKey(pack: String, item: String) = "hl_${pack}_$item"
+
+    fun highlights(pack: String, item: String): Set<String> = prefs.getStringSet(hlKey(pack, item), null) ?: emptySet()
+
+    fun toggleHighlight(pack: String, item: String, sentence: String) {
+        val next = highlights(pack, item).toMutableSet()
+        if (!next.remove(sentence)) next += sentence
+        prefs.edit().apply { if (next.isEmpty()) remove(hlKey(pack, item)) else putStringSet(hlKey(pack, item), next) }.apply()
+    }
+
+    /** Every highlight in a pack as (item key, sentence). */
+    fun allHighlights(pack: String): List<Pair<String, String>> {
+        val prefix = "hl_${pack}_"
+        return prefs.all.entries.flatMap { e ->
+            val set = e.value as? Set<*>
+            if (set == null || !e.key.startsWith(prefix)) emptyList()
+            else set.filterIsInstance<String>().map { e.key.removePrefix(prefix) to it }
+        }.sortedBy { it.first }
+    }
 }

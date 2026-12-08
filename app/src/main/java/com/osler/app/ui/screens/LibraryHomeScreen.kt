@@ -1,0 +1,127 @@
+package com.osler.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Style
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.osler.app.data.CatalogRow
+import com.osler.app.data.PackCatalog
+import com.osler.app.data.PackKind
+import com.osler.app.data.Tone
+import com.osler.app.data.of
+import com.osler.app.ui.components.*
+import com.osler.app.ui.theme.LocalOsler
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private val CoverTones = listOf(Tone.Teal, Tone.Violet, Tone.Blue, Tone.Rose, Tone.Green, Tone.Amber)
+
+/**
+ * Library tab: reference books as covers, flashcard decks, and shortcuts to your highlights and
+ * notes. Opening a book goes to its table of contents; a deck goes straight to the cards.
+ */
+@Composable
+fun LibraryHomeScreen(onOpenPack: (CatalogRow) -> Unit, onReview: (Int) -> Unit, onImport: () -> Unit) {
+    val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val rows by produceState<List<CatalogRow>?>(null) { value = withContext(Dispatchers.IO) { PackCatalog.rows(context) } }
+    val list = rows
+    val books = list.orEmpty().filter { it.kind == PackKind.Library }
+    val decks = list.orEmpty().filter { it.kind == PackKind.Flashcards }
+
+    TopLevelScreen("Library", subtitle = "Books, flashcards and your notes") {
+        if (list == null) {
+            item { Box(Modifier.fillMaxWidth().padding(top = 56.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp) } }
+            return@TopLevelScreen
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LibTile(Icons.Rounded.Bookmark, "Saved", Modifier.weight(1f)) { onReview(1) }
+                LibTile(Icons.Rounded.EditNote, "Highlights", Modifier.weight(1f)) { onReview(2) }
+                LibTile(Icons.Rounded.EditNote, "Notes", Modifier.weight(1f)) { onReview(3) }
+            }
+        }
+        if (books.isEmpty() && decks.isEmpty()) {
+            item {
+                HairlineCard(padding = 22.dp) {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("No books or decks yet", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                        Text("Import a library or flashcard pack to fill this shelf.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                        PillButton("Import a pack", onImport, Modifier.fillMaxWidth().padding(top = 16.dp))
+                    }
+                }
+            }
+            return@TopLevelScreen
+        }
+        if (books.isNotEmpty()) {
+            item { SectionHeader("Books · ${books.size}", Modifier.padding(top = 8.dp)) }
+            books.chunked(2).forEach { pair ->
+                item {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        pair.forEach { Cover(it, Modifier.weight(1f)) { onOpenPack(it) } }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        if (decks.isNotEmpty()) {
+            item { SectionHeader("Flashcards · ${decks.size}", Modifier.padding(top = 8.dp)) }
+            decks.forEach { d ->
+                item {
+                    HairlineCard(onClick = { onOpenPack(d) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconChip(Icons.Rounded.Style, CoverTones[(d.pack.folderName.hashCode() and Int.MAX_VALUE) % CoverTones.size])
+                            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                                Text(d.pack.title, style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${"%,d".format(d.total)} cards", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibTile(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    HairlineCard(modifier, onClick, padding = 12.dp) {
+        Icon(icon, null, tint = cs.primary)
+        Text(label, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+    }
+}
+
+@Composable
+private fun Cover(row: CatalogRow, modifier: Modifier, onClick: () -> Unit) {
+    // A book cover is an identity element, so it is the one place a per-book colour is used.
+    val fg = LocalOsler.current.tones.of(CoverTones[(row.pack.folderName.hashCode() and Int.MAX_VALUE) % CoverTones.size])
+    Box(
+        modifier.aspectRatio(.78f).clip(RoundedCornerShape(16.dp))
+            .background(Brush.linearGradient(listOf(fg, fg.copy(alpha = .55f).compositeOverBlack())))
+            .clickable(onClick = onClick).padding(14.dp),
+        Alignment.BottomStart,
+    ) {
+        Text(row.pack.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private fun Color.compositeOverBlack(): Color = this.compositeOver(Color.Black)

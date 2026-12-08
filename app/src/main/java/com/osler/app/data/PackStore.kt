@@ -25,6 +25,9 @@ data class PackInfo(
     val dbName: String = "",
 )
 
+/** Thrown by [PackStore.importZip] when the pack is already on this device and replacing wasn't requested. */
+class AlreadyInstalledException(val pack: PackInfo) : Exception("${pack.title} is already installed")
+
 /**
  * Real pack store. Packs live in their own folder under the app's files dir
  * (`/data/user/0/com.osler.app/files/packs/<folder>/manifest.json`); the app itself ships no
@@ -86,9 +89,10 @@ class PackStore(context: Context) {
     /**
      * Installs a pack from a zip stream. Handles zips whose entry names use Windows separators
      * (`folder\manifest.json`) and archives that wrap everything in one top-level folder.
-     * Returns the installed pack, or throws with a message for the import screen.
+     * Returns the installed pack, or throws with a message for the import screen. When the pack id is
+     * already installed it throws [AlreadyInstalledException] unless [replace] is true.
      */
-    fun importZip(input: InputStream): PackInfo {
+    fun importZip(input: InputStream, replace: Boolean = false): PackInfo {
         root.mkdirs()
         val temp = File(root, ".incoming-${System.currentTimeMillis()}")
         if (!temp.mkdirs()) error("Could not create a temporary folder")
@@ -120,7 +124,11 @@ class PackStore(context: Context) {
             if (folder.isBlank()) error("The pack has no id")
 
             val target = File(root, folder)
-            if (target.exists()) target.deleteRecursively()
+            if (target.exists()) {
+                // Same pack id already installed: say so instead of silently overwriting it.
+                if (!replace) parse(target)?.let { throw AlreadyInstalledException(it) }
+                target.deleteRecursively()
+            }
             copyTree(source, target)
 
             val installed = parse(target) ?: error("The pack couldn't be installed")

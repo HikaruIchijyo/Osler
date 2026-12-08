@@ -1,6 +1,17 @@
 package com.osler.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -12,7 +23,12 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.shadow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SubdirectoryArrowRight
 import androidx.compose.material3.*
@@ -30,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import com.osler.app.data.CatalogRow
 import com.osler.app.data.PackCatalog
 import com.osler.app.data.PackInfo
+import com.osler.app.data.ProgressStore
 import com.osler.app.data.PackRepository
 import com.osler.app.data.PackSystem
 import com.osler.app.data.Tone
@@ -53,10 +70,18 @@ fun QBankScreen(onOpen: (String) -> Unit, onImport: () -> Unit, compact: Boolean
     val cs = MaterialTheme.colorScheme
     // The catalog is cached after the first scan, so this usually resolves in a few milliseconds.
     var rows by remember { mutableStateOf<List<CatalogRow>?>(null) }
+    var review by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     LaunchedEffect(Unit) {
-        rows = withContext(Dispatchers.IO) { PackCatalog.rows(context).filter { it.kind.isBank } }
+        withContext(Dispatchers.IO) {
+            val banks = PackCatalog.rows(context).filter { it.kind.isBank }
+            val progress = ProgressStore(context)
+            review = banks.associate { it.pack.folderName to progress.incorrect(it.pack.folderName).size }
+            rows = banks
+        }
     }
     var query by rememberSaveable { mutableStateOf("") }
+    // Which families are open. Survives rotation and process death; everything starts collapsed.
+    val expanded = rememberSaveable(saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) { mutableStateListOf<String>() }
     val list = rows
     val filtered = list.orEmpty().filter { it.pack.title.contains(query.trim(), ignoreCase = true) }
     val total = list.orEmpty().sumOf { it.total }
@@ -97,8 +122,32 @@ fun QBankScreen(onOpen: (String) -> Unit, onImport: () -> Unit, compact: Boolean
             // One card per pack family (FCPS → FCPS Ethics, FCPS Systemic Pathology), so related
             // packs stay grouped instead of scattering down the list.
             val families = filtered.groupBy { familyOf(it.pack) }.toList()
-            itemsIndexed(families) { i, entry ->
-                BankFamilyCard(entry.first, entry.second, onOpen = { folder -> onOpen(folder) }, compact = compact, modifier = Modifier.stagger(i))
+            item {
+                val allOpen = families.all { it.first in expanded }
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                    Text(
+                        "${families.size} group${if (families.size == 1) "" else "s"}",
+                        style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant,
+                    )
+                    TextButton({
+                        if (allOpen) expanded.clear()
+                        else families.forEach { if (it.first !in expanded) expanded.add(it.first) }
+                    }) { Text(if (allOpen) "Collapse all" else "Expand all") }
+                }
+            }
+            itemsIndexed(families, key = { _, e -> e.first }) { i, entry ->
+                val family = entry.first
+                // While searching, matching groups open by themselves so hits are never hidden.
+                val open = family in expanded || query.isNotBlank()
+                BankFamilyCard(
+                    family, entry.second,
+                    open = open,
+                    review = review,
+                    onToggle = { if (family in expanded) expanded.remove(family) else expanded.add(family) },
+                    onOpen = { folder -> onOpen(folder) },
+                    compact = compact,
+                    modifier = Modifier.stagger(i),
+                )
             }
         }
     }
@@ -119,10 +168,18 @@ private fun memberTitle(pack: PackInfo, family: String): String {
     return title.substring(family.length).trimStart(' ', '_', '-', '–', '—', ':').ifBlank { title }
 }
 
+/**
+ * One collapsible group (FCPS, USMLE, AMBOSS…). The header carries the group colour, a row of
+ * member dots and the overall progress; the members slide open underneath, each with its own
+ * colour stripe and dot so neighbouring banks never look alike.
+ */
 @Composable
 private fun BankFamilyCard(
     family: String,
     members: List<CatalogRow>,
+    open: Boolean,
+    review: Map<String, Int>,
+    onToggle: () -> Unit,
     onOpen: (String) -> Unit,
     compact: Boolean = false,
     modifier: Modifier = Modifier,
@@ -133,73 +190,103 @@ private fun BankFamilyCard(
     val total = members.sumOf { it.total }
     val done = members.sumOf { it.done }
     val pct = if (total > 0) done * 100 / total else 0
+    val rotation by animateFloatAsState(if (open) 90f else 0f, label = "chevron")
     Surface(
-        modifier.fillMaxWidth(),
+        modifier.fillMaxWidth().animateContentSize(),
         shape = RoundedCornerShape(20.dp),
         color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        border = BorderStroke(1.dp, if (open) cs.primary.copy(alpha = .45f) else cs.outlineVariant),
     ) {
         Column {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = if (compact) 12.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().clickable(onClick = onToggle)
+                    .padding(horizontal = 16.dp, vertical = if (compact) 12.dp else 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 InitialsChip(initials(family), tone)
                 Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                     Text(family, style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        "${members.size} pack${if (members.size == 1) "" else "s"} · ${countLabel(total)}",
+                        "${members.size} bank${if (members.size == 1) "" else "s"} · ${countLabel(total)}",
                         style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1,
                     )
+                    if (!open) {
+                        // Colour key for the banks hidden inside this group.
+                        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            members.take(8).forEach { m ->
+                                Box(Modifier.size(7.dp).clip(CircleShape).background(LocalOsler.current.tones.of(packTone(m.pack.folderName))))
+                            }
+                            if (members.size > 8) Text("+${members.size - 8}", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                        }
+                    }
                 }
                 if (total > 0) {
-                    Surface(shape = RoundedCornerShape(50), color = accent.copy(alpha = .12f)) {
+                    Surface(shape = RoundedCornerShape(50), color = cs.primary.copy(alpha = .12f)) {
                         Text(
                             "$pct%",
                             Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            style = MaterialTheme.typography.labelLarge, color = accent, fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.labelLarge, color = cs.primary, fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
+                Icon(
+                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    if (open) "Collapse $family" else "Expand $family",
+                    Modifier.padding(start = 6.dp).size(22.dp).rotate(rotation),
+                    tint = cs.onSurfaceVariant,
+                )
             }
-            members.forEach { row ->
-                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = cs.outlineVariant.copy(alpha = .6f))
-                BankMemberRow(row, family, tone, compact) { onOpen(row.pack.folderName) }
+            AnimatedVisibility(open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                Column {
+                    members.forEach { row ->
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = cs.outlineVariant.copy(alpha = .6f))
+                        BankMemberRow(row, family, compact, review[row.pack.folderName] ?: 0) { onOpen(row.pack.folderName) }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun BankMemberRow(row: CatalogRow, family: String, tone: Tone, compact: Boolean, onClick: () -> Unit) {
+private fun BankMemberRow(row: CatalogRow, family: String, compact: Boolean, toReview: Int, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val accent = LocalOsler.current.tones.of(tone)
+    val accent = LocalOsler.current.tones.of(packTone(row.pack.folderName))
     val fraction = if (row.total <= 0) 0f else (row.done.toFloat() / row.total).coerceIn(0f, 1f)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = if (compact) 10.dp else 13.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                memberTitle(row.pack, family),
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.titleSmall, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                if (row.total <= 0) "No questions yet" else "${row.done} / ${"%,d".format(row.total)}",
-                style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant,
-            )
-            Box(Modifier.size(26.dp).padding(start = 4.dp), Alignment.Center) {
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(16.dp), tint = cs.onSurfaceVariant)
-            }
-        }
-        if (!compact) {
-            Row(Modifier.fillMaxWidth().padding(top = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                ProgressHairline(fraction, Modifier.weight(1f), height = 4.dp, color = accent)
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clickable(onClick = onClick)) {
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp, vertical = if (compact) 10.dp else 13.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(9.dp).clip(CircleShape).background(accent))
                 Text(
-                    if (row.total <= 0) "—" else "${(fraction * 100).toInt()}%",
-                    Modifier.padding(start = 10.dp),
-                    style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.SemiBold,
+                    memberTitle(row.pack, family),
+                    Modifier.weight(1f).padding(horizontal = 10.dp),
+                    style = MaterialTheme.typography.titleSmall, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
+                Text(
+                    if (row.total <= 0) "No questions yet" else "${row.done} / ${"%,d".format(row.total)}",
+                    style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant,
+                )
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.padding(start = 4.dp).size(16.dp), tint = cs.onSurfaceVariant)
+            }
+            if (toReview > 0) {
+                val rose = LocalOsler.current.tones.rose
+                Surface(Modifier.padding(top = 8.dp), shape = RoundedCornerShape(8.dp), color = rose.copy(alpha = .14f)) {
+                    Text(
+                        "$toReview to review",
+                        Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelSmall, color = rose,
+                    )
+                }
+            }
+            if (!compact) {
+                Row(Modifier.fillMaxWidth().padding(top = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ProgressHairline(fraction, Modifier.weight(1f), height = 4.dp, color = cs.primary)
+                    Text(
+                        if (row.total <= 0) "—" else "${(fraction * 100).toInt()}%",
+                        Modifier.padding(start = 10.dp),
+                        style = MaterialTheme.typography.labelSmall, color = cs.primary, fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         }
     }
@@ -338,11 +425,16 @@ private fun initials(title: String): String {
 }
 
 /**
- * Level 2 — subjects and systems inside a pack. Subjects and systems can both be ticked one by
- * one (MedOS style); the floating bar starts a session with exactly the ticked boxes.
+ * Level 2 — subjects and systems inside one bank. A review card appears here when this bank has
+ * incorrect answers; a floating bar sets Tutor/Timed, the question count and starts the session.
  */
 @Composable
-fun SubjectsScreen(folder: String, onBack: () -> Unit, onStart: (String, List<Int>, List<Int>) -> Unit) {
+fun SubjectsScreen(
+    folder: String,
+    onBack: () -> Unit,
+    onReattempt: (folder: String, questionIds: List<Int>, title: String) -> Unit,
+    onStart: (folder: String, subjectIds: List<Int>, systemIds: List<Int>, timed: Boolean, count: Int) -> Unit,
+) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val row = produceState<CatalogRow?>(null, folder) {
@@ -350,90 +442,65 @@ fun SubjectsScreen(folder: String, onBack: () -> Unit, onStart: (String, List<In
     }.value
 
     Column(Modifier.fillMaxSize()) {
-        BackBar(row?.pack?.title ?: "Bank", onBack)
         val d = row
+        BackBar(d?.pack?.title ?: "Bank", onBack)
         if (d == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp, color = cs.primary)
             }
             return@Column
         }
-        val tone = packTone(d.pack.id)
-        val accent = LocalOsler.current.tones.of(tone)
+        val tone = packTone(d.pack.folderName)
         val fraction = if (d.total > 0) d.done.toFloat() / d.total else 0f
+        val wrongIds = remember(d.pack.folderName, d.done) { ProgressStore(context).incorrect(d.pack.folderName).sorted() }
         val selectedSubjects = remember(d.pack.folderName) { mutableStateListOf<Int>() }
         val selectedSystems = remember(d.pack.folderName) { mutableStateListOf<Int>() }
+        var timed by remember(d.pack.folderName) { mutableStateOf(false) }
+        var wanted by remember(d.pack.folderName) { mutableIntStateOf(40) }
         val subjectIds = d.subjects.map { it.id }
         val systemIds = d.systems.map { it.id }
-        val allSubjects = subjectIds.isNotEmpty() && selectedSubjects.size == subjectIds.size
-        val allSystems = systemIds.isNotEmpty() && selectedSystems.size == systemIds.size
         val pickedSubjects = selectedSubjects.toList()
         val pickedSystems = selectedSystems.toList()
-        val pickCount = selectedSubjects.size + selectedSystems.size
 
-        // Count the questions under the current tick boxes off the main thread.
-        var matchCount by remember(d.pack.folderName) { mutableIntStateOf(d.total) }
+        // Questions under the current ticks, counted off the main thread.
+        var pool by remember(d.pack.folderName) { mutableIntStateOf(d.total) }
         LaunchedEffect(pickedSubjects, pickedSystems) {
-            matchCount = if (pickedSubjects.isEmpty() && pickedSystems.isEmpty()) d.total else withContext(Dispatchers.IO) {
-                PackRepository(context).countQuestions(
-                    d.pack,
-                    pickedSubjects.takeIf { it.isNotEmpty() },
-                    pickedSystems.takeIf { it.isNotEmpty() },
-                )
+            pool = if (pickedSubjects.isEmpty() && pickedSystems.isEmpty()) d.total else withContext(Dispatchers.IO) {
+                PackRepository(context).countQuestions(d.pack, pickedSubjects.takeIf { it.isNotEmpty() }, pickedSystems.takeIf { it.isNotEmpty() })
             }
         }
+        val count = wanted.coerceIn(1, maxOf(1, pool))
 
         Box(Modifier.fillMaxSize()) {
             LazyColumn(
-                contentPadding = PaddingValues(
-                    start = 20.dp, end = 20.dp, top = 4.dp,
-                    bottom = if (pickCount > 0) 116.dp else 28.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = if (d.total > 0) 250.dp else 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item { PackHero(d, tone, fraction) }
+                if (wrongIds.isNotEmpty()) item {
+                    ReviewCard(wrongIds.size) { onReattempt(folder, wrongIds, "Reattempt · ${d.pack.title}") }
+                }
                 if (d.total > 0) {
-                    item {
-                        SectionLabel("Start a session", Modifier.padding(top = 4.dp))
-                        StartAllCard(
-                            total = matchCount,
-                            subjects = selectedSubjects.size,
-                            systems = selectedSystems.size,
-                            accent = accent,
-                        ) { onStart(folder, pickedSubjects, pickedSystems) }
-                    }
                     if (d.subjects.isNotEmpty()) {
                         item {
-                            SectionHeader("Subjects", Modifier.padding(top = 4.dp), "Select all") {
-                                if (allSubjects) selectedSubjects.clear()
-                                else { selectedSubjects.clear(); selectedSubjects.addAll(subjectIds) }
+                            val all = selectedSubjects.size == subjectIds.size
+                            SectionHeader("Subjects · ${d.subjects.size}", Modifier.padding(top = 4.dp), if (all) "Clear" else "Select all") {
+                                selectedSubjects.clear(); if (!all) selectedSubjects.addAll(subjectIds)
                             }
                         }
                         itemsIndexed(d.subjects) { i, subject ->
-                            BankSelectRow(
-                                name = subject.name,
-                                meta = countLabel(subject.count),
-                                tone = tone,
-                                checked = selectedSubjects.contains(subject.id),
-                                modifier = Modifier.stagger(i),
-                            ) { toggle(selectedSubjects, subject.id) }
+                            BankSelectRow(subject.name, countLabel(subject.count), BankTones[i % BankTones.size], selectedSubjects.contains(subject.id), Modifier.stagger(i)) { toggle(selectedSubjects, subject.id) }
                         }
                     }
                     if (d.systems.isNotEmpty()) {
                         item {
-                            SectionHeader("Systems", Modifier.padding(top = 4.dp), "Select all") {
-                                if (allSystems) selectedSystems.clear()
-                                else { selectedSystems.clear(); selectedSystems.addAll(systemIds) }
+                            val all = selectedSystems.size == systemIds.size
+                            SectionHeader("Systems · ${d.systems.size}", Modifier.padding(top = 4.dp), if (all) "Clear" else "Select all") {
+                                selectedSystems.clear(); if (!all) selectedSystems.addAll(systemIds)
                             }
                         }
                         itemsIndexed(d.systems) { i, system ->
-                            BankSelectRow(
-                                name = system.name,
-                                meta = countLabel(system.count),
-                                tone = BankTones[(i + 2) % BankTones.size],
-                                checked = selectedSystems.contains(system.id),
-                                modifier = Modifier.stagger(i),
-                            ) { toggle(selectedSystems, system.id) }
+                            BankSelectRow(system.name, countLabel(system.count), BankTones[(i + 3) % BankTones.size], selectedSystems.contains(system.id), Modifier.stagger(i)) { toggle(selectedSystems, system.id) }
                         }
                     }
                 } else {
@@ -449,21 +516,41 @@ fun SubjectsScreen(folder: String, onBack: () -> Unit, onStart: (String, List<In
                     }
                 }
             }
-
-            androidx.compose.animation.AnimatedVisibility(
-                pickCount > 0,
-                Modifier.align(Alignment.BottomCenter),
-                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 },
-                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { it / 2 },
-            ) {
-                SelectionBar(
-                    subjects = selectedSubjects.size,
-                    systems = selectedSystems.size,
-                    questions = matchCount,
-                    onClear = { selectedSubjects.clear(); selectedSystems.clear() },
-                    onStart = { onStart(folder, pickedSubjects, pickedSystems) },
+            if (d.total > 0) {
+                FloatingStartBar(
+                    summary = when {
+                        pickedSubjects.isEmpty() && pickedSystems.isEmpty() -> "Mixed · all subjects · ${"%,d".format(pool)} available"
+                        else -> "${scopeLabel(pickedSubjects.size, pickedSystems.size)} · ${"%,d".format(pool)} available"
+                    },
+                    timed = timed, onTimed = { timed = it },
+                    count = count, canMinus = count > 10, canPlus = count < pool,
+                    onCount = { wanted = it.coerceIn(10, maxOf(10, pool)) },
+                    onStart = { onStart(folder, pickedSubjects, pickedSystems, timed, count) },
+                    modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
+        }
+    }
+}
+
+/** Shown on a bank's own screen when it has incorrect answers waiting to be reattempted. */
+@Composable
+private fun ReviewCard(count: Int, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val rose = LocalOsler.current.tones.rose
+    Surface(
+        onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+        color = rose.copy(alpha = .10f), border = BorderStroke(1.dp, rose.copy(alpha = .45f)),
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(42.dp).background(rose.copy(alpha = .16f), RoundedCornerShape(14.dp)), Alignment.Center) {
+                Icon(Icons.Rounded.Replay, null, tint = rose)
+            }
+            Column(Modifier.weight(1f)) {
+                Text("Review needed", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                Text("$count incorrect question${if (count == 1) "" else "s"} in this bank", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+            }
+            Text("Reattempt", style = MaterialTheme.typography.labelLarge, color = rose, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -490,72 +577,65 @@ private fun BankSelectRow(
     onToggle: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val accent = LocalOsler.current.tones.of(tone)
     Surface(
         modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = if (checked) accent.copy(alpha = .10f) else cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, if (checked) accent.copy(alpha = .55f) else cs.outlineVariant),
+        shape = RoundedCornerShape(18.dp),
+        color = if (checked) cs.primary.copy(alpha = .10f) else cs.surfaceContainerLow,
+        border = BorderStroke(if (checked) 1.5.dp else 1.dp, if (checked) cs.primary else cs.outlineVariant),
     ) {
-        Row(
-            Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            InitialsChip(initials(name), tone)
-            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+        Row(Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            OslerCheck(if (checked) ToggleableState.On else ToggleableState.Off)
+            // The subject colour lives only on this small tile, so neighbouring subjects stay distinct.
+            InitialsChip(initials(name), tone, Modifier.padding(start = 12.dp))
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(name, style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(meta, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             }
-            OslerCheck(if (checked) ToggleableState.On else ToggleableState.Off)
         }
     }
 }
 
-/** Floating bar above the navigation inset: clear + start a session with the ticked boxes. */
+/** Floating start bar: summary, Tutor/Timed switch, count stepper and the one accent Start button. */
 @Composable
-private fun SelectionBar(subjects: Int, systems: Int, questions: Int, onClear: () -> Unit, onStart: () -> Unit) {
+private fun FloatingStartBar(
+    summary: String, timed: Boolean, onTimed: (Boolean) -> Unit,
+    count: Int, canMinus: Boolean, canPlus: Boolean, onCount: (Int) -> Unit,
+    onStart: () -> Unit, modifier: Modifier = Modifier,
+) {
     val cs = MaterialTheme.colorScheme
-    val count = subjects + systems
-    var confirm by remember { mutableStateOf(false) }
-    Surface(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp),
-        shape = RoundedCornerShape(24.dp),
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
-        shadowElevation = 10.dp,
+    val x = LocalOsler.current
+    val haptic = rememberHaptic()
+    Column(
+        modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 12.dp)
+            .shadow(x.dockElevation, RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(28.dp)).background(x.dock).border(1.dp, x.dockBorder, RoundedCornerShape(28.dp)).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (confirm) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Start a session?", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
-                Text(
-                    "${scopeLabel(subjects, systems)} · ${countLabel(questions)}",
-                    style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
-                )
-                Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton({ confirm = false }, Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("Back") }
-                    Button(onStart, Modifier.weight(1.4f).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("Start bank") }
+        Text(summary, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 1)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(16.dp)).background(cs.surfaceContainerHighest).padding(3.dp)) {
+                listOf(false to "Tutor", true to "Timed").forEach { (isTimed, label) ->
+                    val on = timed == isTimed
+                    Box(
+                        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(13.dp))
+                            .background(if (on) cs.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                            .clickable { haptic(Tick.Select); onTimed(isTimed) },
+                        Alignment.Center,
+                    ) { Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) cs.onPrimaryContainer else cs.onSurfaceVariant, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium) }
                 }
             }
-        } else {
-            Row(Modifier.padding(10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                Surface(
-                    { onClear() },
-                    Modifier.height(50.dp),
-                    shape = RoundedCornerShape(14.dp), color = cs.surfaceContainerHigh,
-                ) {
-                    Box(Modifier.padding(horizontal = 16.dp), Alignment.Center) {
-                        Icon(Icons.Rounded.Close, "Clear selection", tint = cs.onSurfaceVariant)
-                    }
-                }
-                Button(
-                    { confirm = true },
-                    Modifier.weight(1f).height(50.dp),
-                    shape = RoundedCornerShape(14.dp),
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, null, Modifier.size(20.dp))
-                    Text("  Start $count selected", style = MaterialTheme.typography.titleMedium)
-                }
+            Row(Modifier.height(42.dp).clip(RoundedCornerShape(16.dp)).background(cs.surfaceContainerHighest), verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ onCount(count - 10) }, Modifier.size(40.dp), enabled = canMinus) { Icon(Icons.Rounded.Remove, "Fewer questions", Modifier.size(18.dp)) }
+                Text("$count Q", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                IconButton({ onCount(count + 10) }, Modifier.size(40.dp), enabled = canPlus) { Icon(Icons.Rounded.Add, "More questions", Modifier.size(18.dp)) }
             }
+        }
+        Button(
+            { haptic(Tick.Success); onStart() }, Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(18.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = cs.primary, contentColor = cs.onPrimary),
+        ) {
+            Icon(Icons.Rounded.PlayArrow, null, Modifier.size(22.dp)); Spacer(Modifier.width(8.dp))
+            Text("Start · $count questions", style = MaterialTheme.typography.titleMedium, maxLines = 1)
         }
     }
 }
@@ -564,7 +644,7 @@ private fun SelectionBar(subjects: Int, systems: Int, questions: Int, onClear: (
 private fun PackHero(d: CatalogRow, tone: Tone, fraction: Float) {
     val cs = MaterialTheme.colorScheme
     val tones = LocalOsler.current.tones
-    val accent = tones.of(tone)
+    val accent = cs.primary
     Surface(
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
@@ -598,30 +678,3 @@ private fun PackHero(d: CatalogRow, tone: Tone, fraction: Float) {
         }
     }
 }
-
-@Composable
-private fun StartAllCard(total: Int, subjects: Int, systems: Int, accent: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val filtered = subjects > 0 || systems > 0
-    Surface(
-        onClick,
-        Modifier.fillMaxWidth().padding(top = 8.dp),
-        shape = RoundedCornerShape(22.dp), color = cs.primaryContainer, contentColor = cs.onPrimaryContainer,
-        border = BorderStroke(1.dp, cs.primary.copy(alpha = .25f)),
-    ) {
-        Row(Modifier.padding(18.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-            Box(Modifier.size(46.dp).background(cs.primary, RoundedCornerShape(16.dp)), Alignment.Center) {
-                Icon(Icons.Rounded.PlayArrow, null, tint = cs.onPrimary, modifier = Modifier.size(26.dp))
-            }
-            Column(Modifier.weight(1f)) {
-                Text(if (filtered) "Selected questions" else "All questions", style = MaterialTheme.typography.titleMedium, color = cs.onPrimaryContainer)
-                Text(
-                    "${countLabel(total)} · ${scopeLabel(subjects, systems)}",
-                    style = MaterialTheme.typography.bodySmall, color = cs.onPrimaryContainer.copy(alpha = .74f),
-                )
-            }
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = cs.onPrimaryContainer.copy(alpha = .7f))
-        }
-    }
-}
-

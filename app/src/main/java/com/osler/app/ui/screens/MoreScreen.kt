@@ -3,7 +3,9 @@ package com.osler.app.ui.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,9 +26,26 @@ fun MoreScreen(
     onSettings: () -> Unit,
     onModules: () -> Unit,
     onImport: () -> Unit,
+    onReview: () -> Unit = {},
+    onFlashcards: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     TopLevelScreen("More", subtitle = "Packs, settings and about") {
+        item { SectionLabel("Study", Modifier.padding(top = 12.dp)) }
+        item {
+            NavRow(
+                Icons.Rounded.Replay, Tone.Rose,
+                "Review", "Incorrect, saved, highlights and notes",
+                onReview,
+            )
+        }
+        item {
+            NavRow(
+                Icons.Rounded.Style, Tone.Violet,
+                "Flashcards", "Decks from your library",
+                onFlashcards,
+            )
+        }
         item { SectionLabel("Packs", Modifier.padding(top = 12.dp)) }
         item {
             NavRow(

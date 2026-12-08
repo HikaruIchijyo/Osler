@@ -11,7 +11,15 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
+import com.osler.app.ui.theme.StemStyle
+import kotlinx.coroutines.delay
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -41,14 +49,18 @@ class QuizSession {
     var answered by mutableStateOf(0)
     var correct by mutableStateOf(0)
     var finished by mutableStateOf(false)
+    /** Timed sessions show a running clock and hold the explanation back. */
+    var timed by mutableStateOf(false)
+    var startedAt by mutableLongStateOf(0L)
 
     /** Bumped on every start so a slow, older load can't replace a newer session. */
     private var token = 0
 
     val current: PackQuestion? get() = questions.getOrNull(index)
 
-    fun beginLoading(folder: String, title: String): Int {
+    fun beginLoading(folder: String, title: String, timed: Boolean = false): Int {
         token++
+        this.timed = timed
         this.folder = folder
         this.title = title
         questions = emptyList()
@@ -67,6 +79,7 @@ class QuizSession {
         if (token != this.token) return
         this.title = title
         this.questions = questions
+        startedAt = System.currentTimeMillis()
         loading = false
         error = if (questions.isEmpty()) "This pack doesn't contain any questions the app can read." else null
     }
@@ -125,6 +138,12 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
         mutableStateOf(if (studyKey.isBlank()) "" else study.note(session.folder, studyKey))
     }
     var editingNote by remember(session.folder, studyKey) { mutableStateOf(false) }
+    var marks by remember(session.folder, studyKey) { mutableStateOf(if (studyKey.isBlank()) emptySet() else study.highlights(session.folder, studyKey)) }
+    var marking by remember(session.folder, studyKey) { mutableStateOf(false) }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(session.timed, session.folder) {
+        while (session.timed && !session.finished) { delay(1000); now = System.currentTimeMillis() }
+    }
 
     if (session.loading || question == null) {
         Column(Modifier.fillMaxSize()) {
@@ -184,10 +203,22 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                             style = MaterialTheme.typography.labelMedium, color = cs.onSurface,
                         )
                     }
-                    Text("${session.correct} correct", style = MaterialTheme.typography.labelLarge, color = tones.green)
+                    if (session.timed) {
+                        val secs = ((now - session.startedAt) / 1000).coerceAtLeast(0)
+                        Text("%d:%02d".format(secs / 60, secs % 60), style = MaterialTheme.typography.labelLarge, color = cs.primary)
+                    } else Text("${session.correct} correct", style = MaterialTheme.typography.labelLarge, color = tones.green)
                 }
                 ProgressHairline(fraction, Modifier.padding(bottom = 4.dp), height = 5.dp)
-                StemSlab(question.stem)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ToolChip(Icons.Rounded.Highlight, "Highlight", marking) { marking = !marking }
+                    ToolChip(Icons.Rounded.EditNote, "Note", editingNote) { editingNote = !editingNote }
+                }
+                HighlightableStem(question.stem, marks, marking) { sentence ->
+                    if (studyKey.isNotBlank()) {
+                        study.toggleHighlight(session.folder, studyKey, sentence)
+                        marks = study.highlights(session.folder, studyKey)
+                    }
+                }
                 question.options.forEachIndexed { i, text ->
                     val state = when {
                         !revealed -> if (i == session.selected) RailState.Selected else RailState.Default
@@ -202,7 +233,7 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                         enabled = !revealed,
                     ) { session.select(i) }
                 }
-                if (revealed) {
+                if (revealed && !session.timed) {
                     HairlineCard(Modifier.padding(top = 4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Lightbulb, null, Modifier.size(18.dp), tint = tones.amber)
@@ -358,6 +389,60 @@ fun ResultsScreen(session: QuizSession, onBack: () -> Unit, onDone: () -> Unit) 
             PillButton("Back to bank", onBack, Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
             PillButton("Done", onDone, Modifier.fillMaxWidth(), filled = false)
+        }
+    }
+}
+
+@Composable
+private fun ToolChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val haptic = rememberHaptic()
+    Surface(
+        { haptic(Tick.Select); onClick() },
+        shape = RoundedCornerShape(14.dp),
+        color = if (on) cs.primaryContainer else cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, if (on) androidx.compose.ui.graphics.Color.Transparent else cs.outlineVariant),
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(icon, null, Modifier.size(18.dp), tint = if (on) cs.onPrimaryContainer else cs.onSurfaceVariant)
+            Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) cs.onPrimaryContainer else cs.onSurface)
+        }
+    }
+}
+
+/**
+ * Question stem with sentence-level highlighting. Highlights read in the accent tint; while
+ * Highlight is on, tapping a sentence marks or unmarks it. Marks are saved on this device.
+ */
+@Composable
+private fun HighlightableStem(text: String, marked: Set<String>, editing: Boolean, onToggle: (String) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val parts = remember(text) { Regex("[^.!?]+[.!?]*\\s*").findAll(text).map { it.range to it.value.trim() }.toList() }
+    val tint = cs.primary.copy(alpha = .28f)
+    val styled = remember(text, marked, tint) {
+        buildAnnotatedString {
+            append(text)
+            parts.forEach { (range, sentence) ->
+                if (sentence in marked) addStyle(SpanStyle(background = tint), range.first, range.last + 1)
+            }
+        }
+    }
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    Surface(
+        Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = cs.surfaceContainerLow,
+        border = BorderStroke(if (editing) 1.5.dp else 1.dp, if (editing) cs.primary else cs.outlineVariant),
+    ) {
+        Column(Modifier.padding(20.dp)) {
+            Text(
+                styled, style = StemStyle, color = cs.onSurface, onTextLayout = { layout = it },
+                modifier = Modifier.pointerInput(editing, parts) {
+                    if (editing) detectTapGestures { pos ->
+                        val off = layout?.getOffsetForPosition(pos) ?: return@detectTapGestures
+                        parts.firstOrNull { off in it.first }?.let { onToggle(it.second) }
+                    }
+                },
+            )
+            if (editing) Text("Tap a sentence to highlight it.", Modifier.padding(top = 10.dp), style = MaterialTheme.typography.labelSmall, color = cs.primary)
         }
     }
 }

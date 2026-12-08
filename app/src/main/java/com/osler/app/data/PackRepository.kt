@@ -97,9 +97,12 @@ class PackRepository(context: Context) {
         subjectIds: List<Int>? = null,
         systemIds: List<Int>? = null,
         limit: Int = 0,
+        questionIds: Collection<Int>? = null,
     ): List<PackQuestion> = withDb(pack) { db ->
         val where = mutableListOf<String>()
         val args = mutableListOf<String>()
+        // Ids are ints, so they are inlined (no bind-variable limit for large review sets).
+        if (questionIds != null) where += "q.id IN (" + questionIds.joinToString(",").ifEmpty { "-1" } + ")"
         if (!subjectIds.isNullOrEmpty()) {
             where += "q.subId IN (" + subjectIds.joinToString(",") { "?" } + ")"
             subjectIds.forEach { args += it.toString() }

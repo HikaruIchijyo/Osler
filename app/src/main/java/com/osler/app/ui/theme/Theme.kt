@@ -64,16 +64,16 @@ private fun lightScheme(a: Accent) = lightColorScheme(
 private fun darkScheme(a: Accent) = darkColorScheme(
     primary = a.darkPrimary, onPrimary = a.darkOnPrimary, primaryContainer = a.darkContainer, onPrimaryContainer = a.onDarkContainer,
     secondary = c(0xFFA9C7C1), onSecondary = c(0xFF133530),
-    background = c(0xFF0D1214), onBackground = c(0xFFE6EDEE), surface = c(0xFF0D1214), onSurface = c(0xFFE6EDEE),
-    surfaceVariant = c(0xFF1D292E), onSurfaceVariant = c(0xFF9AAAAE), outline = c(0xFF677579), outlineVariant = c(0xFF26343A),
-    surfaceContainerLowest = c(0xFF090D0F), surfaceContainerLow = c(0xFF121A1D), surfaceContainer = c(0xFF172125),
-    surfaceContainerHigh = c(0xFF1D292E), surfaceContainerHighest = c(0xFF243238), error = c(0xFFFFB4AB),
+    background = c(0xFF0B1115), onBackground = c(0xFFE6EDEE), surface = c(0xFF0B1115), onSurface = c(0xFFE6EDEE),
+    surfaceVariant = c(0xFF223039), onSurfaceVariant = c(0xFF93A6AB), outline = c(0xFF677B80), outlineVariant = c(0xFF22333B),
+    surfaceContainerLowest = c(0xFF080D10), surfaceContainerLow = c(0xFF111A1F), surfaceContainer = c(0xFF172228),
+    surfaceContainerHigh = c(0xFF172228), surfaceContainerHighest = c(0xFF223039), error = c(0xFFFFB4AB),
 )
 
 private fun blackScheme(a: Accent) = darkScheme(a).copy(
     background = Color.Black, surface = Color.Black, surfaceContainerLowest = Color.Black,
-    surfaceContainerLow = c(0xFF0A0B0B), surfaceContainer = c(0xFF101213), surfaceContainerHigh = c(0xFF161819),
-    surfaceContainerHighest = c(0xFF1E2122), surfaceVariant = c(0xFF161819), outlineVariant = c(0xFF232627),
+    surfaceContainerLow = c(0xFF0A0C0D), surfaceContainer = c(0xFF101314), surfaceContainerHigh = c(0xFF101314),
+    surfaceContainerHighest = c(0xFF1B1F21), surfaceVariant = c(0xFF1B1F21), outlineVariant = c(0xFF212628),
 )
 
 @Composable
@@ -96,9 +96,9 @@ fun OslerTheme(settings: AppSettings, content: @Composable () -> Unit) {
         else -> dynamic ?: lightScheme(a)
     }
     val extras = when {
-        settings.mode == ThemeMode.Black -> OslerExtras(DarkTones, c(0xFF0A0D0E), c(0xFF2A3135), 0.dp, true) // AMOLED: flat
-        dark -> OslerExtras(DarkTones, c(0xFF111A1E), c(0xFF26343A), 10.dp, true)
-        else -> OslerExtras(LightTones, Color.White, c(0xFFD6DEE0), 0.dp, false)
+        settings.mode == ThemeMode.Black -> OslerExtras(DarkTones, c(0xFF080A0B), c(0xFF212628), 0.dp, true) // AMOLED: flat
+        dark -> OslerExtras(DarkTones, c(0xFF0F181D), c(0xFF22333B), 10.dp, true)
+        else -> OslerExtras(LightTones, Color.White, c(0xFFDCE3E5), 0.dp, false)
     }
     val view = LocalView.current
     if (!view.isInEditMode) {
