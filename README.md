@@ -53,7 +53,7 @@ Grab the APK from the [Releases](https://github.com/HikaruIchijyo/Osler/releases
 | | |
 |---|---|
 | Package | `com.osler.app` |
-| Version | 0.1.11 (versionCode 12) |
+| Version | 0.1.12 (versionCode 13) |
 | minSdk | 26 |
 | compileSdk / targetSdk | 35 |
 | JDK | 17 |

@@ -67,7 +67,9 @@ class PackStore(context: Context) {
         pack.dbName.takeIf { it.isNotBlank() }?.let { name ->
             File(dir, name).takeIf { it.isFile }?.let { return it }
         }
-        return dir.listFiles()?.firstOrNull { it.isFile && it.name.endsWith(".db", ignoreCase = true) }
+        return dir.listFiles()?.firstOrNull {
+            it.isFile && (it.name.endsWith(".db", ignoreCase = true) || it.name.endsWith(".sqlite", ignoreCase = true))
+        }
     }
 
     /** Reads a folder's manifest (if it has one) into [PackInfo]. */
