@@ -124,10 +124,13 @@ class PackStore(context: Context) {
             copyTree(source, target)
 
             val installed = parse(target) ?: error("The pack couldn't be installed")
-            if (databaseFile(installed) == null && installed.type.equals("qbank", true)) {
+            val kind = installed.type.lowercase()
+            val needsDb = kind in setOf("qbank", "q-bank", "quiz", "mcq", "flashcard", "flashcards", "cards") || kind.isBlank()
+            if (needsDb && databaseFile(installed) == null) {
                 target.deleteRecursively()
-                error("The pack is missing its question database")
+                error("The pack is missing its database file")
             }
+            PackCache.clear()
             return installed
         } finally {
             temp.deleteRecursively()

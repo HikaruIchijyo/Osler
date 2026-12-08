@@ -10,9 +10,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SubdirectoryArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -20,16 +22,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.osler.app.data.CatalogRow
+import com.osler.app.data.PackCatalog
 import com.osler.app.data.PackInfo
-import com.osler.app.data.PackRepository
-import com.osler.app.data.PackStore
 import com.osler.app.data.PackSubject
 import com.osler.app.data.PackSystem
-import com.osler.app.data.ProgressStore
 import com.osler.app.data.Tone
 import com.osler.app.data.of
 import com.osler.app.ui.components.*
@@ -46,27 +48,13 @@ private fun countLabel(count: Int): String =
 
 /** Level 1 — installed question packs. */
 @Composable
-fun QBankScreen(onOpen: (String) -> Unit, onImport: () -> Unit) {
+fun QBankScreen(onOpen: (String) -> Unit, onImport: () -> Unit, compact: Boolean = false) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    // Disk reads (pack scan, per-pack counts) stay off the main thread; the list shows a spinner
-    // until the first pack is measured.
-    var rows by remember { mutableStateOf<List<PackBankRow>?>(null) }
+    // The catalog is cached after the first scan, so this usually resolves in a few milliseconds.
+    var rows by remember { mutableStateOf<List<CatalogRow>?>(null) }
     LaunchedEffect(Unit) {
-        rows = withContext(Dispatchers.IO) {
-            val store = PackStore(context)
-            val repo = PackRepository(context)
-            val progress = ProgressStore(context)
-            store.installedPacks().map { pack ->
-                PackBankRow(
-                    pack = pack,
-                    total = repo.questionCount(pack),
-                    subjects = repo.subjects(pack).size,
-                    done = progress.answeredCount(pack.folderName),
-                    correct = progress.correctCount(pack.folderName),
-                )
-            }
-        }
+        rows = withContext(Dispatchers.IO) { PackCatalog.rows(context).filter { it.kind.isBank } }
     }
     var query by rememberSaveable { mutableStateOf("") }
     val list = rows
@@ -90,11 +78,13 @@ fun QBankScreen(onOpen: (String) -> Unit, onImport: () -> Unit) {
             item { NoBanks(onImport) }
             return@TopLevelScreen
         }
-        item { BankTotals(list.size, total, done, list.sumOf { it.correct }) }
-        item {
-            BankSearch(query, { query = it }, Modifier.padding(top = 2.dp))
+        if (compact) {
+            item { CompactTotals(list.size, total, done, list.sumOf { it.correct }) }
+        } else {
+            item { BankTotals(list.size, total, done, list.sumOf { it.correct }) }
         }
-        item { SectionHeader("Your packs", Modifier.padding(top = 6.dp), "Import", onImport) }
+        item { BankSearch(query, { query = it }, Modifier.padding(top = 2.dp)) }
+        item { SectionHeader("Your packs", Modifier.padding(top = if (compact) 2.dp else 6.dp), "Import", onImport) }
         if (filtered.isEmpty()) {
             item {
                 Text(
@@ -108,7 +98,7 @@ fun QBankScreen(onOpen: (String) -> Unit, onImport: () -> Unit) {
             // packs stay grouped instead of scattering down the list.
             val families = filtered.groupBy { familyOf(it.pack) }.toList()
             itemsIndexed(families) { i, entry ->
-                BankFamilyCard(entry.first, entry.second, onOpen = { folder -> onOpen(folder) }, modifier = Modifier.stagger(i))
+                BankFamilyCard(entry.first, entry.second, onOpen = { folder -> onOpen(folder) }, compact = compact, modifier = Modifier.stagger(i))
             }
         }
     }
@@ -132,8 +122,9 @@ private fun memberTitle(pack: PackInfo, family: String): String {
 @Composable
 private fun BankFamilyCard(
     family: String,
-    members: List<PackBankRow>,
+    members: List<CatalogRow>,
     onOpen: (String) -> Unit,
+    compact: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -149,7 +140,7 @@ private fun BankFamilyCard(
         border = BorderStroke(1.dp, cs.outlineVariant),
     ) {
         Column {
-            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = if (compact) 12.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 InitialsChip(initials(family), tone)
                 Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                     Text(family, style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -170,21 +161,22 @@ private fun BankFamilyCard(
             }
             members.forEach { row ->
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = cs.outlineVariant.copy(alpha = .6f))
-                BankMemberRow(row, family, tone) { onOpen(row.pack.folderName) }
+                BankMemberRow(row, family, tone, compact) { onOpen(row.pack.folderName) }
             }
         }
     }
 }
 
 @Composable
-private fun BankMemberRow(row: PackBankRow, family: String, tone: Tone, onClick: () -> Unit) {
+private fun BankMemberRow(row: CatalogRow, family: String, tone: Tone, compact: Boolean, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val accent = LocalOsler.current.tones.of(tone)
+    val fraction = if (row.total <= 0) 0f else (row.done.toFloat() / row.total).coerceIn(0f, 1f)
     Column(
         Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 13.dp),
+            .padding(horizontal = 16.dp, vertical = if (compact) 10.dp else 13.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -200,20 +192,40 @@ private fun BankMemberRow(row: PackBankRow, family: String, tone: Tone, onClick:
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(16.dp), tint = cs.onSurfaceVariant)
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-            ProgressHairline(row.fraction, Modifier.weight(1f), height = 4.dp, color = accent)
-            Text(
-                if (row.total <= 0) "—" else "${row.percent}%",
-                Modifier.padding(start = 10.dp),
-                style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.SemiBold,
-            )
+        if (!compact) {
+            Row(Modifier.fillMaxWidth().padding(top = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                ProgressHairline(fraction, Modifier.weight(1f), height = 4.dp, color = accent)
+                Text(
+                    if (row.total <= 0) "—" else "${(fraction * 100).toInt()}%",
+                    Modifier.padding(start = 10.dp),
+                    style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
     }
 }
 
-private data class PackBankRow(val pack: PackInfo, val total: Int, val subjects: Int, val done: Int, val correct: Int) {
-    val fraction: Float get() = if (total <= 0) 0f else (done.toFloat() / total).coerceIn(0f, 1f)
-    val percent: Int get() = (fraction * 100).toInt()
+/** Compact summary strip used by the Compact list style: one line, no gradient card. */
+@Composable
+private fun CompactTotals(packs: Int, total: Int, done: Int, correct: Int) {
+    val cs = MaterialTheme.colorScheme
+    val tones = LocalOsler.current.tones
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("$packs pack${if (packs == 1) "" else "s"}", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                Text("${"%,d".format(total)} questions", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+            }
+            Text("$done done", style = MaterialTheme.typography.labelMedium, color = tones.teal)
+            Text("·", Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.labelMedium, color = cs.outlineVariant)
+            Text("${"%,d".format(correct)} correct", style = MaterialTheme.typography.labelMedium, color = tones.green)
+        }
+    }
 }
 
 @Composable
@@ -325,31 +337,21 @@ private fun initials(title: String): String {
     }
 }
 
-/** Level 2 — subjects and systems inside a pack, with an "all questions" entry. */
+/**
+ * Level 2 — subjects and systems inside a pack. Subjects can be ticked one by one (MedOS style);
+ * the floating bar starts a session with exactly the ticked subjects.
+ */
 @Composable
-fun SubjectsScreen(folder: String, onBack: () -> Unit, onStart: (String, Int, Int) -> Unit) {
+fun SubjectsScreen(folder: String, onBack: () -> Unit, onStart: (String, List<Int>, Int) -> Unit) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    val detail = produceState<PackDetail?>(null, folder) {
-        value = withContext(Dispatchers.IO) {
-            val store = PackStore(context)
-            val pack = store.find(folder) ?: return@withContext null
-            val repo = PackRepository(context)
-            val progress = ProgressStore(context)
-            PackDetail(
-                pack = pack,
-                total = repo.questionCount(pack),
-                subjects = repo.subjects(pack),
-                systems = repo.systems(pack),
-                done = progress.answeredCount(pack.folderName),
-                correct = progress.correctCount(pack.folderName),
-            )
-        }
+    val row = produceState<CatalogRow?>(null, folder) {
+        value = withContext(Dispatchers.IO) { PackCatalog.row(context, folder) }
     }.value
 
     Column(Modifier.fillMaxSize()) {
-        BackBar(detail?.pack?.title ?: "Bank", onBack)
-        val d = detail
+        BackBar(row?.pack?.title ?: "Bank", onBack)
+        val d = row
         if (d == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp, color = cs.primary)
@@ -359,65 +361,165 @@ fun SubjectsScreen(folder: String, onBack: () -> Unit, onStart: (String, Int, In
         val tone = packTone(d.pack.id)
         val accent = LocalOsler.current.tones.of(tone)
         val fraction = if (d.total > 0) d.done.toFloat() / d.total else 0f
-        LazyColumn(
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        val selected = remember(d.pack.folderName) { mutableStateListOf<Int>() }
+        val allIds = d.subjects.map { it.id }
+        val allChecked = allIds.isNotEmpty() && selected.size == allIds.size
+
+        Box(Modifier.fillMaxSize()) {
+            LazyColumn(
+                contentPadding = PaddingValues(
+                    start = 20.dp, end = 20.dp, top = 4.dp,
+                    bottom = if (selected.isNotEmpty()) 116.dp else 28.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item { PackHero(d, tone, fraction) }
+                if (d.total > 0) {
+                    item {
+                        SectionLabel("Start a session", Modifier.padding(top = 4.dp))
+                        StartAllCard(
+                            total = if (selected.isEmpty()) d.total else d.subjects.filter { it.id in selected }.sumOf { it.count },
+                            subjects = if (selected.isEmpty()) d.subjects.size else selected.size,
+                            accent = accent,
+                        ) { onStart(folder, selected.toList(), ALL_SYSTEMS) }
+                    }
+                    if (d.subjects.isNotEmpty()) {
+                        item { SectionHeader("Subjects", Modifier.padding(top = 4.dp), "Select all", {
+                            if (allChecked) selected.clear() else { selected.clear(); selected.addAll(allIds) }
+                        }) }
+                        itemsIndexed(d.subjects) { i, subject ->
+                            SubjectSelectRow(
+                                subject = subject,
+                                checked = selected.contains(subject.id),
+                                tone = tone,
+                                modifier = Modifier.stagger(i),
+                            ) {
+                                if (!selected.remove(subject.id)) selected.add(subject.id)
+                            }
+                        }
+                    }
+                    if (d.systems.isNotEmpty()) {
+                        item { SectionHeader("Systems", Modifier.padding(top = 4.dp)) }
+                        itemsIndexed(d.systems) { i, system ->
+                            TopicRow(
+                                name = system.name,
+                                meta = countLabel(system.count),
+                                tone = BankTones[(i + 2) % BankTones.size],
+                                modifier = Modifier.stagger(i),
+                            ) { onStart(folder, selected.toList(), system.id) }
+                        }
+                    }
+                } else {
+                    item {
+                        Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            IconChip(Icons.AutoMirrored.Rounded.MenuBook, Tone.Teal, size = 56.dp, radius = 20.dp)
+                            Text("No questions in this pack", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                            Text(
+                                "This pack's database doesn't contain any questions the app can read.",
+                                Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                }
+            }
+
+            androidx.compose.animation.AnimatedVisibility(
+                selected.isNotEmpty(),
+                Modifier.align(Alignment.BottomCenter),
+                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 },
+                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { it / 2 },
+            ) {
+                SelectionBar(
+                    count = selected.size,
+                    questions = d.subjects.filter { it.id in selected }.sumOf { it.count },
+                    onClear = { selected.clear() },
+                    onStart = { onStart(folder, selected.toList(), ALL_SYSTEMS) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubjectSelectRow(
+    subject: PackSubject,
+    checked: Boolean,
+    tone: Tone,
+    modifier: Modifier = Modifier,
+    onToggle: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val accent = LocalOsler.current.tones.of(tone)
+    Surface(
+        modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = if (checked) accent.copy(alpha = .10f) else cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, if (checked) accent.copy(alpha = .55f) else cs.outlineVariant),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            item { PackHero(d, tone, fraction) }
-            if (d.total > 0) {
-                item {
-                    SectionLabel("Start a session", Modifier.padding(top = 4.dp))
-                    StartAllCard(d.total, d.subjects.size, accent) { onStart(folder, ALL_SUBJECTS, ALL_SYSTEMS) }
+            InitialsChip(initials(subject.name), tone)
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                Text(subject.name, style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(countLabel(subject.count), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            }
+            OslerCheck(if (checked) ToggleableState.On else ToggleableState.Off)
+        }
+    }
+}
+
+/** Floating bar above the navigation inset: clear + start a session with the ticked subjects. */
+@Composable
+private fun SelectionBar(count: Int, questions: Int, onClear: () -> Unit, onStart: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    var confirm by remember { mutableStateOf(false) }
+    Surface(
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp),
+        shape = RoundedCornerShape(24.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+        shadowElevation = 10.dp,
+    ) {
+        if (confirm) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Start a session?", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                Text(
+                    "$count subject${if (count == 1) "" else "s"} · ${countLabel(questions)}",
+                    style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+                )
+                Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton({ confirm = false }, Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("Back") }
+                    Button(onStart, Modifier.weight(1.4f).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("Start bank") }
                 }
-                if (d.subjects.isNotEmpty()) {
-                    item { SectionHeader("Subjects", Modifier.padding(top = 4.dp)) }
-                    itemsIndexed(d.subjects) { i, subject ->
-                        TopicRow(
-                            name = subject.name,
-                            meta = countLabel(subject.count),
-                            tone = tone,
-                            modifier = Modifier.stagger(i),
-                        ) { onStart(folder, subject.id, ALL_SYSTEMS) }
+            }
+        } else {
+            Row(Modifier.padding(10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                Surface(
+                    { onClear() },
+                    Modifier.height(50.dp),
+                    shape = RoundedCornerShape(14.dp), color = cs.surfaceContainerHigh,
+                ) {
+                    Box(Modifier.padding(horizontal = 16.dp), Alignment.Center) {
+                        Icon(Icons.Rounded.Close, "Clear selection", tint = cs.onSurfaceVariant)
                     }
                 }
-                if (d.systems.isNotEmpty()) {
-                    item { SectionHeader("Systems", Modifier.padding(top = 4.dp)) }
-                    itemsIndexed(d.systems) { i, system ->
-                        TopicRow(
-                            name = system.name,
-                            meta = countLabel(system.count),
-                            tone = BankTones[(i + 2) % BankTones.size],
-                            modifier = Modifier.stagger(i),
-                        ) { onStart(folder, ALL_SUBJECTS, system.id) }
-                    }
-                }
-            } else {
-                item {
-                    Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        IconChip(Icons.AutoMirrored.Rounded.MenuBook, Tone.Teal, size = 56.dp, radius = 20.dp)
-                        Text("No questions in this pack", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
-                        Text(
-                            "This pack's database doesn't contain any questions the app can read.",
-                            Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
-                        )
-                    }
+                Button(
+                    { confirm = true },
+                    Modifier.weight(1f).height(50.dp),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, null, Modifier.size(20.dp))
+                    Text("  Start $count selected", style = MaterialTheme.typography.titleMedium)
                 }
             }
         }
     }
 }
 
-private data class PackDetail(
-    val pack: PackInfo,
-    val total: Int,
-    val subjects: List<PackSubject>,
-    val systems: List<PackSystem>,
-    val done: Int,
-    val correct: Int,
-)
-
 @Composable
-private fun PackHero(d: PackDetail, tone: Tone, fraction: Float) {
+private fun PackHero(d: CatalogRow, tone: Tone, fraction: Float) {
     val cs = MaterialTheme.colorScheme
     val tones = LocalOsler.current.tones
     val accent = tones.of(tone)
@@ -469,7 +571,7 @@ private fun StartAllCard(total: Int, subjects: Int, accent: androidx.compose.ui.
                 Icon(Icons.Rounded.PlayArrow, null, tint = cs.onPrimary, modifier = Modifier.size(26.dp))
             }
             Column(Modifier.weight(1f)) {
-                Text("All questions", style = MaterialTheme.typography.titleMedium, color = cs.onPrimaryContainer)
+                Text(if (subjects <= 1) "All questions" else "Selected questions", style = MaterialTheme.typography.titleMedium, color = cs.onPrimaryContainer)
                 Text(
                     "${countLabel(total)} across ${subjects.coerceAtLeast(1)} subject${if (subjects == 1) "" else "s"}",
                     style = MaterialTheme.typography.bodySmall, color = cs.onPrimaryContainer.copy(alpha = .74f),

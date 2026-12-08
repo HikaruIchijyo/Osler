@@ -26,6 +26,7 @@ class SettingsStore(context: Context) {
         val dynamicColor = booleanPreferencesKey("dynamic_color")
         val haptics = booleanPreferencesKey("haptics")
         val reduceMotion = booleanPreferencesKey("reduce_motion")
+        val qbankStyle = intPreferencesKey("qbank_style")
     }
 
     val settings: Flow<AppSettings> = app.settingsDataStore.data
@@ -37,6 +38,7 @@ class SettingsStore(context: Context) {
                 dynamicColor = p[Keys.dynamicColor] ?: false,
                 haptics = p[Keys.haptics] ?: true,
                 reduceMotion = p[Keys.reduceMotion] ?: false,
+                qbankStyle = p[Keys.qbankStyle] ?: 0,
             )
         }
 
@@ -47,6 +49,7 @@ class SettingsStore(context: Context) {
             p[Keys.dynamicColor] = settings.dynamicColor
             p[Keys.haptics] = settings.haptics
             p[Keys.reduceMotion] = settings.reduceMotion
+            p[Keys.qbankStyle] = settings.qbankStyle
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.osler.app
 
 import android.app.Application
+import android.net.Uri
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -14,6 +15,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.*
+import com.osler.app.data.PackCatalog
+import com.osler.app.data.PackKind
 import com.osler.app.data.PackRepository
 import com.osler.app.data.PackStore
 import com.osler.app.data.SettingsStore
@@ -37,10 +40,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
 private object Routes {
     const val Bank = "bank/{folder}"
+    const val Library = "library/{folder}"
+    const val Reader = "reader/{folder}/{docId}"
+    const val Flashcards = "flashcards/{folder}"
     const val Quiz = "quiz"
     const val Results = "results"
     const val Calc = "calc/{id}"
     const val Import = "import"
+    const val Modules = "modules"
 }
 
 @Composable
@@ -54,13 +61,26 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
         if (top != null) lastTop = top
 
         val context = LocalContext.current
-        // Re-count installed packs whenever the destination changes (an import lands here too),
-        // off the main thread so a large shelf never stutters the transition.
-        val packCount by produceState(0, route) {
-            value = withContext(Dispatchers.IO) { PackStore(context).installedPacks().size }
+        // Warm the pack catalog once in the background so QBank and Shelf open almost instantly.
+        LaunchedEffect(Unit) { withContext(Dispatchers.IO) { PackCatalog.prewarm(context) } }
+        // Re-read the cached catalog when the destination changes (an import lands here too). The
+        // scan itself is cached, so this only costs a database read on the first visit.
+        val bankCount by produceState(0, route) {
+            value = withContext(Dispatchers.IO) { PackCatalog.rows(context).count { it.kind.isBank } }
         }
         val quiz = remember { QuizSession() }
         val scope = rememberCoroutineScope()
+        var importUri by remember { mutableStateOf<Uri?>(null) }
+
+        // A file shared from Telegram (or any app) lands in PendingImport; open Import with it.
+        val pending = PendingImport.uri
+        LaunchedEffect(pending) {
+            if (pending != null) {
+                importUri = pending
+                PendingImport.take()
+                nav.navigate(Routes.Import) { launchSingleTop = true }
+            }
+        }
 
         val dockInset = DockHeight + DockBottomMargin + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val ms = if (settings.reduceMotion) 140 else 240
@@ -76,15 +96,23 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                     popExitTransition = { fadeOut(tween(180)) + if (settings.reduceMotion) ExitTransition.None else slideOutHorizontally(tween(180)) { it / 12 } }) {
                     composable(TopDest.Shelf.route) {
                         ShelfScreen(
-                            onOpenPack = { folder -> nav.navigate("bank/$folder") },
+                            onOpenPack = { row ->
+                                when (row.kind) {
+                                    PackKind.Library -> nav.navigate("library/${row.pack.folderName}")
+                                    PackKind.Flashcards -> nav.navigate("flashcards/${row.pack.folderName}")
+                                    else -> nav.navigate("bank/${row.pack.folderName}")
+                                }
+                            },
                             onImport = { nav.navigate(Routes.Import) },
                             onOpenBank = { go(TopDest.QBank) },
                         )
                     }
-                    composable(TopDest.QBank.route) { QBankScreen({ folder -> nav.navigate("bank/$folder") }, { nav.navigate(Routes.Import) }) }
+                    composable(TopDest.QBank.route) {
+                        QBankScreen({ folder -> nav.navigate("bank/$folder") }, { nav.navigate(Routes.Import) }, compact = settings.qbankStyle == 1)
+                    }
                     composable(Routes.Bank) { entry ->
                         val folder = entry.arguments?.getString("folder").orEmpty()
-                        SubjectsScreen(folder, { nav.popBackStack() }) { packFolder, subjectId, systemId ->
+                        SubjectsScreen(folder, { nav.popBackStack() }) { packFolder, subjectIds, systemId ->
                             // Navigate first and load the pack off the main thread: a large pack
                             // (thousands of questions) must never block the UI.
                             val token = quiz.beginLoading(packFolder, "Questions")
@@ -95,14 +123,20 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                                         val pack = PackStore(context).find(packFolder)
                                             ?: error("This pack isn't installed any more.")
                                         val repo = PackRepository(context)
-                                        val subject = if (subjectId >= 0) repo.subjects(pack).firstOrNull { it.id == subjectId } else null
+                                        val subjects = repo.subjects(pack).filter { it.id in subjectIds }
                                         val system = if (systemId >= 0) repo.systems(pack).firstOrNull { it.id == systemId } else null
                                         val questions = repo.questions(
                                             pack,
-                                            subjectId.takeIf { it >= 0 },
+                                            subjectIds.takeIf { it.isNotEmpty() },
                                             systemId.takeIf { it >= 0 },
                                         )
-                                        (subject?.name ?: system?.name ?: pack.title) to questions
+                                        val title = system?.name
+                                            ?: when (subjects.size) {
+                                                0 -> pack.title
+                                                1 -> subjects.first().name
+                                                else -> "${subjects.size} subjects"
+                                            }
+                                        title to questions
                                     }
                                 }
                                 loaded.onSuccess { (title, questions) -> quiz.load(token, title, questions) }
@@ -110,25 +144,45 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             }
                         }
                     }
+                    composable(Routes.Library) { entry ->
+                        val folder = entry.arguments?.getString("folder").orEmpty()
+                        LibraryScreen(folder, { nav.popBackStack() }) { docId -> nav.navigate("reader/$folder/$docId") }
+                    }
+                    composable(Routes.Reader) { entry ->
+                        val folder = entry.arguments?.getString("folder").orEmpty()
+                        val docId = entry.arguments?.getString("docId")?.toIntOrNull() ?: 0
+                        ReaderScreen(folder, docId) { nav.popBackStack() }
+                    }
+                    composable(Routes.Flashcards) { entry ->
+                        val folder = entry.arguments?.getString("folder").orEmpty()
+                        FlashcardScreen(folder) { nav.popBackStack() }
+                    }
                     composable(TopDest.Tools.route) { ToolsScreen { nav.navigate("calc/$it") } }
-                    composable(TopDest.Settings.route) { SettingsScreen(settings, { n -> vm.update { n } }, { nav.navigate(Routes.Import) }) }
+                    composable(TopDest.Settings.route) {
+                        SettingsScreen(settings, { n -> vm.update { n } }, { nav.navigate(Routes.Import) }, { nav.navigate(Routes.Modules) })
+                    }
+                    composable(Routes.Modules) { ModulesScreen { nav.popBackStack() } }
                     composable(Routes.Quiz) {
                         QuestionScreen(quiz, { nav.popBackStack() }) {
                             nav.navigate(Routes.Results) { popUpTo(Routes.Quiz) { inclusive = true } }
                         }
                     }
                     composable(Routes.Results) {
-                    ResultsScreen(quiz, { nav.popBackStack() }, { go(TopDest.QBank) })
+                        ResultsScreen(quiz, { nav.popBackStack() }, { go(TopDest.QBank) })
                     }
                     composable(Routes.Calc) { CalculatorScreen(it.arguments?.getString("id").orEmpty()) { nav.popBackStack() } }
                     composable(Routes.Import) {
-                        ImportScreen({ nav.popBackStack() }, { nav.popBackStack(); go(TopDest.QBank) })
+                        ImportScreen(
+                            initialUri = importUri,
+                            onBack = { nav.popBackStack(); importUri = null },
+                            onOpenQBank = { nav.popBackStack(); importUri = null; go(TopDest.QBank) },
+                        )
                     }
                 }
             }
             AnimatedVisibility(top != null, Modifier.align(Alignment.BottomCenter),
                 enter = slideInVertically(tween(ms)) { it } + fadeIn(tween(ms)), exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(180))) {
-                OslerDock(lastTop, if (packCount > 0) mapOf(TopDest.QBank to packCount) else emptyMap(), onSelect = ::go, onQuickStart = { nav.navigate(Routes.Import) })
+                OslerDock(lastTop, if (bankCount > 0) mapOf(TopDest.QBank to bankCount) else emptyMap(), onSelect = ::go, onQuickStart = { nav.navigate(Routes.Import) })
             }
         }
     }

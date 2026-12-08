@@ -10,6 +10,21 @@ data class PackSubject(val id: Int, val name: String, val count: Int)
 /** A system (topic) inside a pack's question database. */
 data class PackSystem(val id: Int, val name: String, val count: Int)
 
+/** A navigation entry in a library pack's table of contents. */
+data class LibraryEntry(val id: Int, val name: String, val docId: Int?, val depth: Int)
+
+/** One article / note from a library pack. */
+data class LibraryDoc(val id: Int, val title: String, val body: String)
+
+/** One flashcard, already detached from SQLite. */
+data class Flashcard(
+    val id: Int,
+    val front: String,
+    val back: String,
+    val deckId: Int,
+    val title: String,
+)
+
 /** One multiple-choice question, already detached from SQLite. */
 data class PackQuestion(
     val id: Int,
@@ -37,7 +52,9 @@ class PackRepository(context: Context) {
         db.rawQuery("SELECT id, name, count FROM Subjects ORDER BY name", null).use { c ->
             while (c.moveToNext()) list += PackSubject(c.getInt(0), c.getString(1).orEmpty(), c.getInt(2))
         }
-        list.map { s -> s.copy(count = if (s.count > 0) s.count else countForSubject(db, s.id)) }
+        // One grouped query instead of a COUNT per subject: a 30-subject pack drops from 30 scans to 1.
+        val grouped = groupedCount(db, "subId")
+        list.map { s -> s.copy(count = if (s.count > 0) s.count else grouped[s.id] ?: 0) }
     } ?: emptyList()
 
     fun systems(pack: PackInfo): List<PackSystem> = withDb(pack) { db ->
@@ -45,7 +62,8 @@ class PackRepository(context: Context) {
         db.rawQuery("SELECT id, name, count FROM Systems ORDER BY name", null).use { c ->
             while (c.moveToNext()) list += PackSystem(c.getInt(0), c.getString(1).orEmpty(), c.getInt(2))
         }
-        list.map { s -> s.copy(count = if (s.count > 0) s.count else countForSystem(db, s.id)) }
+        val grouped = groupedCount(db, "sysId")
+        list.map { s -> s.copy(count = if (s.count > 0) s.count else grouped[s.id] ?: 0) }
     } ?: emptyList()
 
     /**
@@ -54,12 +72,21 @@ class PackRepository(context: Context) {
      * A pack can hold thousands of questions, so this reads questions and their answers in one
      * joined query instead of running a second query per question.
      */
-    fun questions(pack: PackInfo, subjectId: Int? = null, systemId: Int? = null): List<PackQuestion> = withDb(pack) { db ->
+    fun questions(
+        pack: PackInfo,
+        subjectIds: List<Int>? = null,
+        systemId: Int? = null,
+        limit: Int = 0,
+    ): List<PackQuestion> = withDb(pack) { db ->
         val where = mutableListOf<String>()
         val args = mutableListOf<String>()
-        if (subjectId != null) { where += "q.subId = ?"; args += subjectId.toString() }
+        if (!subjectIds.isNullOrEmpty()) {
+            where += "q.subId IN (" + subjectIds.joinToString(",") { "?" } + ")"
+            subjectIds.forEach { args += it.toString() }
+        }
         if (systemId != null) { where += "q.sysId = ?"; args += systemId.toString() }
         val clause = if (where.isEmpty()) "" else "WHERE " + where.joinToString(" AND ")
+        val cap = if (limit > 0) "LIMIT $limit" else ""
         val sql = """
             SELECT q.id, q.question, q.explanation, q.corrAns, q.subId, q.sysId, q.title,
                    a.answerId, a.answerText
@@ -67,6 +94,7 @@ class PackRepository(context: Context) {
             LEFT JOIN Answers a ON a.qId = q.id
             $clause
             ORDER BY q.id, a.answerId
+            $cap
         """.trimIndent()
         val out = ArrayList<PackQuestion>()
         val options = ArrayList<Pair<Int, String>>()
@@ -116,15 +144,193 @@ class PackRepository(context: Context) {
         out
     } ?: emptyList()
 
-    private fun countForSubject(db: SQLiteDatabase, id: Int): Int =
-        db.rawQuery("SELECT COUNT(*) FROM Questions WHERE subId = ?", arrayOf(id.toString())).use { c ->
-            if (c.moveToFirst()) c.getInt(0) else 0
+    /**
+     * Cards in a flashcard pack. A flashcard database uses the question-bank layout (front =
+     * `question`, back = `explanation`), so the same rows are read without touching `Answers`.
+     */
+    fun flashcards(pack: PackInfo, subjectIds: List<Int>? = null): List<Flashcard> = withDb(pack) { db ->
+        val where = if (subjectIds.isNullOrEmpty()) "" else "WHERE subId IN (" + subjectIds.joinToString(",") { "?" } + ")"
+        val args = subjectIds?.map { it.toString() }?.toTypedArray()
+        val out = ArrayList<Flashcard>()
+        db.rawQuery(
+            "SELECT id, question, explanation, subId, title FROM Questions $where ORDER BY id",
+            args,
+        ).use { c ->
+            while (c.moveToNext()) {
+                out += Flashcard(
+                    id = c.getInt(0),
+                    front = cleanHtml(c.getString(1)),
+                    back = cleanHtml(c.getString(2)),
+                    deckId = c.getInt(3),
+                    title = c.getString(4).orEmpty(),
+                )
+            }
         }
+        out
+    } ?: emptyList()
 
-    private fun countForSystem(db: SQLiteDatabase, id: Int): Int =
-        db.rawQuery("SELECT COUNT(*) FROM Questions WHERE sysId = ?", arrayOf(id.toString())).use { c ->
-            if (c.moveToFirst()) c.getInt(0) else 0
+    private fun groupedCount(db: SQLiteDatabase, column: String): Map<Int, Int> {
+        val out = HashMap<Int, Int>()
+        runCatching {
+            db.rawQuery("SELECT $column, COUNT(*) FROM Questions GROUP BY $column", null).use { c ->
+                while (c.moveToNext()) out[c.getInt(0)] = c.getInt(1)
+            }
         }
+        return out
+    }
+
+    /** Names of the tables in a pack's database; empty when the database can't be opened. */
+    fun tables(pack: PackInfo): Set<String> = withDb(pack) { db ->
+        val out = mutableSetOf<String>()
+        db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'", null).use { c ->
+            while (c.moveToNext()) out += c.getString(0).orEmpty()
+        }
+        out
+    } ?: emptySet()
+
+    /**
+     * One level of a library's table of contents. When `TOC` has a `parentId` column only that
+     * level is read (large libraries hold hundreds of thousands of rows), otherwise the whole TOC
+     * is listed flat. Packs without a `TOC` fall back to `Docs`, and Lexi-Drugs / VisualDX
+     * databases are read from their own tables so every imported library type opens.
+     */
+    fun libraryEntries(pack: PackInfo, parentId: Int = 0): List<LibraryEntry> = withDb(pack) { db ->
+        val out = mutableListOf<LibraryEntry>()
+        val toc = tableName(db, "TOC")
+        if (toc != null) {
+            val cols = columns(db, toc).map { it.lowercase() }.toSet()
+            val hasParent = "parentid" in cols
+            val where = if (hasParent) "WHERE IFNULL(parentId, 0) = ?" else ""
+            val args = if (hasParent) arrayOf(parentId.toString()) else null
+            val order = if ("section" in cols) "section, id" else "id"
+            db.rawQuery("SELECT id, name, docId FROM \"$toc\" $where ORDER BY $order", args).use { c ->
+                while (c.moveToNext()) {
+                    val docId = if (c.isNull(2)) null else c.getInt(2).takeIf { it > 0 }
+                    out += LibraryEntry(c.getInt(0), cleanHtml(c.getString(1)), docId, 0)
+                }
+            }
+            return@withDb out
+        }
+        val docs = tableName(db, "Docs")
+        if (docs != null) {
+            db.rawQuery("SELECT id, title FROM \"$docs\" ORDER BY title", null).use { c ->
+                while (c.moveToNext()) out += LibraryEntry(c.getInt(0), cleanHtml(c.getString(1)), c.getInt(0), 0)
+            }
+            return@withDb out
+        }
+        // Lexi-Drugs style: one `document` row per monograph.
+        val document = tableName(db, "document")
+        if (document != null) {
+            db.rawQuery("SELECT id, title FROM \"$document\" ORDER BY title", null).use { c ->
+                while (c.moveToNext()) out += LibraryEntry(c.getInt(0), cleanHtml(c.getString(1)), c.getInt(0), 0)
+            }
+            return@withDb out
+        }
+        // VisualDX style: the browse list is the diagnosis list.
+        val diagnoses = tableName(db, "Diagnoses")
+        if (diagnoses != null) {
+            db.rawQuery("SELECT id, dName FROM \"$diagnoses\" ORDER BY dName", null).use { c ->
+                while (c.moveToNext()) out += LibraryEntry(c.getInt(0), cleanHtml(c.getString(1)), c.getInt(0), 0)
+            }
+        }
+        out
+    } ?: emptyList()
+
+    /** Reads one article from any supported library layout. */
+    fun libraryDoc(pack: PackInfo, docId: Int): LibraryDoc? = withDb(pack) { db ->
+        val docs = tableName(db, "Docs")
+        if (docs != null) {
+            db.rawQuery("SELECT id, title, doc FROM \"$docs\" WHERE id = ?", arrayOf(docId.toString())).use { c ->
+                if (c.moveToFirst()) return@withDb LibraryDoc(c.getInt(0), cleanHtml(c.getString(1)), cleanHtml(c.getString(2)))
+            }
+        }
+        val document = tableName(db, "document")
+        if (document != null) {
+            var title = ""
+            db.rawQuery("SELECT title FROM \"$document\" WHERE id = ?", arrayOf(docId.toString())).use { c ->
+                if (c.moveToFirst()) title = cleanHtml(c.getString(0))
+            }
+            val field = tableName(db, "field")
+            if (field != null) {
+                val body = StringBuilder()
+                db.rawQuery(
+                    "SELECT content FROM \"$field\" WHERE document_id = ? ORDER BY CASE WHEN fieldtype_id = 14 THEN 0 ELSE 1 END, id",
+                    arrayOf(docId.toString()),
+                ).use { c -> while (c.moveToNext()) body.append(cleanHtml(c.getString(0))).append("\n\n") }
+                if (body.isNotBlank()) return@withDb LibraryDoc(docId, title, body.toString().trim())
+            }
+            return@withDb LibraryDoc(docId, title, "")
+        }
+        val diagnoses = tableName(db, "Diagnoses")
+        if (diagnoses != null && tableName(db, "Documents") != null) {
+            var title = ""
+            var moduleId = -1
+            db.rawQuery(
+                "SELECT d.dName, dm.id FROM \"$diagnoses\" d LEFT JOIN DiagnosesModules dm ON dm.diagnosisId = d.id WHERE d.id = ? ORDER BY dm.id LIMIT 1",
+                arrayOf(docId.toString()),
+            ).use { c -> if (c.moveToFirst()) { title = cleanHtml(c.getString(0)); moduleId = if (c.isNull(1)) -1 else c.getInt(1) } }
+            val body = StringBuilder()
+            if (moduleId > 0) {
+                db.rawQuery("SELECT fieldId, doc FROM Documents WHERE diagnosesModulesId = ? ORDER BY fieldId", arrayOf(moduleId.toString())).use { c ->
+                    while (c.moveToNext()) {
+                        val label = visualDxField(c.getInt(0))
+                        val text = cleanHtml(c.getString(1))
+                        if (text.isNotBlank()) body.append(if (label.isEmpty()) "" else "$label\n").append(text).append("\n\n")
+                    }
+                }
+            }
+            return@withDb LibraryDoc(docId, title, body.toString().trim())
+        }
+        null
+    }
+
+    fun searchLibrary(pack: PackInfo, query: String): List<LibraryDoc> = withDb(pack) { db ->
+        if (query.isBlank()) return@withDb emptyList()
+        val like = "%$query%"
+        val out = mutableListOf<LibraryDoc>()
+        val docs = tableName(db, "Docs")
+        if (docs != null) {
+            db.rawQuery("SELECT id, title, doc FROM \"$docs\" WHERE title LIKE ? OR doc LIKE ? ORDER BY title LIMIT 60", arrayOf(like, like)).use { c ->
+                while (c.moveToNext()) out += LibraryDoc(c.getInt(0), cleanHtml(c.getString(1)), cleanHtml(c.getString(2)))
+            }
+            return@withDb out
+        }
+        val document = tableName(db, "document")
+        if (document != null) {
+            db.rawQuery("SELECT id, title FROM \"$document\" WHERE title LIKE ? ORDER BY title LIMIT 60", arrayOf(like)).use { c ->
+                while (c.moveToNext()) out += LibraryDoc(c.getInt(0), cleanHtml(c.getString(1)), "")
+            }
+            return@withDb out
+        }
+        val diagnoses = tableName(db, "Diagnoses")
+        if (diagnoses != null) {
+            db.rawQuery("SELECT id, dName FROM \"$diagnoses\" WHERE dName LIKE ? ORDER BY dName LIMIT 60", arrayOf(like)).use { c ->
+                while (c.moveToNext()) out += LibraryDoc(c.getInt(0), cleanHtml(c.getString(1)), "")
+            }
+        }
+        out
+    } ?: emptyList()
+
+    private fun visualDxField(id: Int): String = when (id) {
+        1 -> "ICD codes"; 2 -> "Synopsis"; 3 -> "Look for"; 4 -> "Diagnostic pearls"
+        5 -> "Differential diagnosis"; 6 -> "Best tests"; 7 -> "Management pearls"
+        8 -> "Therapy"; 9 -> "References"; 10 -> "Associated findings"; 11 -> "Associated medications"
+        else -> ""
+    }
+
+    private fun tableName(db: SQLiteDatabase, name: String): String? =
+        db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table' AND lower(name) = lower(?) LIMIT 1", arrayOf(name))
+            .use { if (it.moveToFirst()) it.getString(0) else null }
+
+    private fun columns(db: SQLiteDatabase, table: String): List<String> {
+        val out = mutableListOf<String>()
+        runCatching {
+            db.rawQuery("PRAGMA table_info(\"$table\")", null).use { c ->
+                while (c.moveToNext()) c.getString(1)?.let { out += it }
+            }
+        }
+        return out
+    }
 
     private fun PackInfo.databaseFile(): File? = store.databaseFile(this)
 

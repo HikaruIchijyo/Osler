@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -21,10 +22,11 @@ import com.osler.app.ui.theme.*
 
 private val ThemeModeOptions = listOf(ThemeMode.Light, ThemeMode.Dark, ThemeMode.System, ThemeMode.Black)
 private val ThemeModeLabels = listOf("Light", "Dark", "System", "AMOLED")
+private val BankStyleLabels = listOf("Clinical", "Compact")
 
 @Composable
-fun SettingsScreen(s: AppSettings, onChange: (AppSettings) -> Unit, onImport: () -> Unit) {
-    TopLevelScreen("Settings") {
+fun SettingsScreen(s: AppSettings, onChange: (AppSettings) -> Unit, onImport: () -> Unit, onModules: () -> Unit) {
+    TopLevelScreen("Settings", subtitle = "Appearance, modules and study options") {
         item { SectionLabel("Appearance", Modifier.padding(top = 12.dp)) }
         item {
             HairlineCard {
@@ -42,6 +44,22 @@ fun SettingsScreen(s: AppSettings, onChange: (AppSettings) -> Unit, onImport: ()
                 }
             }
         }
+
+        item { SectionLabel("Question bank", Modifier.padding(top = 12.dp)) }
+        item {
+            HairlineCard {
+                Text("List style", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    if (s.qbankStyle == 1) "Compact packs the totals and tightens every row."
+                    else "Clinical keeps the large summary card and roomy rows.",
+                    Modifier.padding(top = 2.dp, bottom = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Segmented(BankStyleLabels, s.qbankStyle.coerceIn(0, 1)) { onChange(s.copy(qbankStyle = it)) }
+            }
+        }
+
         item { SectionLabel("Behaviour", Modifier.padding(top = 12.dp)) }
         item {
             HairlineCard(padding = 16.dp) {
@@ -50,7 +68,32 @@ fun SettingsScreen(s: AppSettings, onChange: (AppSettings) -> Unit, onImport: ()
                 SwitchRow("Reduce motion", s.reduceMotion) { onChange(s.copy(reduceMotion = it)) }
             }
         }
-        item { NavRow(Icons.Rounded.FileDownload, Tone.Teal, "Import resource", "Add a .osler pack", onImport, Modifier.padding(top = 12.dp)) }
-        item { Text("Osler · version ${com.osler.app.BuildConfig.VERSION_NAME}", Modifier.fillMaxWidth().padding(top = 12.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center) }
+
+        item { SectionLabel("Library", Modifier.padding(top = 12.dp)) }
+        item {
+            HairlineCard(padding = 16.dp) {
+                Text(
+                    "Modules are the packs you've imported. Switch one off to hide it from the shelf, question bank and library without deleting its files.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        item { NavRow(Icons.Rounded.Tune, Tone.Violet, "Modules", "Turn imported packs on or off", onModules) }
+        item { NavRow(Icons.Rounded.FileDownload, Tone.Teal, "Import resource", "Add a .zip pack, or share one from Telegram", onImport) }
+
+        item {
+            Column(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                BrandMark(size = 28.dp)
+                Text("Osler", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge)
+                Text(
+                    "Version ${com.osler.app.BuildConfig.VERSION_NAME} · AGPL-3.0",
+                    Modifier.padding(top = 2.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
     }
 }

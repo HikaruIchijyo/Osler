@@ -23,6 +23,8 @@ data class AppSettings(
     val dynamicColor: Boolean = false, // opt-in only
     val haptics: Boolean = true,
     val reduceMotion: Boolean = false,
+    /** 0 = Clinical (serif, roomy), 1 = Compact (dense list, faster scanning). */
+    val qbankStyle: Int = 0,
 )
 
 @Immutable

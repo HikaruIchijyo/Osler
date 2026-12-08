@@ -8,6 +8,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,6 +21,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.osler.app.data.PackQuestion
 import com.osler.app.data.ProgressStore
+import com.osler.app.data.StudyStore
 import com.osler.app.data.Tone
 import com.osler.app.ui.components.*
 import com.osler.app.ui.theme.LocalOsler
@@ -109,9 +113,18 @@ class QuizSession {
 fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Unit) {
     val context = LocalContext.current
     val progress = remember { ProgressStore(context) }
+    val study = remember { StudyStore(context) }
     val cs = MaterialTheme.colorScheme
     val tones = LocalOsler.current.tones
     val question = session.current
+    val studyKey = question?.let { "q:${it.id}" }.orEmpty()
+    var bookmarked by remember(session.folder, studyKey) {
+        mutableStateOf(studyKey.isNotBlank() && study.isBookmarked(session.folder, studyKey))
+    }
+    var note by remember(session.folder, studyKey) {
+        mutableStateOf(if (studyKey.isBlank()) "" else study.note(session.folder, studyKey))
+    }
+    var editingNote by remember(session.folder, studyKey) { mutableStateOf(false) }
 
     if (session.loading || question == null) {
         Column(Modifier.fillMaxSize()) {
@@ -146,7 +159,18 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            BackBar(session.title, onBack)
+            BackBar(session.title, onBack) {
+                RoundIconButton(
+                    if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                    if (bookmarked) "Remove bookmark" else "Bookmark question",
+                    onClick = {
+                        if (studyKey.isNotBlank()) {
+                            bookmarked = !bookmarked
+                            study.setBookmarked(session.folder, studyKey, bookmarked)
+                        }
+                    },
+                )
+            }
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                     .padding(start = 20.dp, end = 20.dp, bottom = 136.dp),
@@ -187,6 +211,48 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                         Text(
                             question.explanation.ifBlank { "No explanation was included for this question." },
                             Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurface,
+                        )
+                    }
+                }
+                if (editingNote) {
+                    HairlineCard(Modifier.padding(top = 4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.EditNote, null, Modifier.size(18.dp), tint = cs.primary)
+                            Text("Your note", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, color = cs.onSurface)
+                        }
+                        OutlinedTextField(
+                            value = note,
+                            onValueChange = {
+                                note = it
+                                if (studyKey.isNotBlank()) study.setNote(session.folder, studyKey, it)
+                            },
+                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                            minLines = 3,
+                            placeholder = { Text("Why you missed it, a pearl to remember…", style = MaterialTheme.typography.bodyMedium) },
+                            shape = RoundedCornerShape(14.dp),
+                        )
+                        Text(
+                            "Saved on this device.",
+                            Modifier.padding(top = 6.dp),
+                            style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    HairlineCard(Modifier.padding(top = 4.dp), onClick = { editingNote = true }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.EditNote, null, Modifier.size(18.dp), tint = cs.primary)
+                            Text(
+                                if (note.isBlank()) "Add a note" else "Your note",
+                                Modifier.padding(start = 8.dp),
+                                style = MaterialTheme.typography.labelLarge, color = cs.onSurface,
+                            )
+                        }
+                        Text(
+                            note.ifBlank { "Keep a private note on this question." },
+                            Modifier.padding(top = 6.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (note.isBlank()) cs.onSurfaceVariant else cs.onSurface,
+                            maxLines = if (note.isBlank()) 1 else 8,
                         )
                     }
                 }

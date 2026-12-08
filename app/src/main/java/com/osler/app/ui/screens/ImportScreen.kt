@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.osler.app.data.PackCatalog
 import com.osler.app.data.PackInfo
 import com.osler.app.data.PackRepository
 import com.osler.app.data.PackStore
@@ -35,15 +36,15 @@ private enum class Step { Pick, Importing, Done, Error }
 
 /** Import flow: picker -> import -> done. Secondary screens, no dock. */
 @Composable
-fun ImportScreen(onBack: () -> Unit, onOpenQBank: () -> Unit) {
+fun ImportScreen(initialUri: Uri? = null, onBack: () -> Unit, onOpenQBank: () -> Unit) {
     var step by remember { mutableStateOf(Step.Pick) }
     var imported by remember { mutableStateOf<PackInfo?>(null) }
     var questionCount by remember { mutableStateOf(0) }
     var errorMessage by remember { mutableStateOf("") }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
+
+    fun startImport(uri: Uri) {
         step = Step.Importing
         scope.launch {
             val outcome = withContext(Dispatchers.IO) {
@@ -56,13 +57,24 @@ fun ImportScreen(onBack: () -> Unit, onOpenQBank: () -> Unit) {
             val pack = outcome.getOrNull()
             if (pack != null) {
                 imported = pack
-                questionCount = withContext(Dispatchers.IO) { PackRepository(context).questionCount(pack) }
+                val counts = withContext(Dispatchers.IO) {
+                    PackCatalog.row(context, pack.folderName)?.total ?: PackRepository(context).questionCount(pack)
+                }
+                questionCount = counts
                 step = Step.Done
             } else {
                 errorMessage = outcome.exceptionOrNull()?.message ?: "The file couldn't be read as a pack."
                 step = Step.Error
             }
         }
+    }
+
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) startImport(uri)
+    }
+
+    LaunchedEffect(initialUri) {
+        if (initialUri != null) startImport(initialUri)
     }
     Column(Modifier.fillMaxSize()) {
         BackBar("Import", onBack)
@@ -91,7 +103,7 @@ private fun Picker(onPick: () -> Unit) {
     }.padding(horizontal = 24.dp, vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         IconChip(Icons.Rounded.Description, Tone.Teal, size = 48.dp, radius = 18.dp)
         Text("Choose a resource pack", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
-        Text("Pick a .osler or .zip pack from your device. Its contents will be added to your Shelf.", Modifier.padding(top = 4.dp, bottom = 20.dp),
+        Text("Pick a .zip resource pack from your device, or share one from Telegram into Osler. Its contents will be added to your Shelf.", Modifier.padding(top = 4.dp, bottom = 20.dp),
             style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
         PillButton("Choose file", onPick, Modifier.fillMaxWidth())
     }
@@ -145,7 +157,7 @@ private fun ImportError(message: String) {
         IconChip(Icons.Rounded.Description, Tone.Rose, size = 64.dp, radius = 22.dp)
         Text("Couldn't import pack", Modifier.padding(top = 20.dp), style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
         Text(
-            message.ifBlank { "The file couldn't be read as a pack. Make sure it's a valid .osler or .zip file." },
+            message.ifBlank { "The file couldn't be read as a pack. Make sure it's a valid Osler .zip file." },
             style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
         )
     }

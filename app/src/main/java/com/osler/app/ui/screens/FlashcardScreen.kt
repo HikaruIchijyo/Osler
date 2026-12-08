@@ -1,0 +1,196 @@
+package com.osler.app.ui.screens
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.osler.app.data.Flashcard
+import com.osler.app.data.PackCatalog
+import com.osler.app.data.PackRepository
+import com.osler.app.data.StudyStore
+import com.osler.app.data.Tone
+import com.osler.app.ui.components.*
+import com.osler.app.ui.theme.LocalOsler
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Flashcard deck for one pack: tap to flip, swipe-free buttons, bookmark per card. */
+@Composable
+fun FlashcardScreen(folder: String, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val tones = LocalOsler.current.tones
+    val study = remember { StudyStore(context) }
+    var cards by remember(folder) { mutableStateOf<List<Flashcard>?>(null) }
+    var title by remember(folder) { mutableStateOf("Flashcards") }
+    var index by remember(folder) { mutableIntStateOf(0) }
+    var flipped by remember(folder) { mutableStateOf(false) }
+    var bookmarked by remember(folder) { mutableStateOf(false) }
+
+    LaunchedEffect(folder) {
+        val loaded = withContext(Dispatchers.IO) {
+            val pack = PackCatalog.row(context, folder)?.pack ?: return@withContext null
+            pack.title to PackRepository(context).flashcards(pack)
+        }
+        cards = loaded?.second.orEmpty()
+        title = loaded?.first ?: "Flashcards"
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        BackBar(title, onBack) {
+            if (cards.orEmpty().isNotEmpty()) {
+                val card = cards!![index.coerceIn(0, cards!!.lastIndex)]
+                RoundIconButton(
+                    if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                    if (bookmarked) "Remove bookmark" else "Bookmark card",
+                    onClick = {
+                        bookmarked = !bookmarked
+                        study.setBookmarked(folder, "card:${card.id}", bookmarked)
+                    },
+                )
+            }
+        }
+        val list = cards
+        if (list == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp, color = cs.primary)
+            }
+            return@Column
+        }
+        if (list.isEmpty()) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                IconChip(Icons.Rounded.School, Tone.Violet, size = 56.dp, radius = 20.dp)
+                Text("No cards in this pack", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                Text(
+                    "This pack doesn't contain any flashcards the app can read.",
+                    Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
+                )
+            }
+            return@Column
+        }
+
+        val safeIndex = index.coerceIn(0, list.lastIndex)
+        val card = list[safeIndex]
+        // Keep the bookmark in sync when the card changes.
+        LaunchedEffect(folder, card.id) {
+            bookmarked = study.isBookmarked(folder, "card:${card.id}")
+            flipped = false
+        }
+        val reduce = com.osler.app.ui.theme.LocalReducedMotion.current
+
+        Column(
+            Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Text(
+                    "Card ${safeIndex + 1} of ${list.size}",
+                    style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant,
+                )
+                RoundIconButton(Icons.Rounded.Shuffle, "Shuffle deck", outlined = false) {
+                    cards = list.shuffled()
+                    index = 0
+                    flipped = false
+                }
+            }
+            ProgressHairline((safeIndex + 1).toFloat() / list.size, height = 5.dp, color = tones.violet)
+
+            Surface(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .pointerInput(card.id, flipped) { detectTapGestures { flipped = !flipped } },
+                shape = RoundedCornerShape(22.dp),
+                color = cs.surfaceContainerLow,
+                border = BorderStroke(1.dp, cs.outlineVariant),
+            ) {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    AnimatedContent(
+                        targetState = flipped,
+                        transitionSpec = {
+                            val f = tween<Float>(if (reduce) 0 else 180)
+                            fadeIn(f) togetherWith fadeOut(f)
+                        },
+                        label = "cardFace",
+                    ) { back ->
+                        Column(Modifier.fillMaxWidth()) {
+                            Text(
+                                if (back) "ANSWER" else "QUESTION",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (back) tones.green else tones.violet,
+                            )
+                            Text(
+                                (if (back) card.back else card.front).ifBlank { "No text on this card." },
+                                Modifier.padding(top = 12.dp),
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = cs.onSurface,
+                            )
+                            if (card.title.isNotBlank()) {
+                                Text(
+                                    card.title,
+                                    Modifier.padding(top = 16.dp),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Text(
+                if (flipped) "Tap the card to see the question again." else "Tap the card to reveal the answer.",
+                Modifier.fillMaxWidth(),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = { if (safeIndex > 0) { index = safeIndex - 1; flipped = false } },
+                    enabled = safeIndex > 0,
+                    modifier = Modifier.weight(1f).height(52.dp),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Icon(Icons.Rounded.ChevronLeft, null, Modifier.size(20.dp))
+                    Text("Previous", Modifier.padding(start = 4.dp))
+                }
+                Button(
+                    onClick = { if (safeIndex < list.lastIndex) { index = safeIndex + 1; flipped = false } },
+                    enabled = safeIndex < list.lastIndex,
+                    modifier = Modifier.weight(1f).height(52.dp),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Text("Next")
+                    Icon(Icons.Rounded.ChevronRight, null, Modifier.size(20.dp).padding(start = 4.dp))
+                }
+            }
+        }
+    }
+}
