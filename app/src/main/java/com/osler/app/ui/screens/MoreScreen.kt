@@ -38,7 +38,7 @@ fun MoreScreen(
     LaunchedEffect(Unit) {
         rows = withContext(Dispatchers.IO) { PackCatalog.rows(context) }
     }
-    val clinical = rows.orEmpty().filter { it.kind.isLibrary }
+    val clinical = rows.orEmpty().filter { it.kind.isLibrary && !isLexicomPack(it) }
     val visualDx = clinical.filter { isVisualDx(it) }
     val drugs = clinical.filter { isDrugLibrary(it) && !isVisualDx(it) }
     val otherClinical = clinical.filter { !isVisualDx(it) && !isDrugLibrary(it) }
@@ -111,6 +111,11 @@ private fun isVisualDx(row: CatalogRow): Boolean {
 
 private fun isDrugLibrary(row: CatalogRow): Boolean {
     val t = (row.pack.title + " " + row.pack.id + " " + row.pack.folderName + " " + row.pack.type).lowercase()
-    if ("lexicom" in t || "calculator" in t) return false
+    if (isLexicomPack(row) || "calculator" in t) return false
     return "drug" in t || "micromedex" in t || "lexidrug" in t || "pharmac" in t || "sanford" in t
+}
+
+private fun isLexicomPack(row: CatalogRow): Boolean {
+    val t = (row.pack.title + " " + row.pack.id + " " + row.pack.folderName + " " + row.pack.type).lowercase()
+    return "lexicom" in t || ("lexi" in t && "calc" in t)
 }

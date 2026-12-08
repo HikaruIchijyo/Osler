@@ -93,6 +93,7 @@ fun VisualDxScreen(folder: String, onBack: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var searchQuery by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf<List<VdxDx>>(emptyList()) }
+    var expandedGroups by remember { mutableStateOf(setOf<String>()) }
 
     val packDir = remember(folder) {
         val store = PackStore(context)
@@ -525,9 +526,16 @@ fun VisualDxScreen(folder: String, onBack: () -> Unit) {
                         OutlinedTextField(
                             value = searchQuery, onValueChange = { searchQuery = it },
                             modifier = Modifier.fillMaxWidth(), singleLine = true,
-                            placeholder = { Text("Search diagnoses") },
-                            leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                            trailingIcon = { if (searchQuery.isNotBlank()) IconButton({ searchQuery = ""; searchResults = emptyList() }) { Icon(Icons.Rounded.Close, null) } }
+                            shape = RoundedCornerShape(16.dp),
+                            placeholder = { Text("Search diagnoses", style = MaterialTheme.typography.bodyMedium) },
+                            leadingIcon = { Icon(Icons.Rounded.Search, null, tint = cs.onSurfaceVariant) },
+                            trailingIcon = { if (searchQuery.isNotBlank()) IconButton({ searchQuery = ""; searchResults = emptyList() }) { Icon(Icons.Rounded.Close, null, tint = cs.onSurfaceVariant) } },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = cs.primary,
+                                unfocusedBorderColor = cs.outlineVariant,
+                                focusedContainerColor = cs.surfaceContainerLow,
+                                unfocusedContainerColor = cs.surfaceContainerLow,
+                            ),
                         )
                     }
                     item {
@@ -626,9 +634,16 @@ fun VisualDxScreen(folder: String, onBack: () -> Unit) {
                             OutlinedTextField(
                                 value = query, onValueChange = { query = it },
                                 modifier = Modifier.fillMaxWidth(), singleLine = true,
-                                placeholder = { Text("Filter findings / questions") },
-                                leadingIcon = { Icon(Icons.Rounded.FilterList, null) },
-                                trailingIcon = { if (query.isNotBlank()) IconButton({ query = "" }) { Icon(Icons.Rounded.Close, null) } }
+                                shape = RoundedCornerShape(16.dp),
+                                placeholder = { Text("Filter findings / questions", style = MaterialTheme.typography.bodyMedium) },
+                                leadingIcon = { Icon(Icons.Rounded.FilterList, null, tint = cs.onSurfaceVariant) },
+                                trailingIcon = { if (query.isNotBlank()) IconButton({ query = "" }) { Icon(Icons.Rounded.Close, null, tint = cs.onSurfaceVariant) } },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = cs.primary,
+                                    unfocusedBorderColor = cs.outlineVariant,
+                                    focusedContainerColor = cs.surfaceContainerLow,
+                                    unfocusedContainerColor = cs.surfaceContainerLow,
+                                ),
                             )
                         }
                     }
@@ -744,8 +759,7 @@ fun VisualDxScreen(folder: String, onBack: () -> Unit) {
             }
 
             else -> { // Focus
-                val leaves = leafFocuses(focuses)
-                val filtered = leaves.filter { query.isBlank() || it.name.contains(query, true) || it.bodyLocation.contains(query, true) }
+                val filteredLeaves = leafFocuses(focuses).filter { query.isBlank() || it.name.contains(query, true) || it.bodyLocation.contains(query, true) }
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item {
                         HairlineCard {
@@ -762,33 +776,41 @@ fun VisualDxScreen(folder: String, onBack: () -> Unit) {
                         OutlinedTextField(
                             value = query, onValueChange = { query = it },
                             modifier = Modifier.fillMaxWidth(), singleLine = true,
-                            placeholder = { Text("Search focus areas") },
-                            leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                            shape = RoundedCornerShape(16.dp),
+                            placeholder = { Text("Search focus areas", style = MaterialTheme.typography.bodyMedium) },
+                            leadingIcon = { Icon(Icons.Rounded.Search, null, tint = cs.onSurfaceVariant) },
                             trailingIcon = {
                                 Row {
-                                    if (query.isNotBlank()) IconButton({ query = "" }) { Icon(Icons.Rounded.Close, null) }
-                                    IconButton({ step = VdxStep.Search; loadError = null }) { Icon(Icons.Rounded.ManageSearch, contentDescription = "Search diagnoses") }
+                                    if (query.isNotBlank()) IconButton({ query = "" }) { Icon(Icons.Rounded.Close, null, tint = cs.onSurfaceVariant) }
+                                    IconButton({ step = VdxStep.Search; loadError = null }) { Icon(Icons.Rounded.ManageSearch, contentDescription = "Search diagnoses", tint = cs.onSurfaceVariant) }
                                 }
-                            }
+                            },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = cs.primary,
+                                unfocusedBorderColor = cs.outlineVariant,
+                                focusedContainerColor = cs.surfaceContainerLow,
+                                unfocusedContainerColor = cs.surfaceContainerLow,
+                            ),
                         )
                     }
                     if (focuses.isEmpty() && loadError == null) item {
                         Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { CircularProgressIndicator() }
                     }
-                    if (focuses.isNotEmpty() && filtered.isEmpty()) item {
-                        Text("No focus areas match \"$query\".", color = cs.onSurfaceVariant)
-                    }
-                    items(filtered, key = { "${it.moduleId}-${it.name}-${it.bodyLocation}" }) { focus ->
-                        HairlineCard(onClick = { openFocus(focus) }) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                FocusEmojiChip(focusEmoji(focus.name, focus.bodyLocation))
-                                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                                    Text(focus.name, style = MaterialTheme.typography.titleSmall, color = cs.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    val loc = focus.bodyLocation.removePrefix("bl_").replace('_', ' ').trim()
-                                    if (loc.isNotBlank()) Text(loc.replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale.getDefault()) else it.toString() }, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                                }
-                                Icon(Icons.Rounded.ChevronRight, null, tint = cs.onSurfaceVariant)
-                            }
+
+                    if (query.isNotBlank()) {
+                        if (filteredLeaves.isEmpty()) item { Text("No focus areas match \"$query\".", color = cs.onSurfaceVariant) }
+                        items(filteredLeaves, key = { "leaf-${it.moduleId}-${it.name}-${it.bodyLocation}" }) { focus ->
+                            FocusLeafRow(focus = focus, onClick = { openFocus(focus) })
+                        }
+                    } else {
+                        val groups = focuses
+                        items(groups, key = { "g-${it.name}-${it.moduleId}" }) { node ->
+                            FocusGroupCard(
+                                node = node,
+                                expanded = node.name in expandedGroups,
+                                onToggle = { expandedGroups = if (node.name in expandedGroups) expandedGroups - node.name else expandedGroups + node.name },
+                                onOpen = { openFocus(it) },
+                            )
                         }
                     }
                     item { Spacer(Modifier.height(LocalDockInset.current)) }
@@ -796,6 +818,116 @@ fun VisualDxScreen(folder: String, onBack: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun FocusGroupCard(
+    node: VdxFocus,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onOpen: (VdxFocus) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val children = node.children
+    val isLeaf = node.moduleId > 0 && children.isEmpty()
+    if (isLeaf) {
+        FocusLeafRow(node, onClick = { onOpen(node) })
+        return
+    }
+    val leafCount = countLeaves(node)
+    HairlineCard {
+        Row(
+            Modifier.fillMaxWidth().clickable { onToggle() }.padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FocusEmojiChip(focusEmoji(node.name, node.bodyLocation))
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                Text(node.name, style = MaterialTheme.typography.titleSmall, color = cs.onSurface, fontWeight = FontWeight.SemiBold)
+                Text("$leafCount module${if (leafCount == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            }
+            Icon(
+                if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                contentDescription = if (expanded) "Collapse" else "Expand",
+                tint = cs.onSurfaceVariant
+            )
+        }
+        if (expanded) {
+            Spacer(Modifier.height(8.dp))
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            Spacer(Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                // If the group itself is a selectable module, show it first.
+                if (node.moduleId > 0) {
+                    FocusLeafRow(node.copy(children = emptyList(), name = "All ${node.name}"), onClick = { onOpen(node) }, compact = true)
+                }
+                children.forEach { child ->
+                    if (child.children.isNotEmpty() && child.moduleId <= 0) {
+                        // nested group
+                        NestedFocusGroup(child, onOpen = onOpen)
+                    } else {
+                        FocusLeafRow(child, onClick = { onOpen(child) }, compact = true)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NestedFocusGroup(node: VdxFocus, onOpen: (VdxFocus) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    var expanded by remember(node.name, node.moduleId) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(cs.surfaceContainerLow).padding(10.dp)) {
+        Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }, verticalAlignment = Alignment.CenterVertically) {
+            Text(node.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = cs.onSurface, fontWeight = FontWeight.Medium)
+            Text("${countLeaves(node)}", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp))
+            Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        }
+        if (expanded) {
+            Spacer(Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (node.moduleId > 0) {
+                    FocusLeafRow(node.copy(children = emptyList(), name = "All ${node.name}"), onClick = { onOpen(node) }, compact = true)
+                }
+                node.children.forEach { child ->
+                    if (child.children.isNotEmpty() && child.moduleId <= 0) {
+                        NestedFocusGroup(child, onOpen = onOpen)
+                    } else {
+                        FocusLeafRow(child, onClick = { onOpen(child) }, compact = true)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FocusLeafRow(focus: VdxFocus, onClick: () -> Unit, compact: Boolean = false) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .clickable { onClick() }
+            .padding(horizontal = if (compact) 6.dp else 0.dp, vertical = if (compact) 8.dp else 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (compact) {
+            Box(Modifier.size(8.dp).clip(RoundedCornerShape(99.dp)).background(cs.primary.copy(alpha = 0.7f)))
+            Spacer(Modifier.width(12.dp))
+        } else {
+            FocusEmojiChip(focusEmoji(focus.name, focus.bodyLocation))
+        }
+        Column(Modifier.weight(1f).padding(horizontal = if (compact) 0.dp else 14.dp)) {
+            Text(focus.name, style = if (compact) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleSmall, color = cs.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val loc = focus.bodyLocation.removePrefix("bl_").replace('_', ' ').trim()
+            if (loc.isNotBlank() && !compact) Text(loc.replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale.getDefault()) else it.toString() }, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        }
+        Icon(Icons.Rounded.ChevronRight, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp))
+    }
+}
+
+private fun countLeaves(node: VdxFocus): Int {
+    val childLeaves = node.children.sumOf { countLeaves(it) }
+    return if (node.moduleId > 0) maxOf(1, childLeaves) else childLeaves
 }
 
 @OptIn(ExperimentalLayoutApi::class)
