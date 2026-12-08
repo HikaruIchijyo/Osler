@@ -1,10 +1,14 @@
 package com.osler.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,23 +27,47 @@ class QuizSession {
     var folder by mutableStateOf("")
     var title by mutableStateOf("")
     var questions by mutableStateOf<List<PackQuestion>>(emptyList())
+    var loading by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
     var index by mutableStateOf(0)
     var chosen by mutableStateOf<Int?>(null)
     var answered by mutableStateOf(0)
     var correct by mutableStateOf(0)
     var finished by mutableStateOf(false)
 
+    /** Bumped on every start so a slow, older load can't replace a newer session. */
+    private var token = 0
+
     val current: PackQuestion? get() = questions.getOrNull(index)
 
-    fun start(folder: String, title: String, questions: List<PackQuestion>) {
+    fun beginLoading(folder: String, title: String): Int {
+        token++
         this.folder = folder
         this.title = title
-        this.questions = questions
+        questions = emptyList()
+        loading = true
+        error = null
         index = 0
         chosen = null
         answered = 0
         correct = 0
         finished = false
+        return token
+    }
+
+    fun load(token: Int, title: String, questions: List<PackQuestion>) {
+        if (token != this.token) return
+        this.title = title
+        this.questions = questions
+        loading = false
+        error = if (questions.isEmpty()) "This pack doesn't contain any questions the app can read." else null
+    }
+
+    fun fail(token: Int, message: String) {
+        if (token != this.token) return
+        questions = emptyList()
+        loading = false
+        error = message
     }
 
     /** Locks in an answer and returns whether it was correct. */
@@ -74,15 +102,28 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
     val tones = LocalOsler.current.tones
     val question = session.current
 
-    if (question == null) {
+    if (session.loading || question == null) {
         Column(Modifier.fillMaxSize()) {
-            BackBar("Question", onBack)
-            Column(Modifier.fillMaxSize().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                IconChip(Icons.AutoMirrored.Rounded.MenuBook, Tone.Teal, size = 52.dp, radius = 18.dp)
-                Text("No questions loaded", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
-                Text("Import a question pack to start a session.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(20.dp))
-                PillButton("Go back", onBack)
+            BackBar(session.title.ifBlank { "Question" }, onBack)
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                if (session.loading) {
+                    CircularProgressIndicator(Modifier.size(40.dp), strokeWidth = 3.dp, color = MaterialTheme.colorScheme.primary)
+                    Text("Loading questions…", Modifier.padding(top = 20.dp), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                    Text("Reading the pack on your device.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
+                } else {
+                    IconChip(Icons.AutoMirrored.Rounded.MenuBook, Tone.Teal, size = 56.dp, radius = 20.dp)
+                    Text("No questions loaded", Modifier.padding(top = 18.dp), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                    Text(
+                        session.error ?: "Import a question pack to start a session.",
+                        Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(20.dp))
+                    PillButton("Go back", onBack)
+                }
             }
         }
         return
@@ -90,6 +131,7 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
 
     val revealed = session.chosen != null
     val last = session.index + 1 >= session.questions.size
+    val fraction = (session.index + if (revealed) 1 else 0).toFloat() / session.questions.size
 
     Column(Modifier.fillMaxSize()) {
         BackBar(session.title, onBack)
@@ -98,13 +140,16 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Text("Question ${session.index + 1} of ${session.questions.size}", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-                Text("${session.correct} correct", style = MaterialTheme.typography.labelMedium, color = tones.green)
+                Surface(shape = RoundedCornerShape(50), color = cs.surfaceContainerHigh, border = BorderStroke(1.dp, cs.outlineVariant)) {
+                    Text(
+                        "Question ${session.index + 1} of ${session.questions.size}",
+                        Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelMedium, color = cs.onSurface,
+                    )
+                }
+                Text("${session.correct} correct", style = MaterialTheme.typography.labelLarge, color = tones.green)
             }
-            ProgressHairline(
-                (session.index + if (revealed) 1 else 0).toFloat() / session.questions.size,
-                Modifier.padding(bottom = 4.dp),
-            )
+            ProgressHairline(fraction, Modifier.padding(bottom = 4.dp), height = 5.dp)
             StemSlab(question.stem)
             question.options.forEachIndexed { i, text ->
                 val state = when {
@@ -125,10 +170,13 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
             }
             if (revealed) {
                 HairlineCard(Modifier.padding(top = 4.dp)) {
-                    Text("Explanation", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Lightbulb, null, Modifier.size(18.dp), tint = tones.amber)
+                        Text("Explanation", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, color = cs.onSurface)
+                    }
                     Text(
                         question.explanation.ifBlank { "No explanation was included for this question." },
-                        Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurface,
+                        Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurface,
                     )
                 }
                 PillButton(

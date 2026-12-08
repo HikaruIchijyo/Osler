@@ -48,7 +48,12 @@ class PackRepository(context: Context) {
         list.map { s -> s.copy(count = if (s.count > 0) s.count else countForSystem(db, s.id)) }
     } ?: emptyList()
 
-    /** Questions in a pack, optionally limited to one subject (and/or one system). */
+    /**
+     * Questions in a pack, optionally limited to one subject (and/or one system).
+     *
+     * A pack can hold thousands of questions, so this reads questions and their answers in one
+     * joined query instead of running a second query per question.
+     */
     fun questions(pack: PackInfo, subjectId: Int? = null, systemId: Int? = null): List<PackQuestion> = withDb(pack) { db ->
         val where = mutableListOf<String>()
         val args = mutableListOf<String>()
@@ -56,43 +61,60 @@ class PackRepository(context: Context) {
         if (systemId != null) { where += "q.sysId = ?"; args += systemId.toString() }
         val clause = if (where.isEmpty()) "" else "WHERE " + where.joinToString(" AND ")
         val sql = """
-            SELECT q.id, q.question, q.explanation, q.corrAns, q.subId, q.sysId, q.title
+            SELECT q.id, q.question, q.explanation, q.corrAns, q.subId, q.sysId, q.title,
+                   a.answerId, a.answerText
             FROM Questions q
+            LEFT JOIN Answers a ON a.qId = q.id
             $clause
-            ORDER BY q.id
+            ORDER BY q.id, a.answerId
         """.trimIndent()
-        val out = mutableListOf<PackQuestion>()
+        val out = ArrayList<PackQuestion>()
+        val options = ArrayList<Pair<Int, String>>()
+        var id = Int.MIN_VALUE
+        var stem = ""
+        var explanation = ""
+        var correctId = 0
+        var subId = 0
+        var sysId = 0
+        var title = ""
+
+        fun flush() {
+            if (id == Int.MIN_VALUE || options.isEmpty()) return
+            out += PackQuestion(
+                id = id,
+                stem = stem,
+                explanation = explanation,
+                options = options.map { it.second },
+                correctIndex = options.indexOfFirst { it.first == correctId }.coerceAtLeast(0),
+                subjectId = subId,
+                systemId = sysId,
+                title = title,
+            )
+        }
+
         db.rawQuery(sql, args.toTypedArray()).use { c ->
             while (c.moveToNext()) {
-                val id = c.getInt(0)
-                val options = answers(db, id)
-                if (options.isEmpty()) continue
-                val correctId = c.getInt(3)
-                out += PackQuestion(
-                    id = id,
-                    stem = cleanHtml(c.getString(1)),
-                    explanation = cleanHtml(c.getString(2)),
-                    options = options.map { it.second },
-                    correctIndex = options.indexOfFirst { it.first == correctId }.coerceAtLeast(0),
-                    subjectId = c.getInt(4),
-                    systemId = c.getInt(5),
-                    title = c.getString(6).orEmpty(),
-                )
+                val rowId = c.getInt(0)
+                if (rowId != id) {
+                    flush()
+                    options.clear()
+                    id = rowId
+                    stem = cleanHtml(c.getString(1))
+                    explanation = cleanHtml(c.getString(2))
+                    correctId = c.getInt(3)
+                    subId = c.getInt(4)
+                    sysId = c.getInt(5)
+                    title = c.getString(6).orEmpty()
+                }
+                if (!c.isNull(7)) {
+                    val text = cleanHtml(c.getString(8))
+                    if (text.isNotBlank()) options += c.getInt(7) to text
+                }
             }
         }
+        flush()
         out
     } ?: emptyList()
-
-    private fun answers(db: SQLiteDatabase, questionId: Int): List<Pair<Int, String>> {
-        val list = mutableListOf<Pair<Int, String>>()
-        db.rawQuery("SELECT answerId, answerText FROM Answers WHERE qId = ? ORDER BY answerId", arrayOf(questionId.toString())).use { c ->
-            while (c.moveToNext()) {
-                val text = cleanHtml(c.getString(1))
-                if (text.isNotBlank()) list += c.getInt(0) to text
-            }
-        }
-        return list
-    }
 
     private fun countForSubject(db: SQLiteDatabase, id: Int): Int =
         db.rawQuery("SELECT COUNT(*) FROM Questions WHERE subId = ?", arrayOf(id.toString())).use { c ->
@@ -121,6 +143,9 @@ private fun SQLiteDatabase.count(table: String): Int =
     rawQuery("SELECT COUNT(*) FROM $table", null).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
 
 private val tagRx = Regex("<[^>]*>")
+private val brRx = Regex("(?i)<br\\s*/?>")
+private val paraRx = Regex("(?i)</p\\s*>")
+private val liRx = Regex("(?i)<li\\s*>")
 private val spaceRx = Regex("[ \\t\\r\\f\\u00A0]+")
 private val blankLinesRx = Regex("\\n{3,}")
 
@@ -128,9 +153,9 @@ private val blankLinesRx = Regex("\\n{3,}")
 fun cleanHtml(raw: String?): String {
     if (raw.isNullOrBlank()) return ""
     val withBreaks = raw
-        .replace(Regex("(?i)<br\\s*/?>"), "\n")
-        .replace(Regex("(?i)</p\\s*>"), "\n\n")
-        .replace(Regex("(?i)<li\\s*>"), "• ")
+        .replace(brRx, "\n")
+        .replace(paraRx, "\n\n")
+        .replace(liRx, "• ")
     return tagRx.replace(withBreaks, "")
         .replace("&nbsp;", " ")
         .replace("&amp;", "&")

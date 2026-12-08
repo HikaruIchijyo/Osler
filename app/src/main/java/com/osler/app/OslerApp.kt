@@ -20,9 +20,11 @@ import com.osler.app.data.SettingsStore
 import com.osler.app.ui.components.*
 import com.osler.app.ui.screens.*
 import com.osler.app.ui.theme.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val store = SettingsStore(app)
@@ -55,6 +57,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
         // Re-count installed packs whenever the destination changes (an import lands here too).
         val packCount = remember(route) { PackStore(context).installedPacks().size }
         val quiz = remember { QuizSession() }
+        val scope = rememberCoroutineScope()
 
         val dockInset = DockHeight + DockBottomMargin + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val ms = if (settings.reduceMotion) 140 else 240
@@ -79,13 +82,25 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                     composable(Routes.Bank) { entry ->
                         val folder = entry.arguments?.getString("folder").orEmpty()
                         SubjectsScreen(folder, { nav.popBackStack() }) { packFolder, subjectId ->
-                            val store = PackStore(context)
-                            val pack = store.find(packFolder)
-                            val repo = PackRepository(context)
-                            val subject = pack?.let { p -> if (subjectId >= 0) repo.subjects(p).firstOrNull { it.id == subjectId } else null }
-                            val questions = pack?.let { p -> repo.questions(p, subjectId.takeIf { it >= 0 }) }.orEmpty()
-                            quiz.start(packFolder, subject?.name ?: pack?.title ?: "Questions", questions)
+                            // Navigate first and load the pack off the main thread: a large pack
+                            // (thousands of questions) must never block the UI.
+                            val packTitle = PackStore(context).find(packFolder)?.title ?: "Questions"
+                            val token = quiz.beginLoading(packFolder, packTitle)
                             nav.navigate(Routes.Quiz)
+                            scope.launch {
+                                val loaded = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        val pack = PackStore(context).find(packFolder)
+                                            ?: error("This pack isn't installed any more.")
+                                        val repo = PackRepository(context)
+                                        val subject = if (subjectId >= 0) repo.subjects(pack).firstOrNull { it.id == subjectId } else null
+                                        val questions = repo.questions(pack, subjectId.takeIf { it >= 0 })
+                                        (subject?.name ?: pack.title) to questions
+                                    }
+                                }
+                                loaded.onSuccess { (title, questions) -> quiz.load(token, title, questions) }
+                                    .onFailure { quiz.fail(token, it.message ?: "The pack couldn't be read.") }
+                            }
                         }
                     }
                     composable(TopDest.Tools.route) { ToolsScreen { nav.navigate("calc/$it") } }
@@ -106,7 +121,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
             }
             AnimatedVisibility(top != null, Modifier.align(Alignment.BottomCenter),
                 enter = slideInVertically(tween(ms)) { it } + fadeIn(tween(ms)), exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(180))) {
-                OslerDock(lastTop, if (packCount > 0) mapOf(TopDest.QBank to packCount) else emptyMap(), ::go)
+                OslerDock(lastTop, if (packCount > 0) mapOf(TopDest.QBank to packCount) else emptyMap(), ::go) { go(TopDest.QBank) }
             }
         }
     }
