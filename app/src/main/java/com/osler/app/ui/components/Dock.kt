@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
-import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Tune
@@ -66,7 +66,7 @@ fun OslerDock(
                     contentColor = cs.onPrimary,
                 ) {
                     Box(Modifier.fillMaxSize(), Alignment.Center) {
-                        Icon(Icons.Rounded.Bolt, "Start questions", Modifier.size(26.dp))
+                        Icon(Icons.Rounded.Add, "Import a pack", Modifier.size(28.dp))
                     }
                 }
             }

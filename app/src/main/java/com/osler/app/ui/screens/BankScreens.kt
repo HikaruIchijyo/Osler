@@ -9,173 +9,335 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.osler.app.data.PackInfo
 import com.osler.app.data.PackRepository
 import com.osler.app.data.PackStore
+import com.osler.app.data.PackSubject
+import com.osler.app.data.PackSystem
 import com.osler.app.data.ProgressStore
 import com.osler.app.data.Tone
+import com.osler.app.data.of
 import com.osler.app.ui.components.*
 import com.osler.app.ui.theme.LocalOsler
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private val BankTones = listOf(Tone.Teal, Tone.Violet, Tone.Blue, Tone.Amber, Tone.Green, Tone.Rose)
+
+private fun packTone(key: String): Tone = BankTones[(key.hashCode() and Int.MAX_VALUE) % BankTones.size]
+
+private fun countLabel(count: Int): String =
+    if (count == 1) "1 question" else "${"%,d".format(count)} questions"
 
 /** Level 1 — installed question packs. */
 @Composable
-fun QBankScreen(onOpen: (String) -> Unit) {
+fun QBankScreen(onOpen: (String) -> Unit, onImport: () -> Unit) {
     val context = LocalContext.current
-    val packs = remember { PackStore(context).installedPacks() }
-    val repo = remember { PackRepository(context) }
-    val progress = remember { ProgressStore(context) }
-    val rows = remember(packs) {
-        packs.map { pack -> PackBankRow(pack, repo.questionCount(pack), progress.answeredCount(pack.folderName)) }
+    val cs = MaterialTheme.colorScheme
+    // Disk reads (pack scan, per-pack counts) stay off the main thread; the list shows a spinner
+    // until the first pack is measured.
+    var rows by remember { mutableStateOf<List<PackBankRow>?>(null) }
+    LaunchedEffect(Unit) {
+        rows = withContext(Dispatchers.IO) {
+            val store = PackStore(context)
+            val repo = PackRepository(context)
+            val progress = ProgressStore(context)
+            store.installedPacks().map { pack ->
+                PackBankRow(
+                    pack = pack,
+                    total = repo.questionCount(pack),
+                    subjects = repo.subjects(pack).size,
+                    done = progress.answeredCount(pack.folderName),
+                    correct = progress.correctCount(pack.folderName),
+                )
+            }
+        }
     }
-    if (rows.isEmpty()) {
-        TopLevelScreen("Question bank") { item { NoBanks() } }
-        return
-    }
-    val total = rows.sumOf { it.total }
-    val done = rows.sumOf { it.done }
-    TopLevelScreen("Question bank", subtitle = "${rows.size} packs · $total questions") {
-        item { BankSummary(rows.size, total, done) }
-        item { SectionHeader("Packs", Modifier.padding(top = 8.dp)) }
-        itemsIndexed(rows) { i, row -> BankRow(row, { onOpen(row.pack.folderName) }, Modifier.stagger(i)) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val list = rows
+    val filtered = list.orEmpty().filter { it.pack.title.contains(query.trim(), ignoreCase = true) }
+    val total = list.orEmpty().sumOf { it.total }
+    val done = list.orEmpty().sumOf { it.done }
+
+    TopLevelScreen(
+        "Question bank",
+        subtitle = when {
+            list == null -> "Reading your packs…"
+            list.isEmpty() -> "No packs installed yet"
+            else -> "${list.size} pack${if (list.size == 1) "" else "s"} · ${"%,d".format(total)} questions"
+        },
+    ) {
+        if (list == null) {
+            item { BankLoading() }
+            return@TopLevelScreen
+        }
+        if (list.isEmpty()) {
+            item { NoBanks(onImport) }
+            return@TopLevelScreen
+        }
+        item { BankTotals(list.size, total, done, list.sumOf { it.correct }) }
+        item {
+            BankSearch(query, { query = it }, Modifier.padding(top = 2.dp))
+        }
+        item { SectionHeader("Your packs", Modifier.padding(top = 6.dp), "Import", onImport) }
+        if (filtered.isEmpty()) {
+            item {
+                Text(
+                    "No pack matches \"$query\".",
+                    Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                    style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
+                )
+            }
+        } else {
+            itemsIndexed(filtered) { i, row -> BankRow(row, { onOpen(row.pack.folderName) }, Modifier.stagger(i)) }
+        }
     }
 }
 
-private data class PackBankRow(val pack: PackInfo, val total: Int, val done: Int) {
+private data class PackBankRow(val pack: PackInfo, val total: Int, val subjects: Int, val done: Int, val correct: Int) {
     val fraction: Float get() = if (total <= 0) 0f else (done.toFloat() / total).coerceIn(0f, 1f)
     val percent: Int get() = (fraction * 100).toInt()
 }
 
 @Composable
-private fun BankSummary(packs: Int, total: Int, done: Int) {
+private fun BankLoading() {
+    val cs = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp, color = cs.primary)
+        Text("Measuring your packs", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+    }
+}
+
+/** Gradient summary: whole-bank totals, then the answered share. */
+@Composable
+private fun BankTotals(packs: Int, total: Int, done: Int, correct: Int) {
     val cs = MaterialTheme.colorScheme
     val tones = LocalOsler.current.tones
     val fraction = if (total > 0) done.toFloat() / total else 0f
-    HairlineCard(padding = 18.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ProgressRing(fraction, size = 78.dp, stroke = 7.dp, color = cs.primary) {
-                Text("${(fraction * 100).toInt()}%", style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+    val pct = (fraction * 100).toInt()
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+    ) {
+        Box(Modifier.background(Brush.linearGradient(listOf(cs.primary.copy(alpha = .16f), cs.primary.copy(alpha = .03f))))) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Your bank", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                        Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.Bottom) {
+                            Text("$pct%", style = MaterialTheme.typography.displaySmall, color = cs.onSurface)
+                            Text(
+                                "  answered",
+                                Modifier.padding(bottom = 8.dp),
+                                style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    ProgressRing(fraction, size = 62.dp, stroke = 6.dp, color = cs.primary) {
+                        Text("$done", style = MaterialTheme.typography.labelLarge, color = cs.onSurface)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BankTotal("Packs", "$packs", tones.teal, Modifier.weight(1f))
+                    BankTotal("Questions", "%,d".format(total), tones.violet, Modifier.weight(1f))
+                    BankTotal("Correct", "%,d".format(correct), tones.green, Modifier.weight(1f))
+                }
             }
-            Column(Modifier.weight(1f).padding(start = 18.dp)) {
-                Text("Overall progress", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-                Text("$done of $total answered", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
-                Text(
-                    "$packs pack${if (packs == 1) "" else "s"} on your shelf",
-                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
-                )
-            }
-            Box(Modifier.size(10.dp).background(if (done > 0) tones.green else cs.outlineVariant, RoundedCornerShape(5.dp)))
         }
     }
 }
 
 @Composable
-private fun NoBanks() {
+private fun BankTotal(label: String, value: String, tone: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        IconChip(Icons.AutoMirrored.Rounded.MenuBook, Tone.Teal, size = 56.dp, radius = 20.dp)
-        Text("No question banks", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
-        Text("Import a resource pack to add question banks.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
+    Surface(modifier, shape = RoundedCornerShape(14.dp), color = cs.surfaceContainerLow.copy(alpha = .72f), border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = .6f))) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(value, style = MaterialTheme.typography.titleLarge, color = tone, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun BankSearch(query: String, onQuery: (String) -> Unit, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQuery,
+        singleLine = true,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        placeholder = { Text("Search packs", style = MaterialTheme.typography.bodyMedium) },
+        leadingIcon = { Icon(Icons.Rounded.Search, null, tint = cs.onSurfaceVariant) },
+        trailingIcon = {
+            if (query.isNotEmpty()) IconButton({ onQuery("") }) { Icon(Icons.Rounded.Close, "Clear search", tint = cs.onSurfaceVariant) }
+        },
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = cs.primary,
+            unfocusedBorderColor = cs.outlineVariant,
+            focusedContainerColor = cs.surfaceContainerLow,
+            unfocusedContainerColor = cs.surfaceContainerLow,
+        ),
+    )
+}
+
+@Composable
+private fun NoBanks(onImport: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    HairlineCard(padding = 22.dp) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            IconChip(Icons.AutoMirrored.Rounded.MenuBook, Tone.Teal, size = 56.dp, radius = 20.dp)
+            Text("No question banks", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+            Text(
+                "Import a resource pack to add question banks.",
+                Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
+            )
+            PillButton("Import a pack", onImport, Modifier.fillMaxWidth().padding(top = 16.dp))
+        }
     }
 }
 
 @Composable
 private fun BankRow(row: PackBankRow, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
+    val tone = packTone(row.pack.id)
+    val accent = LocalOsler.current.tones.of(tone)
     HairlineCard(modifier = modifier.fillMaxWidth(), onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            InitialsChip(row.pack.title.take(2).uppercase(), Tone.Teal)
+            InitialsChip(initials(row.pack.title), tone)
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                Text(row.pack.title, style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 1)
+                Text(row.pack.title, style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     when {
                         row.total <= 0 -> "No questions yet"
-                        row.done <= 0 -> "You haven't started · ${row.total} questions"
-                        else -> "${row.done} of ${row.total} answered"
+                        else -> "${row.subjects.coerceAtLeast(1)} subject${if (row.subjects == 1) "" else "s"} · ${countLabel(row.total)}"
                     },
-                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
             if (row.total > 0) {
-                Text("${row.percent}%", style = MaterialTheme.typography.labelLarge, color = cs.primary)
-            } else {
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = cs.onSurfaceVariant)
+                Surface(shape = RoundedCornerShape(50), color = accent.copy(alpha = .12f)) {
+                    Text(
+                        "${row.percent}%",
+                        Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelLarge, color = accent, fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            Box(Modifier.size(32.dp).padding(start = 8.dp), Alignment.Center) {
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp), tint = cs.onSurfaceVariant)
             }
         }
-        if (row.total > 0) {
-            ProgressHairline(row.fraction, Modifier.padding(top = 14.dp), height = 5.dp)
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            ProgressHairline(row.fraction, Modifier.weight(1f), height = 5.dp, color = accent)
+            Text(
+                if (row.total <= 0) "—" else "${row.done} / ${"%,d".format(row.total)}",
+                Modifier.padding(start = 12.dp),
+                style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant,
+            )
         }
     }
 }
 
-/** Level 2 — subjects inside a pack, with an "all questions" entry. */
-@Composable
-fun SubjectsScreen(folder: String, onBack: () -> Unit, onStart: (String, Int) -> Unit) {
-    val context = LocalContext.current
-    val pack = remember(folder) { PackStore(context).find(folder) }
-    val repo = remember { PackRepository(context) }
-    val progress = remember { ProgressStore(context) }
-    if (pack == null) {
-        Column(Modifier.fillMaxSize()) {
-            BackBar("Bank", onBack)
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("This pack isn't installed", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        return
+private fun initials(title: String): String {
+    val parts = title.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    return when {
+        parts.isEmpty() -> "QB"
+        parts.size == 1 -> parts.first().take(2).uppercase()
+        else -> parts.take(2).mapNotNull { it.firstOrNull()?.uppercaseChar() }.joinToString("")
     }
-    val total = remember(pack) { repo.questionCount(pack) }
-    val subjects = remember(pack) { repo.subjects(pack) }
-    val done = remember(pack) { progress.answeredCount(pack.folderName) }
-    val correct = remember(pack) { progress.correctCount(pack.folderName) }
+}
+
+/** Level 2 — subjects and systems inside a pack, with an "all questions" entry. */
+@Composable
+fun SubjectsScreen(folder: String, onBack: () -> Unit, onStart: (String, Int, Int) -> Unit) {
+    val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    val tones = LocalOsler.current.tones
+    val detail = produceState<PackDetail?>(null, folder) {
+        value = withContext(Dispatchers.IO) {
+            val store = PackStore(context)
+            val pack = store.find(folder) ?: return@withContext null
+            val repo = PackRepository(context)
+            val progress = ProgressStore(context)
+            PackDetail(
+                pack = pack,
+                total = repo.questionCount(pack),
+                subjects = repo.subjects(pack),
+                systems = repo.systems(pack),
+                done = progress.answeredCount(pack.folderName),
+                correct = progress.correctCount(pack.folderName),
+            )
+        }
+    }.value
 
     Column(Modifier.fillMaxSize()) {
-        BackBar(pack.title, onBack)
+        BackBar(detail?.pack?.title ?: "Bank", onBack)
+        val d = detail
+        if (d == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp, color = cs.primary)
+            }
+            return@Column
+        }
+        val tone = packTone(d.pack.id)
+        val accent = LocalOsler.current.tones.of(tone)
+        val fraction = if (d.total > 0) d.done.toFloat() / d.total else 0f
         LazyColumn(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
-                HairlineCard(padding = 18.dp) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ProgressRing(if (total > 0) done.toFloat() / total else 0f, size = 74.dp, stroke = 7.dp, color = tones.teal) {
-                            Text("${if (total > 0) done * 100 / total else 0}%", style = MaterialTheme.typography.labelLarge, color = cs.onSurface)
-                        }
-                        Column(Modifier.weight(1f).padding(start = 18.dp)) {
-                            Text("Your progress", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-                            Text("$done of $total", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
-                            Text(
-                                if (done > 0) "${correct * 100 / done}% correct so far" else "Not started yet",
-                                style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-            if (total > 0) {
+            item { PackHero(d, tone, fraction) }
+            if (d.total > 0) {
                 item {
                     SectionLabel("Start a session", Modifier.padding(top = 4.dp))
-                    StartAllCard(total, subjects.size) { onStart(folder, ALL_SUBJECTS) }
+                    StartAllCard(d.total, d.subjects.size, accent) { onStart(folder, ALL_SUBJECTS, ALL_SYSTEMS) }
                 }
-                item { SectionHeader("Subjects", Modifier.padding(top = 4.dp)) }
-                itemsIndexed(subjects) { i, subject ->
-                    SubjectRow(subject.name, subject.count, Modifier.stagger(i)) { onStart(folder, subject.id) }
+                if (d.subjects.isNotEmpty()) {
+                    item { SectionHeader("Subjects", Modifier.padding(top = 4.dp)) }
+                    itemsIndexed(d.subjects) { i, subject ->
+                        TopicRow(
+                            name = subject.name,
+                            meta = countLabel(subject.count),
+                            tone = tone,
+                            modifier = Modifier.stagger(i),
+                        ) { onStart(folder, subject.id, ALL_SYSTEMS) }
+                    }
+                }
+                if (d.systems.isNotEmpty()) {
+                    item { SectionHeader("Systems", Modifier.padding(top = 4.dp)) }
+                    itemsIndexed(d.systems) { i, system ->
+                        TopicRow(
+                            name = system.name,
+                            meta = countLabel(system.count),
+                            tone = BankTones[(i + 2) % BankTones.size],
+                            modifier = Modifier.stagger(i),
+                        ) { onStart(folder, ALL_SUBJECTS, system.id) }
+                    }
                 }
             } else {
                 item {
                     Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         IconChip(Icons.AutoMirrored.Rounded.MenuBook, Tone.Teal, size = 56.dp, radius = 20.dp)
                         Text("No questions in this pack", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
-                        Text("This pack's database doesn't contain any questions the app can read.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
+                        Text(
+                            "This pack's database doesn't contain any questions the app can read.",
+                            Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
+                        )
                     }
                 }
             }
@@ -183,12 +345,59 @@ fun SubjectsScreen(folder: String, onBack: () -> Unit, onStart: (String, Int) ->
     }
 }
 
+private data class PackDetail(
+    val pack: PackInfo,
+    val total: Int,
+    val subjects: List<PackSubject>,
+    val systems: List<PackSystem>,
+    val done: Int,
+    val correct: Int,
+)
+
 @Composable
-private fun StartAllCard(total: Int, subjects: Int, onClick: () -> Unit) {
+private fun PackHero(d: PackDetail, tone: Tone, fraction: Float) {
     val cs = MaterialTheme.colorScheme
-    val haptic = rememberHaptic()
+    val tones = LocalOsler.current.tones
+    val accent = tones.of(tone)
     Surface(
-        { haptic(Tick.Success); onClick() },
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+    ) {
+        Box(Modifier.background(Brush.linearGradient(listOf(accent.copy(alpha = .18f), accent.copy(alpha = .04f))))) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    ProgressRing(fraction, size = 66.dp, stroke = 6.dp, color = accent) {
+                        Text("${(fraction * 100).toInt()}%", style = MaterialTheme.typography.labelLarge, color = cs.onSurface)
+                    }
+                    Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                        Text("Your progress", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                        Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.Bottom) {
+                            Text("%,d".format(d.done), style = MaterialTheme.typography.headlineSmall, color = cs.onSurface)
+                            Text(" of ${"%,d".format(d.total)}", Modifier.padding(bottom = 3.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                        }
+                        Text(
+                            if (d.done > 0) "${d.correct * 100 / d.done}% correct so far" else "Not started yet",
+                            style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+                        )
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BankTotal("Subjects", "${d.subjects.size}", tones.violet, Modifier.weight(1f))
+                    BankTotal("Systems", "${d.systems.size}", tones.blue, Modifier.weight(1f))
+                    BankTotal("Correct", "%,d".format(d.correct), tones.green, Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StartAllCard(total: Int, subjects: Int, accent: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        onClick,
         Modifier.fillMaxWidth().padding(top = 8.dp),
         shape = RoundedCornerShape(22.dp), color = cs.primaryContainer, contentColor = cs.onPrimaryContainer,
         border = BorderStroke(1.dp, cs.primary.copy(alpha = .25f)),
@@ -200,7 +409,7 @@ private fun StartAllCard(total: Int, subjects: Int, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text("All questions", style = MaterialTheme.typography.titleMedium, color = cs.onPrimaryContainer)
                 Text(
-                    "$total across ${subjects.coerceAtLeast(1)} subject${if (subjects == 1) "" else "s"}",
+                    "${countLabel(total)} across ${subjects.coerceAtLeast(1)} subject${if (subjects == 1) "" else "s"}",
                     style = MaterialTheme.typography.bodySmall, color = cs.onPrimaryContainer.copy(alpha = .74f),
                 )
             }
@@ -210,16 +419,24 @@ private fun StartAllCard(total: Int, subjects: Int, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SubjectRow(name: String, count: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun TopicRow(name: String, meta: String, tone: Tone, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
+    val accent = LocalOsler.current.tones.of(tone)
     HairlineCard(modifier, onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            InitialsChip(name.take(2).uppercase(), Tone.Violet)
+            InitialsChip(initials(name), tone)
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                Text(name, style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 1)
-                Text("$count questions", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                Text(name, style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(meta, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             }
-            Box(Modifier.size(32.dp).background(cs.surfaceContainerHighest, RoundedCornerShape(12.dp)), Alignment.Center) {
+            Surface(shape = RoundedCornerShape(50), color = accent.copy(alpha = .12f)) {
+                Text(
+                    meta.substringBefore(' '),
+                    Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelMedium, color = accent,
+                )
+            }
+            Box(Modifier.size(30.dp).padding(start = 6.dp), Alignment.Center) {
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp), tint = cs.onSurfaceVariant)
             }
         }
@@ -227,3 +444,4 @@ private fun SubjectRow(name: String, count: Int, modifier: Modifier = Modifier, 
 }
 
 const val ALL_SUBJECTS = -1
+const val ALL_SYSTEMS = -1

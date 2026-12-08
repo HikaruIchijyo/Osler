@@ -10,6 +10,8 @@ import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,23 +36,32 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Shelf / Home. Continue card for the most recent pack, shelf preview of the rest. */
 @Composable
 fun ShelfScreen(onOpenPack: (String) -> Unit, onImport: () -> Unit, onOpenBank: () -> Unit) {
     val context = LocalContext.current
-    val packs = remember { PackStore(context).installedPacks() }
-    if (packs.isEmpty()) { EmptyShelf(onImport); return }
-
-    val repo = remember { PackRepository(context) }
-    val progress = remember { ProgressStore(context) }
-    val rows = remember(packs) {
-        packs.map { pack ->
-            val total = repo.questionCount(pack)
-            val done = progress.answeredCount(pack.folderName)
-            PackRow(pack, total, done)
+    // Scan and measure packs off the main thread; nothing here ships with the app.
+    val loaded by produceState<List<PackRow>?>(null) {
+        value = withContext(Dispatchers.IO) {
+            val repo = PackRepository(context)
+            val progress = ProgressStore(context)
+            PackStore(context).installedPacks().map { pack ->
+                PackRow(pack, repo.questionCount(pack), progress.answeredCount(pack.folderName))
+            }
         }
     }
+    val rows = loaded
+    if (rows == null) {
+        Column(Modifier.fillMaxSize().statusBarsPadding(), Arrangement.Center, Alignment.CenterHorizontally) {
+            CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp)
+        }
+        return
+    }
+    if (rows.isEmpty()) { EmptyShelf(onImport); return }
+
     val featured = rows.maxByOrNull { it.done } ?: rows.first()
     val totalQuestions = rows.sumOf { it.total }
     val totalDone = rows.sumOf { it.done }
