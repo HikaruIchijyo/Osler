@@ -193,7 +193,7 @@ private fun BankMemberRow(row: PackBankRow, family: String, tone: Tone, onClick:
                 style = MaterialTheme.typography.titleSmall, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(
-                if (row.total <= 0) "No questions yet" else "${row.done} / ${\"%,d\".format(row.total)}",
+                if (row.total <= 0) "No questions yet" else "${row.done} / ${"%,d".format(row.total)}",
                 style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant,
             )
             Box(Modifier.size(26.dp).padding(start = 4.dp), Alignment.Center) {
