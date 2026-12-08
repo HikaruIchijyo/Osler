@@ -71,7 +71,7 @@ fun SettingsScreen(
         item { SectionLabel("Behaviour", Modifier.padding(top = 12.dp)) }
         item {
             HairlineCard(padding = 16.dp) {
-                SwitchRow("Dynamic color", s.dynamicColor) { onChange(s.copy(dynamicColor = it)) }
+                SwitchRow("Dynamic color (Android 12+)", s.dynamicColor) { onChange(s.copy(dynamicColor = it)) }
                 SwitchRow("Haptic feedback", s.haptics) { onChange(s.copy(haptics = it)) }
                 SwitchRow("Reduce motion", s.reduceMotion) { onChange(s.copy(reduceMotion = it)) }
             }
@@ -90,16 +90,31 @@ fun SettingsScreen(
         item { NavRow(Icons.Rounded.Tune, Tone.Violet, "Modules", "Turn imported packs on or off", onModules) }
         item { NavRow(Icons.Rounded.FileDownload, Tone.Teal, "Import resource", "Add a .zip pack, or share one from Telegram", onImport) }
 
+        item { SectionLabel("About", Modifier.padding(top = 12.dp)) }
         item {
-            Column(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                BrandMark(size = 28.dp)
-                Text("Osler", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge)
+            HairlineCard(padding = 18.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BrandMark(size = 34.dp)
+                    Column(Modifier.padding(start = 14.dp)) {
+                        Text("Osler", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Version ${com.osler.app.BuildConfig.VERSION_NAME} · AGPL-3.0",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 Text(
-                    "Version ${com.osler.app.BuildConfig.VERSION_NAME} · AGPL-3.0",
-                    Modifier.padding(top = 2.dp),
-                    style = MaterialTheme.typography.labelMedium,
+                    "Offline exam prep for medical question banks, flashcards and library packs you import yourself.",
+                    Modifier.padding(top = 12.dp),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    "QBank packs: search for MingMing Khan on Telegram to find the source.",
+                    Modifier.padding(top = 10.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
