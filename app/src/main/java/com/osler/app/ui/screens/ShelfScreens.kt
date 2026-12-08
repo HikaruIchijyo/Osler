@@ -10,6 +10,7 @@ import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -25,6 +26,7 @@ import com.osler.app.data.CatalogRow
 import com.osler.app.data.PackCatalog
 import com.osler.app.data.PackKind
 import com.osler.app.data.Tone
+import com.osler.app.data.of
 import com.osler.app.ui.components.*
 import java.text.SimpleDateFormat
 import java.util.Calendar

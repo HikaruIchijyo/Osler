@@ -109,11 +109,11 @@ fun FlashcardScreen(folder: String, onBack: () -> Unit) {
                     "Card ${safeIndex + 1} of ${list.size}",
                     style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant,
                 )
-                RoundIconButton(Icons.Rounded.Shuffle, "Shuffle deck", outlined = false) {
+                RoundIconButton(Icons.Rounded.Shuffle, "Shuffle deck", onClick = {
                     cards = list.shuffled()
                     index = 0
                     flipped = false
-                }
+                }, outlined = false)
             }
             ProgressHairline((safeIndex + 1).toFloat() / list.size, height = 5.dp, color = tones.violet)
 
