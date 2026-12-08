@@ -104,7 +104,7 @@ fun QBankScreen(
             return@TopLevelScreen
         }
         if (list.isEmpty()) {
-            item { NoBanks(onImport) }
+            item { NoBanks() }
             return@TopLevelScreen
         }
         if (compact) {
@@ -404,7 +404,7 @@ private fun BankSearch(query: String, onQuery: (String) -> Unit, modifier: Modif
 }
 
 @Composable
-private fun NoBanks(onImport: () -> Unit) {
+private fun NoBanks() {
     val cs = MaterialTheme.colorScheme
     HairlineCard(padding = 22.dp) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -481,7 +481,7 @@ fun SubjectsScreen(
             ) {
                 item { PackHero(d, tone, fraction) }
                 if (wrongIds.isNotEmpty()) item {
-                    ReviewCard(wrongIds.size) { onReattempt(folder, wrongIds, "Reattempt · ${d.pack.title}") }
+                    ReviewCard(wrongIds.size, onClick = { onReattempt(folder, wrongIds, "Reattempt · ${d.pack.title}") })
                 }
                 if (d.total > 0) {
                     if (d.subjects.isNotEmpty()) {
