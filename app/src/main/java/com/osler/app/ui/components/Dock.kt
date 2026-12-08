@@ -35,7 +35,7 @@ val DockBottomMargin = 16.dp
 fun OslerDock(selected: TopDest, badges: Map<TopDest, Int>, onSelect: (TopDest) -> Unit, modifier: Modifier = Modifier) {
     val x = LocalOsler.current; val cs = MaterialTheme.colorScheme
     Surface(modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = DockBottomMargin).height(DockHeight),
-        shape = RoundedCornerShape(28.dp), color = x.dock, border = BorderStroke(1.dp, x.dockBorder), shadowElevation = x.dockElevation) {
+        shape = RoundedCornerShape(20.dp), color = x.dock, border = BorderStroke(1.dp, x.dockBorder), shadowElevation = x.dockElevation) {
         Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), Arrangement.SpaceAround, Alignment.CenterVertically) {
             TopDest.entries.forEach { d ->
                 val on = d == selected

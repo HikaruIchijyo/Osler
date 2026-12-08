@@ -15,21 +15,37 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.osler.app.data.PackStore
 import com.osler.app.data.Sample
+import com.osler.app.data.Tone
 import com.osler.app.ui.components.*
 
 @Composable
 fun ToolsScreen(onOpen: (String) -> Unit) {
     var query by remember { mutableStateOf("") }; var chip by remember { mutableIntStateOf(0) }
-    TopLevelScreen("Tools", "${Sample.calcs.size} calculators") {
+    val context = LocalContext.current
+    val packs = remember { PackStore(context).installedPacks() }
+    TopLevelScreen("Tools", "${if (packs.isEmpty()) 0 else Sample.calcs.size} calculators") {
         item {
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true, shape = MaterialTheme.shapes.medium,
                 placeholder = { Text("Search calculators") }, leadingIcon = { Icon(Icons.Rounded.Search, null) })
         }
         item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("All", "Cardio", "Renal", "Neuro").forEachIndexed { i, s -> FilterPill(s, i == chip) { chip = i } } } }
-        itemsIndexed(Sample.calcs.filter { it.name.contains(query, true) }) { i, c -> NavRow(c.icon, c.tone, c.name, c.meta, { onOpen(c.id) }, Modifier.stagger(i)) }
+        if (packs.isNotEmpty()) itemsIndexed(Sample.calcs.filter { it.name.contains(query, true) }) { i, c -> NavRow(c.icon, c.tone, c.name, c.meta, { onOpen(c.id) }, Modifier.stagger(i)) }
+        else item { EmptyTools() }
+    }
+}
+
+@Composable
+private fun EmptyTools() {
+    Column(Modifier.fillMaxWidth().padding(top = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        IconChip(Icons.Rounded.Calculate, Tone.Blue, size = 48.dp, radius = 18.dp)
+        Text("No calculators yet", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium)
+        Text("Import a resource pack that ships clinical calculators.", Modifier.padding(top = 4.dp, bottom = 20.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     }
 }
 

@@ -34,19 +34,10 @@ fun QBankScreen(onOpenSub: (String) -> Unit, onResume: () -> Unit) {
     val packs = remember { PackStore(context).installedPacks() }
     val groups: List<BankGroup> = if (packs.isNotEmpty()) {
         packs.map { p -> BankGroup(p.id.take(2).uppercase(), p.title, Tone.Teal, listOf(SubBank(p.id, "Questions", 0, 0f))) }
-    } else Sample.groups
+    } else emptyList()
     val banks = groups.sumOf { it.subs.size }
     TopLevelScreen("QBank", "%,d questions across %d banks".format(groups.sumOf { it.total }, banks),
         trailing = { RoundIconButton(Icons.Rounded.Search, "Search banks", {}) }) {
-        item {
-            Surface(onResume, Modifier.fillMaxWidth().padding(top = 8.dp), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.PlayArrow, null)
-                    Column(Modifier.weight(1f)) { Text("RESUME", style = MaterialTheme.typography.labelSmall); Text("Cardiology · 12 / 40", style = MaterialTheme.typography.titleMedium) }
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
-                }
-            }
-        }
         itemsIndexed(groups) { i, g ->
             val open = g.name in expanded; val tone = LocalOsler.current.tones.of(g.tone)
             HairlineCard(Modifier.stagger(i)) {

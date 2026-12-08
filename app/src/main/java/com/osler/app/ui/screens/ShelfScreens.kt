@@ -9,6 +9,7 @@ import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -17,39 +18,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.osler.app.data.Sample
+import com.osler.app.data.PackStore
+import com.osler.app.data.Tone
 import com.osler.app.ui.components.*
 
-/** Shelf / Home. Hero resume card, stat tiles, shelf preview, focus areas. */
+/** Shelf / Home. Hero resume card, shelf preview, focus areas. */
 @Composable
 fun ShelfScreen(onResume: () -> Unit, onImport: () -> Unit, onOpenBank: () -> Unit, empty: Boolean = false) {
-    if (empty) { EmptyShelf(onImport); return }
+    val context = LocalContext.current
+    val packs = remember { PackStore(context).installedPacks() }
+    if (empty || packs.isEmpty()) { EmptyShelf(onImport); return }
     TopLevelScreen("Good evening", eyebrow = "Tue 8 Dec", top = { BrandBar(onImport) }) {
         item { ResumeHero(Modifier.stagger(0), onResume) }
-        item {
-            Row(Modifier.stagger(1), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile("7", "Day streak", Modifier.weight(1f)); StatTile("46", "Done today", Modifier.weight(1f)); StatTile("74%", "Accuracy", Modifier.weight(1f))
-            }
-        }
         item { SectionHeader("Shelf", Modifier.padding(top = 12.dp), "See all", onOpenBank) }
-        items2(Sample.resources.take(2)) { i, r -> NavRow(r.icon, r.tone, r.name, r.detail, onOpenBank, Modifier.stagger(i + 2)) }
-        item { SectionHeader("Focus areas", Modifier.padding(top = 12.dp)) }
-        item {
-            val t = com.osler.app.ui.theme.LocalOsler.current.tones
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(Triple("Pharm", 55, t.amber), Triple("Neuro", 62, t.violet), Triple("Renal", 70, t.blue)).forEach { (n, p, c) ->
-                    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-                        Row(Modifier.height(44.dp).padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                            Box(Modifier.size(8.dp).background(c, androidx.compose.foundation.shape.CircleShape))
-                            Text(n, style = MaterialTheme.typography.labelLarge); Text("$p%", style = MaterialTheme.typography.labelLarge, color = c)
-                        }
-                    }
-                }
-            }
-        }
+        items2(packs.take(2)) { i, p -> NavRow(Icons.Rounded.MonitorHeart, Tone.Teal, p.title, p.type, onOpenBank, Modifier.stagger(i + 2)) }
     }
 }
 

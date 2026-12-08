@@ -81,10 +81,12 @@ fun OslerTheme(settings: AppSettings, content: @Composable () -> Unit) {
         ThemeMode.Dark, ThemeMode.Black -> true
         ThemeMode.System -> systemDark
     }
+    // Dynamic color (Material You) from the wallpaper, when the user opted in via Settings.
+    val dynamic = if (settings.dynamicColor) dynamicColor() else null
     val scheme = when {
         settings.mode == ThemeMode.Black -> blackScheme(a)
-        dark -> darkScheme(a)
-        else -> lightScheme(a)
+        dark -> dynamic ?: darkScheme(a)
+        else -> dynamic ?: lightScheme(a)
     }
     val extras = when {
         settings.mode == ThemeMode.Black -> OslerExtras(DarkTones, c(0xFF0A0D0E), c(0xFF2A3135), 0.dp, true) // AMOLED: flat

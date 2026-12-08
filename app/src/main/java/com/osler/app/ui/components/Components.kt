@@ -63,8 +63,8 @@ fun HairlineCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, p
     val color = MaterialTheme.colorScheme.surfaceContainerLow
     if (onClick != null) {
         val haptic = rememberHaptic()
-        Surface({ haptic(Tick.Select); onClick() }, m, shape = MaterialTheme.shapes.medium, color = color, border = border) { Column(Modifier.padding(padding), content = content) }
-    } else Surface(m, shape = MaterialTheme.shapes.medium, color = color, border = border) { Column(Modifier.padding(padding), content = content) }
+        Surface({ haptic(Tick.Select); onClick() }, m, shape = RoundedCornerShape(16.dp), color = color, border = border) { Column(Modifier.padding(padding), content = content) }
+    } else Surface(m, shape = RoundedCornerShape(16.dp), color = color, border = border) { Column(Modifier.padding(padding), content = content) }
 }
 
 @Composable
