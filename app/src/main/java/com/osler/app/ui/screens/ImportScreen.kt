@@ -9,7 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
+import com.osler.app.ui.components.OslerIcons as Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Info
@@ -73,6 +73,7 @@ fun ImportScreen(
     onOpenMore: () -> Unit = onBack,
     onOpenPack: (String) -> Unit = {},
     onOpenVisualDx: (String) -> Unit = {},
+    onOpenDrugs: (String) -> Unit = onOpenPack,
 ) {
     var step by remember { mutableStateOf(Step.Pick) }
     var outcomes by remember { mutableStateOf<List<ImportOutcome>>(emptyList()) }
@@ -174,7 +175,7 @@ fun ImportScreen(
         }
         when (step) {
             Step.Done -> {
-                val (label, action) = adaptiveImportAction(context, outcomes.filter { it.ok }, onOpenQBank, onOpenLibrary, onOpenShelf, onOpenMore, onOpenPack, onOpenVisualDx)
+                val (label, action) = adaptiveImportAction(context, outcomes.filter { it.ok }, onOpenQBank, onOpenLibrary, onOpenShelf, onOpenMore, onOpenPack, onOpenVisualDx, onOpenDrugs)
                 ActionDock(label, action, "Shelf", onOpenShelf)
             }
             Step.Error -> ActionDock("Try again", { step = Step.Pick }, "Back", onBack)
@@ -417,6 +418,7 @@ private fun adaptiveImportAction(
     onOpenMore: () -> Unit,
     onOpenPack: (String) -> Unit,
     onOpenVisualDx: (String) -> Unit,
+    onOpenDrugs: (String) -> Unit,
 ): Pair<String, () -> Unit> {
     if (ok.isEmpty()) return "Shelf" to onOpenShelf
     val packs = ok.mapNotNull { it.pack }
@@ -446,7 +448,9 @@ private fun adaptiveImportAction(
             if (vdx != null) "Open VisualDx" to { onOpenVisualDx(vdx.folderName) } else "Open VisualDx" to onOpenMore
         }
         kinds.all { it == "library" } -> {
-            if (single != null) "Open ${single.title.take(28)}" to { onOpenPack(single.folderName) } else "Open Library" to onOpenLibrary
+            if (single != null) "Open ${single.title.take(28)}" to {
+                if (isDrug(single)) onOpenDrugs(single.folderName) else onOpenPack(single.folderName)
+            } else "Open Library" to onOpenLibrary
         }
         kinds.all { it == "flashcards" } -> "Open Shelf" to onOpenShelf
         kinds.any { it == "qbank" } -> "Open QBank" to onOpenQBank

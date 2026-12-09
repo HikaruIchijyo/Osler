@@ -16,6 +16,18 @@ data class LibraryEntry(val id: Int, val name: String, val docId: Int?, val dept
 /** One article / note from a library pack. */
 data class LibraryDoc(val id: Int, val title: String, val body: String)
 
+/** One chapter (drug list) in a Lexi-style reference database. */
+data class DrugChapter(val id: Int, val title: String, val docCount: Int)
+
+/** One drug or reference document inside a Lexi-style database. */
+data class DrugEntry(val id: Int, val title: String, val chapterId: Int)
+
+/** A labelled block of a drug monograph. */
+data class DrugSection(val label: String, val body: String)
+
+/** A parsed drug monograph, ready for the reader. */
+data class DrugMonograph(val id: Int, val title: String, val chapter: String, val sections: List<DrugSection>)
+
 /** One flashcard, already detached from SQLite. */
 data class Flashcard(
     val id: Int,
@@ -396,6 +408,173 @@ class PackRepository(context: Context) {
         out
     } ?: emptyList()
 
+    /** True when the pack is a Lexi-style drug database (`chapter` + `document` + `field`). */
+    fun isLexiDatabase(pack: PackInfo): Boolean = withDb(pack) { db ->
+        tableName(db, "document") != null && tableName(db, "field") != null && tableName(db, "chapter") != null
+    } ?: false
+
+    /** Chapters with document counts, primary (biggest) list first. */
+    fun drugChapters(pack: PackInfo): List<DrugChapter> = withDb(pack) { db ->
+        val chapter = tableName(db, "chapter") ?: return@withDb emptyList<DrugChapter>()
+        val out = mutableListOf<DrugChapter>()
+        db.rawQuery(
+            """
+            SELECT c.id, c.title, (SELECT COUNT(*) FROM "document" d WHERE d.chapter_id = c.id)
+            FROM "$chapter" c
+            ORDER BY 3 DESC, c.id
+            """.trimIndent(),
+            null,
+        ).use { c ->
+            while (c.moveToNext()) out += DrugChapter(c.getInt(0), cleanHtml(c.getString(1)), c.getInt(2))
+        }
+        out
+    } ?: emptyList()
+
+    /** The chapter holding the main drug list: the one with the most documents. */
+    fun primaryDrugChapter(pack: PackInfo): DrugChapter? = drugChapters(pack).firstOrNull { it.docCount > 0 }
+
+    /** Drugs in one chapter. `letter` null lists everything; '#' lists titles that don't start with a letter. */
+    fun drugs(pack: PackInfo, chapterId: Int, letter: Char? = null): List<DrugEntry> = withDb(pack) { db ->
+        val document = tableName(db, "document") ?: return@withDb emptyList<DrugEntry>()
+        val out = mutableListOf<DrugEntry>()
+        val letterArg = letter?.uppercaseChar()
+        val sql = when {
+            letterArg == null -> "SELECT id, title, chapter_id FROM \"$document\" WHERE chapter_id = ? ORDER BY title COLLATE NOCASE"
+            letterArg == '#' -> "SELECT id, title, chapter_id FROM \"$document\" WHERE chapter_id = ? AND title NOT GLOB '[A-Za-z]*' ORDER BY title COLLATE NOCASE"
+            else -> "SELECT id, title, chapter_id FROM \"$document\" WHERE chapter_id = ? AND (title LIKE ? OR title LIKE ?) ORDER BY title COLLATE NOCASE"
+        }
+        val args = when {
+            letterArg == null || letterArg == '#' -> arrayOf(chapterId.toString())
+            else -> arrayOf(chapterId.toString(), "$letterArg%", "${letterArg.lowercaseChar()}%")
+        }
+        db.rawQuery(sql, args).use { c ->
+            while (c.moveToNext()) out += DrugEntry(c.getInt(0), cleanHtml(c.getString(1)), c.getInt(2))
+        }
+        out
+    } ?: emptyList()
+
+    /** Searches drug titles and index terms across every chapter that holds documents. */
+    fun searchDrugs(pack: PackInfo, query: String, limit: Int = 80): List<DrugEntry> = withDb(pack) { db ->
+        if (query.isBlank()) return@withDb emptyList<DrugEntry>()
+        val document = tableName(db, "document") ?: return@withDb emptyList<DrugEntry>()
+        val like = "%${query.trim()}%"
+        val prefix = "${query.trim()}%"
+        val out = mutableListOf<DrugEntry>()
+        val indexItem = tableName(db, "indexitem")
+        val link = tableName(db, "indexitem_document")
+        if (indexItem != null && link != null) {
+            val sql = """
+                SELECT DISTINCT d.id, d.title, d.chapter_id
+                FROM "$document" d
+                LEFT JOIN "$link" l ON l.document_id = d.id
+                LEFT JOIN "$indexItem" i ON i.id = l.indexitem_id
+                WHERE d.title LIKE ? OR i.name LIKE ?
+                ORDER BY CASE WHEN d.title LIKE ? THEN 0 ELSE 1 END, d.title COLLATE NOCASE
+                LIMIT ?
+            """.trimIndent()
+            db.rawQuery(sql, arrayOf(like, like, prefix, limit.toString())).use { c ->
+                while (c.moveToNext()) out += DrugEntry(c.getInt(0), cleanHtml(c.getString(1)), c.getInt(2))
+            }
+        } else {
+            db.rawQuery(
+                "SELECT id, title, chapter_id FROM \"$document\" WHERE title LIKE ? ORDER BY CASE WHEN title LIKE ? THEN 0 ELSE 1 END, title COLLATE NOCASE LIMIT ?",
+                arrayOf(like, prefix, limit.toString()),
+            ).use { c ->
+                while (c.moveToNext()) out += DrugEntry(c.getInt(0), cleanHtml(c.getString(1)), c.getInt(2))
+            }
+        }
+        out
+    } ?: emptyList()
+
+    /**
+     * Reads one drug monograph. Lexi-Drugs keeps the whole monograph in one `fieldtype_id = 14`
+     * row as a run of `<div id="…">` sections; other Lexi products store one row per section, so
+     * both layouts are supported and labelled from `viewfield`.
+     */
+    fun drugMonograph(pack: PackInfo, docId: Int): DrugMonograph? = withDb(pack) { db ->
+        val document = tableName(db, "document") ?: return@withDb null
+        val field = tableName(db, "field") ?: return@withDb null
+        var title = ""
+        var chapterName = ""
+        val chapter = tableName(db, "chapter")
+        if (chapter != null) {
+            db.rawQuery(
+                "SELECT d.title, IFNULL(c.title, '') FROM \"$document\" d LEFT JOIN \"$chapter\" c ON c.id = d.chapter_id WHERE d.id = ? LIMIT 1",
+                arrayOf(docId.toString()),
+            ).use { c -> if (c.moveToFirst()) { title = cleanHtml(c.getString(0)); chapterName = cleanHtml(c.getString(1)) } }
+        } else {
+            db.rawQuery("SELECT title FROM \"$document\" WHERE id = ? LIMIT 1", arrayOf(docId.toString())).use { c ->
+                if (c.moveToFirst()) title = cleanHtml(c.getString(0))
+            }
+        }
+        val fields = mutableListOf<Pair<Int, String>>()
+        db.rawQuery("SELECT fieldtype_id, content FROM \"$field\" WHERE document_id = ? ORDER BY fieldtype_id", arrayOf(docId.toString())).use { c ->
+            while (c.moveToNext()) {
+                val content = c.getString(1).orEmpty()
+                if (content.isNotBlank()) fields += c.getInt(0) to content
+            }
+        }
+        if (fields.isEmpty() && title.isBlank()) return@withDb null
+        val labels = viewFieldLabels(db)
+        val labelsByType = viewFieldSequences(db)
+
+        val whole = fields.firstOrNull { it.first == 14 && it.second.length > 2000 }
+        val divSections = whole?.let { parseDivSections(it.second) }.orEmpty()
+        val sections = mutableListOf<Pair<Int, DrugSection>>()
+        if (divSections.size > 1) {
+            divSections.forEachIndexed { index, (divId, html) ->
+                val body = cleanHtml(html)
+                if (body.isBlank()) return@forEachIndexed
+                if (divId == "nam" && body.equals(title, ignoreCase = true)) return@forEachIndexed
+                val label = drugFieldLabels[divId] ?: labelFor(divId)
+                sections += (drugFieldSequence[divId] ?: (500 + index)) to DrugSection(label, body)
+            }
+        } else {
+            fields.forEach { (typeId, raw) ->
+                val body = cleanHtml(raw)
+                if (body.isBlank()) return@forEach
+                val divId = parseDivSections(raw).firstOrNull()?.first
+                val label = labels[typeId].orEmpty().ifBlank {
+                    divId?.let { drugFieldLabels[it] ?: labelFor(it) } ?: labelFor("field$typeId")
+                }
+                if (typeId == 14 && body.equals(title, ignoreCase = true)) return@forEach
+                val order = labelsByType[typeId] ?: (divId?.let { drugFieldSequence[it] } ?: (500 + typeId))
+                sections += order to DrugSection(label, body)
+            }
+        }
+        if (sections.isEmpty()) return@withDb DrugMonograph(docId, title, chapterName, emptyList())
+        DrugMonograph(docId, title, chapterName, sections.sortedBy { it.first }.map { it.second })
+    }
+
+    private fun parseDivSections(html: String): List<Pair<String, String>> {
+        val matches = divIdRx.findAll(html).toList()
+        if (matches.isEmpty()) return listOf("content" to html)
+        return matches.mapIndexed { i, m ->
+            val start = m.range.last + 1
+            val end = if (i + 1 < matches.size) matches[i + 1].range.first else html.length
+            m.groupValues[1] to html.substring(start, end)
+        }
+    }
+
+    private fun labelFor(key: String): String {
+        val cleaned = key.replace('-', ' ').replace('_', ' ').replace(Regex("(?i)list$"), "").trim()
+        if (cleaned.isBlank()) return key
+        return cleaned.split(' ').joinToString(" ") { word ->
+            if (word.isEmpty()) word else word[0].uppercaseChar() + word.drop(1)
+        }
+    }
+
+    private fun viewFieldSequences(db: SQLiteDatabase): Map<Int, Int> {
+        val viewfield = tableName(db, "viewfield") ?: return emptyMap()
+        val out = mutableMapOf<Int, Int>()
+        runCatching {
+            db.rawQuery("SELECT fieldtype_id, sequence FROM \"$viewfield\"", null).use { c ->
+                while (c.moveToNext()) out.putIfAbsent(c.getInt(0), c.getInt(1))
+            }
+        }
+        return out
+    }
+
     private fun viewFieldLabels(db: SQLiteDatabase): Map<Int, String> {
         val viewfield = tableName(db, "viewfield") ?: return emptyMap()
         val out = mutableMapOf<Int, String>()
@@ -466,6 +645,150 @@ class PackRepository(context: Context) {
 
 private fun SQLiteDatabase.count(table: String): Int =
     rawQuery("SELECT COUNT(*) FROM $table", null).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+
+private val divIdRx = Regex("(?i)<div\\b[^>]*\\bid\\s*=\\s*[\"']([A-Za-z0-9_-]+)[\"'][^>]*>")
+
+/** Lexi-Drugs section labels, keyed by the `div id` used in the monograph HTML. */
+private val drugFieldLabels: Map<String, String> = mapOf(
+    "nam" to "Drug Name",
+    "synlist" to "Synonyms",
+    "geq" to "Generic Available (US)",
+    "pro" to "Pronunciation",
+    "ivd" to "Index Terms",
+    "fbnlist" to "Brand Names: US",
+    "canbnlist" to "Brand Names: Canada",
+    "ubnlist" to "Brand Names: International",
+    "prrlist" to "Pharmacologic Category",
+    "spa" to "Special Alerts",
+    "black-box-warn" to "ALERT: US Boxed Warning",
+    "war" to "Warnings/Precautions",
+    "add-pediatric-warn-info" to "Warnings: Additional Pediatric Considerations",
+    "mst" to "Medication Safety Issues",
+    "doa" to "Dosing: Adult",
+    "doe" to "Dosing: Older Adult",
+    "dop" to "Dosing: Pediatric",
+    "dora" to "Dosing: Altered Kidney Function: Adult",
+    "dorp" to "Dosing: Altered Kidney Function: Pediatric",
+    "doha" to "Dosing: Hepatic Impairment: Adult",
+    "dohp" to "Dosing: Hepatic Impairment: Pediatric",
+    "doo" to "Dosing: Obesity: Adult",
+    "dot" to "Dosing: Adjustment for Toxicity: Adult",
+    "dosfc" to "Dosing: Chemotherapy Regimens",
+    "drug-shortages" to "Drug Shortages",
+    "use" to "Use: Labeled Indications",
+    "off-label" to "Use: Off-Label: Adult",
+    "use-lvl-evidence" to "Level of Evidence Definitions",
+    "unsupported-uses-nested" to "Use: Unsupported: Adult",
+    "uso" to "Use: Off-Label",
+    "cpg" to "Clinical Practice Guidelines",
+    "reg" to "Regimen",
+    "regimen-use" to "Regimen Use",
+    "coi" to "Contraindications",
+    "aor" to "Administration: Oral",
+    "aim" to "Administration: IM",
+    "aiv" to "Administration: IV",
+    "adi" to "Administration: Injectable Detail",
+    "ain" to "Administration: Inhalation",
+    "ato" to "Administration: Topical",
+    "aot" to "Administration: Other",
+    "asq" to "Administration: Subcutaneous",
+    "aet" to "Administration: Endotracheal",
+    "aedl" to "Administration: Epidural",
+    "aia" to "Administration: Intra-arterial",
+    "aic" to "Administration: Intracavernous",
+    "aidrm" to "Administration: Intradermal",
+    "ainl" to "Administration: Intranasal",
+    "aio" to "Administration: Intraosseous",
+    "ait" to "Administration: Intrathecal",
+    "avg" to "Administration: Intravaginal",
+    "avt" to "Administration: Intravitreal",
+    "aoc" to "Administration: Ophthalmic",
+    "aop" to "Administration: Otic",
+    "arct" to "Administration: Rectal",
+    "admp" to "Administration: Pediatric",
+    "clob" to "Administration",
+    "str" to "Preparation for Administration: Adult",
+    "strp" to "Preparation for Administration: Pediatric",
+    "rfs" to "Storage/Stability",
+    "iv_compatibility" to "IV Compatibility",
+    "foc" to "Dosage Forms: US",
+    "foi" to "Dosage Forms Considerations",
+    "dinfoc" to "Dosage Forms Considerations",
+    "prod-avail" to "Product Availability",
+    "uica" to "Usual Infusion Concentrations: Adult",
+    "uicp" to "Usual Infusion Concentrations: Pediatric",
+    "mop" to "Monitoring Parameters",
+    "rer" to "Reference Range",
+    "csi" to "Nursing Physical Assessment/Monitoring",
+    "mpu" to "Drug Interactions: Metabolism/Transport Effects",
+    "die" to "Drug Interactions: Avoid Concomitant Use",
+    "sts" to "Drug Interactions: Increased Effect/Toxicity",
+    "dde" to "Drug Interactions: Decreased Effect",
+    "fee" to "Food Interactions",
+    "cyt" to "Test Interactions",
+    "genereqlist" to "Gene Testing Required",
+    "generecmdlist" to "Gene Testing Recommended",
+    "geneconsdrlist" to "Gene Testing May Be Considered",
+    "goilist-ext" to "Genes of Interest",
+    "adr" to "Adverse Reactions",
+    "arsc" to "Adverse Reactions (Significant): Considerations",
+    "pha" to "Mechanism of Action",
+    "phk" to "Pharmacokinetics (Adult Data Unless Noted)",
+    "phksp" to "Pharmacokinetics: Additional Considerations",
+    "remcmp" to "REMS Components",
+    "fc-rems" to "REMS Programs",
+    "accres" to "Prescribing and Access Restrictions",
+    "rep_considerations" to "Reproductive Considerations",
+    "spg" to "Pregnancy Considerations",
+    "cbr" to "Breastfeeding Considerations",
+    "brc" to "Older Adult Considerations",
+    "hazard" to "Hazardous Drugs Handling Considerations",
+    "ves" to "Vesicant/Extravasation Risk",
+    "vap" to "Allergy and Idiosyncratic Reactions",
+    "meg" to "Medication Guide and/or Vaccine Information Statement (VIS)",
+    "pai" to "Patient Counseling Points",
+    "calclist" to "Calculations",
+    "dud" to "Dental Use",
+    "drv" to "Dental: Local Anesthetic/Vasoconstrictor Precautions",
+    "dcf" to "Dental Health Professional Considerations",
+    "edt" to "Dental: Effects on Dental Treatment",
+    "eob" to "Dental: Effects on Bleeding",
+    "dic" to "Dietary Considerations",
+    "tia" to "Additional Information",
+    "rftlist" to "Related Information",
+    "thclist" to "Chemotherapy Regimens",
+    "emp" to "Oncology: Emetic Potential",
+    "lrvdt" to "Controlled Substance",
+    "aptlist" to "Related Drugs",
+    "fda-date" to "FDA Approval Date",
+    "pri" to "Pricing",
+    "internal-comment" to "Internal Comment",
+    "sec_xr" to "Cross References",
+)
+
+/** Reading order of Lexi-Drugs sections; unknown ids fall after these. */
+private val drugFieldSequence: Map<String, Int> = mapOf(
+    "nam" to 0, "synlist" to 1, "pro" to 2, "fbnlist" to 3, "canbnlist" to 4, "prrlist" to 5,
+    "drug-shortages" to 6, "spa" to 7, "black-box-warn" to 8, "use" to 9, "off-label" to 10,
+    "use-lvl-evidence" to 11, "unsupported-uses-nested" to 12, "uso" to 13, "cpg" to 14,
+    "doa" to 15, "doe" to 16, "dop" to 17, "dora" to 18, "dorp" to 19, "doha" to 20, "dohp" to 21,
+    "doo" to 22, "dot" to 23, "dosfc" to 24, "coi" to 25, "war" to 26,
+    "add-pediatric-warn-info" to 27, "mst" to 28, "remcmp" to 29, "fc-rems" to 30, "accres" to 31,
+    "meg" to 32, "aor" to 33, "aim" to 34, "aiv" to 35, "adi" to 36, "ain" to 37, "ato" to 38,
+    "aot" to 39, "asq" to 40, "aet" to 41, "aedl" to 42, "aia" to 43, "aic" to 44, "aidrm" to 45,
+    "ainl" to 46, "aio" to 47, "ait" to 48, "avg" to 49, "avt" to 50, "aoc" to 51, "aop" to 52,
+    "arct" to 53, "admp" to 54, "clob" to 55, "uica" to 56, "uicp" to 57, "str" to 58, "strp" to 59,
+    "rfs" to 60, "iv_compatibility" to 61, "foc" to 62, "foi" to 63, "dinfoc" to 64,
+    "prod-avail" to 65, "geq" to 66, "pha" to 67, "phk" to 68, "phksp" to 69, "mop" to 70,
+    "csi" to 71, "rer" to 72, "mpu" to 73, "die" to 74, "sts" to 75, "dde" to 76, "fee" to 77,
+    "cyt" to 78, "genereqlist" to 79, "generecmdlist" to 80, "geneconsdrlist" to 81,
+    "goilist-ext" to 82, "adr" to 83, "arsc" to 84, "hazard" to 85, "ves" to 86, "pai" to 87,
+    "emp" to 88, "dic" to 89, "rep_considerations" to 90, "spg" to 91, "cbr" to 92, "vap" to 93,
+    "brc" to 94, "tia" to 95, "rftlist" to 96, "thclist" to 97, "calclist" to 98, "dud" to 99,
+    "drv" to 100, "dcf" to 101, "edt" to 102, "eob" to 103, "reg" to 104, "regimen-use" to 105,
+    "aptlist" to 106, "ubnlist" to 107, "fda-date" to 108, "lrvdt" to 109, "pri" to 110,
+    "ivd" to 111, "internal-comment" to 200,
+)
 
 private val tagRx = Regex("<[^>]*>")
 private val brRx = Regex("(?i)<br\\s*/?>")

@@ -25,7 +25,7 @@ data class AppSettings(
     val reduceMotion: Boolean = false,
     /** 0 = Clinical (serif, roomy), 1 = Compact (dense list, faster scanning). */
     val qbankStyle: Int = 0,
-    /** 0 = Rounded, 1 = Outlined, 2 = Filled, 3 = Lucide. */
+    /** 0 = Rounded, 1 = Outlined, 2 = Filled, 3 = Sharp, 4 = Lucide. */
     val iconStyle: Int = 0,
 )
 
@@ -81,6 +81,8 @@ private fun blackScheme(a: Accent) = darkScheme(a).copy(
 
 @Composable
 fun OslerTheme(settings: AppSettings, content: @Composable () -> Unit) {
+    // Keep the icon-style mirror in sync before anything reads an icon during this composition.
+    com.osler.app.ui.components.IconStyle.current = settings.iconStyle
     val a = Accents[settings.accent.coerceIn(Accents.indices)]
     val systemDark = isSystemInDarkTheme()
     val dark = when (settings.mode) {

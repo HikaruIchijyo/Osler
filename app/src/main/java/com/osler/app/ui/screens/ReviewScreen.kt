@@ -2,7 +2,7 @@ package com.osler.app.ui.screens
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
+import com.osler.app.ui.components.OslerIcons as Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Replay

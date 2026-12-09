@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
+import com.osler.app.ui.components.OslerIcons as Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Tune
@@ -25,7 +25,7 @@ import com.osler.app.ui.theme.*
 private val ThemeModeOptions = listOf(ThemeMode.Light, ThemeMode.Dark, ThemeMode.System, ThemeMode.Black)
 private val ThemeModeLabels = listOf("Light", "Dark", "System", "AMOLED")
 private val BankStyleLabels = listOf("Clinical", "Compact", "Focus")
-private val IconStyleLabels = listOf("Rounded", "Outlined", "Filled", "Sharp")
+private val IconStyleLabels = listOf("Rounded", "Outlined", "Filled", "Sharp", "Lucide")
 
 @Composable
 fun SettingsScreen(
@@ -53,7 +53,16 @@ fun SettingsScreen(
                 }
                 Text("Icons", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.labelLarge)
                 Text("Choose icon style used across Osler.", Modifier.padding(top = 2.dp, bottom = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Segmented(IconStyleLabels, s.iconStyle.coerceIn(0, 3)) { onChange(s.copy(iconStyle = it)) }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IconStyleLabels.chunked(3).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { label ->
+                                val i = IconStyleLabels.indexOf(label)
+                                FilterPill(label, s.iconStyle.coerceIn(0, 4) == i) { onChange(s.copy(iconStyle = i)) }
+                            }
+                        }
+                    }
+                }
             }
         }
 

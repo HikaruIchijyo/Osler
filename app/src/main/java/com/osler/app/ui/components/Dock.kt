@@ -5,12 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoStories
-import androidx.compose.material.icons.rounded.Calculate
-import androidx.compose.material.icons.rounded.Checklist
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.MoreHoriz
+import com.osler.app.ui.components.OslerIcons as Icons
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -28,12 +23,12 @@ import com.osler.app.ui.theme.LocalIconStyle
 import com.osler.app.ui.theme.LocalOsler
 
 /** The five top-level destinations. Library has its own route so it never clashes with `library/{folder}`. */
-enum class TopDest(val route: String, val label: String, val icon: ImageVector) {
-    Shelf("shelf", "Home", Icons.Rounded.Home),
-    Library("libhome", "Library", Icons.Rounded.AutoStories),
-    QBank("qbank", "Q-Bank", Icons.Rounded.Checklist),
-    Tools("tools", "Tools", Icons.Rounded.Calculate),
-    More("more", "More", Icons.Rounded.MoreHoriz),
+enum class TopDest(val route: String, val label: String) {
+    Shelf("shelf", "Home"),
+    Library("libhome", "Library"),
+    QBank("qbank", "Q-Bank"),
+    Tools("tools", "Tools"),
+    More("more", "More"),
 }
 
 private fun TopDest.iconFor(style: Int): ImageVector = when (this) {

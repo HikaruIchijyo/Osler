@@ -42,6 +42,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 private object Routes {
     const val Bank = "bank/{folder}"
     const val Library = "library/{folder}"
+    const val Drugs = "drugs/{folder}"
+    const val Drug = "drug/{folder}/{docId}"
     const val Reader = "reader/{folder}/{docId}"
     const val Flashcards = "flashcards/{folder}"
     const val DueFlashcards = "flashcards-review"
@@ -191,6 +193,15 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                         val docId = entry.arguments?.getString("docId")?.toIntOrNull() ?: 0
                         ReaderScreen(folder, docId) { nav.popBackStack() }
                     }
+                    composable(Routes.Drugs) { entry ->
+                        val folder = entry.arguments?.getString("folder").orEmpty()
+                        DrugsScreen(folder, { nav.popBackStack() }) { docId -> nav.navigate("drug/$folder/$docId") }
+                    }
+                    composable(Routes.Drug) { entry ->
+                        val folder = entry.arguments?.getString("folder").orEmpty()
+                        val docId = entry.arguments?.getString("docId")?.toIntOrNull() ?: 0
+                        DrugMonographScreen(folder, docId) { nav.popBackStack() }
+                    }
                     composable(Routes.Flashcards) { entry ->
                         val folder = entry.arguments?.getString("folder").orEmpty()
                         FlashcardScreen(folder) { nav.popBackStack() }
@@ -209,7 +220,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onReview = { nav.navigate("review/0") },
                             onFlashcards = { nav.navigate(Routes.DueFlashcards) },
                             onOpenVisualDx = { nav.navigate("visualdx/$it") },
-                            onOpenDrugs = { nav.navigate("library/$it") },
+                            onOpenDrugs = { nav.navigate("drugs/$it") },
                         )
                     }
                     composable(Routes.VisualDx) { entry ->
@@ -249,6 +260,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onOpenMore = { nav.popBackStack(); importUris = emptyList(); go(TopDest.More) },
                             onOpenPack = { folder -> nav.popBackStack(); importUris = emptyList(); nav.navigate("library/$folder") },
                             onOpenVisualDx = { folder -> nav.popBackStack(); importUris = emptyList(); nav.navigate("visualdx/$folder") },
+                            onOpenDrugs = { folder -> nav.popBackStack(); importUris = emptyList(); nav.navigate("drugs/$folder") },
                         )
                     }
                 }

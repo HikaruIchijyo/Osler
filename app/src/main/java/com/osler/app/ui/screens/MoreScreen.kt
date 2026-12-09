@@ -1,7 +1,7 @@
 package com.osler.app.ui.screens
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
+import com.osler.app.ui.components.OslerIcons as Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Medication
