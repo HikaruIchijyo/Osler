@@ -11,7 +11,7 @@ object AppIcons {
     fun library(style: Int): ImageVector = OslerIcons.Rounded.LibraryBooks
     fun menuBook(style: Int): ImageVector = OslerIcons.Rounded.MenuBook
     fun tools(style: Int): ImageVector = OslerIcons.Rounded.Calculate
-    fun more(style: Int): ImageVector = OslerIcons.Rounded.Dashboard
+    fun more(style: Int): ImageVector = OslerIcons.Rounded.MoreHoriz
     fun cards(style: Int): ImageVector = OslerIcons.Rounded.Style
     fun search(style: Int): ImageVector = OslerIcons.Rounded.Search
     fun close(style: Int): ImageVector = OslerIcons.Rounded.Close

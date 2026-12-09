@@ -47,14 +47,19 @@ fun Modifier.tap(role: Role = Role.Button, tick: Tick = Tick.Select, onClick: ()
     return this.clickable(role = role) { haptic(tick); onClick() }
 }
 
-/** List entry stagger: 40ms per index, 240ms (140ms reduced). */
+/** List entry stagger: 40ms per index, 240ms. Skipped entirely when Reduce motion is on. */
 @Composable
 fun Modifier.stagger(index: Int): Modifier {
     val reduced = LocalReducedMotion.current
-    var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay(index * 40L); shown = true }
-    val a by animateFloatAsState(if (shown) 1f else 0f, tween(if (reduced) 140 else 240), label = "stagger")
-    return graphicsLayer { alpha = a; if (!reduced) translationY = (1 - a) * 12.dp.toPx() }
+    var shown by remember { mutableStateOf(reduced) }
+    LaunchedEffect(reduced) {
+        if (reduced) { shown = true } else { delay(index * 40L); shown = true }
+    }
+    val a by animateFloatAsState(if (shown || reduced) 1f else 0f, tween(if (reduced) 0 else 240), label = "stagger")
+    return graphicsLayer {
+        alpha = if (reduced) 1f else a
+        if (!reduced) translationY = (1 - a) * 12.dp.toPx()
+    }
 }
 
 // ---------- Surfaces ----------
@@ -228,8 +233,12 @@ fun FilterPill(text: String, selected: Boolean, onClick: () -> Unit) {
 fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     val haptic = rememberHaptic()
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Switch) { haptic(Tick.Select); onChange(!checked) }, Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.bodyLarge)
-        Switch(checked, null, colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary, checkedThumbColor = MaterialTheme.colorScheme.onPrimary))
+        Text(label, Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.bodyLarge)
+        Switch(
+            checked = checked,
+            onCheckedChange = { haptic(Tick.Select); onChange(it) },
+            colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary, checkedThumbColor = MaterialTheme.colorScheme.onPrimary),
+        )
     }
 }
 

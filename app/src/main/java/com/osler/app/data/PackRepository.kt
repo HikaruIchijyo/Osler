@@ -245,16 +245,31 @@ class PackRepository(context: Context) {
         if (toc != null) {
             val cols = columns(db, toc).map { it.lowercase() }.toSet()
             val hasParent = "parentid" in cols
-            val where = if (hasParent) "WHERE IFNULL(parentId, 0) = ?" else ""
-            val args = if (hasParent) arrayOf(parentId.toString()) else null
             val order = if ("section" in cols) "section, id" else "id"
-            db.rawQuery("SELECT id, name, docId FROM \"$toc\" $where ORDER BY $order", args).use { c ->
-                while (c.moveToNext()) {
-                    val docId = if (c.isNull(2)) null else c.getInt(2).takeIf { it > 0 }
-                    out += LibraryEntry(c.getInt(0), cleanHtml(c.getString(1)), docId, 0)
+            fun readToc(where: String, args: Array<String>?): List<LibraryEntry> {
+                val items = mutableListOf<LibraryEntry>()
+                db.rawQuery("SELECT id, name, docId FROM \"$toc\" $where ORDER BY $order", args).use { c ->
+                    while (c.moveToNext()) {
+                        val docId = if (c.isNull(2)) null else c.getInt(2).takeIf { it > 0 }
+                        items += LibraryEntry(c.getInt(0), cleanHtml(c.getString(1)), docId, 0)
+                    }
                 }
+                return items
             }
-            return@withDb out
+            // CAST(? AS INTEGER): parentId is stored as integer in some packs (e.g. ETG) but rawQuery
+            // binds args as strings; without the cast the comparison can miss and return no rows.
+            val level = if (hasParent) {
+                readToc("WHERE CAST(IFNULL(parentId, 0) AS INTEGER) = CAST(? AS INTEGER)", arrayOf(parentId.toString()))
+            } else {
+                readToc("", null)
+            }
+            val items = when {
+                level.isNotEmpty() -> level
+                // Some packs store root differently; fall back to listing everything rather than showing nothing.
+                hasParent && parentId == 0 -> readToc("", null)
+                else -> level
+            }
+            if (items.isNotEmpty()) return@withDb items
         }
         val docs = tableName(db, "Docs")
         if (docs != null) {
