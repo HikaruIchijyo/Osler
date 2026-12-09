@@ -339,11 +339,11 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
             val started = android.os.SystemClock.elapsedRealtime()
             Log.i("OslerPack", "reader $folder#$docId start")
             try {
-                kotlinx.coroutines.withTimeout(20000) {
+                val result = kotlinx.coroutines.withTimeoutOrNull(20000L) {
                     val pack = PackStore(context).find(folder)
-                        ?: return@withTimeout ReaderState.Failed("This library isn't installed on this device any more.")
+                        ?: return@withTimeoutOrNull ReaderState.Failed("This library isn't installed on this device any more.")
                     val doc = PackRepository(context).libraryDoc(pack, docId)
-                        ?: return@withTimeout ReaderState.Failed("This article isn't in the pack.")
+                        ?: return@withTimeoutOrNull ReaderState.Failed("This article isn't in the pack.")
                     // Reading a 100 000-character monograph and splitting it into sections on the main
                     // thread froze the reader on a spinner; both run here, off the UI thread.
                     val sections = parseReaderSections(doc.body)
@@ -355,10 +355,12 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
                     )
                     ReaderState.Ready(doc, sections)
                 }
-            } catch (t: kotlinx.coroutines.TimeoutCancellationException) {
-                Log.w("OslerPack", "reader $folder#$docId timed out after ${android.os.SystemClock.elapsedRealtime() - started} ms")
-                ReaderState.Failed("This article took too long to open. Try again.")
+                result ?: run {
+                    Log.w("OslerPack", "reader $folder#$docId timed out after ${android.os.SystemClock.elapsedRealtime() - started} ms")
+                    ReaderState.Failed("This article took too long to open. Try again.")
+                }
             } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
                 Log.w("OslerPack", "reader $folder#$docId failed: ${t.message}", t)
                 ReaderState.Failed(t.message?.takeIf { it.isNotBlank() } ?: "The article couldn't be read.")
             }
@@ -593,7 +595,7 @@ private fun HighlightableBody(text: String, marked: Set<String>, editing: Boolea
     }
 }
 
-private data class ReaderSection(val heading: String, val body: String)
+internal data class ReaderSection(val heading: String, val body: String)
 
 /** Longer section text is split so Compose never lays out a single 100 000-character Text. */
 private const val MAX_SECTION_CHARS = 6000
@@ -602,7 +604,7 @@ private const val MAX_SECTION_CHARS = 6000
  * Splits cleaned article text into headed sections. Runs in linear time: an earlier version used
  * repeated string concatenation, which on a 300 000-character monograph copied gigabytes of text.
  */
-private fun parseReaderSections(text: String): List<ReaderSection> {
+internal fun parseReaderSections(text: String): List<ReaderSection> {
     if (text.isBlank()) return emptyList()
     val blocks = text.replace("\r\n", "\n").split(Regex("\n{2,}"))
     val sections = mutableListOf<ReaderSection>()

@@ -23,6 +23,7 @@ import com.osler.app.data.CatalogRow
 import com.osler.app.data.DrugChapter
 import com.osler.app.data.DrugEntry
 import com.osler.app.data.DrugMonograph
+import com.osler.app.data.LibraryDoc
 import com.osler.app.data.PackCatalog
 import com.osler.app.data.PackRepository
 import com.osler.app.data.PackStore
@@ -82,8 +83,8 @@ private fun DrugLibraryScreen(folder: String, onBack: () -> Unit, onOpenDrug: (I
     var query by rememberSaveable(folder) { mutableStateOf("") }
     val q = query.trim()
 
-    val drugs by produceState<List<DrugEntry>>(emptyList(), folder, pack, activeChapter?.id, letter, q) {
-        value = if (pack == null) emptyList() else withContext(Dispatchers.IO) {
+    val drugs by produceState<List<DrugEntry>?>(null, folder, pack, activeChapter?.id, letter, q) {
+        value = if (pack == null) null else withContext(Dispatchers.IO) {
             if (q.length >= 2) repo.searchDrugs(pack, q)
             else activeChapter?.let { repo.drugs(pack, it.id, letter?.firstOrNull()) }.orEmpty()
         }
@@ -120,34 +121,39 @@ private fun DrugLibraryScreen(folder: String, onBack: () -> Unit, onOpenDrug: (I
                     }
                 }
             }
-            if (pack == null) {
-                item {
+            val list = drugs
+            when {
+                pack == null || list == null -> item {
                     Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp, color = cs.primary)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp, color = cs.primary)
+                            Text("Loading medicines…", Modifier.padding(top = 14.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                        }
                     }
                 }
-            } else if (searching) {
-                if (drugs.isEmpty()) {
-                    item { DrugEmpty("No drug matches \"$q\".") }
-                } else {
-                    item { SectionLabel("${drugs.size} result${if (drugs.size == 1) "" else "s"}") }
-                    itemsIndexed(drugs, key = { _, d -> "s-${d.id}" }) { i, d ->
+                searching -> {
+                    if (list.isEmpty()) {
+                        item { DrugEmpty("No drug matches \"$q\".") }
+                    } else {
+                        item { SectionLabel("${list.size} result${if (list.size == 1) "" else "s"}") }
+                        itemsIndexed(list, key = { _, d -> "s-${d.id}" }) { i, d ->
+                            DrugRow(d, Modifier.stagger(i)) { onOpenDrug(d.id) }
+                        }
+                    }
+                }
+                list.isEmpty() -> item { DrugEmpty("No drugs in this list for the selected filter.") }
+                else -> {
+                    item {
+                        SectionLabel(
+                            buildString {
+                                append(list.size)
+                                append(if (list.size == 1) " monograph" else " monographs")
+                            },
+                        )
+                    }
+                    itemsIndexed(list, key = { _, d -> d.id }) { i, d ->
                         DrugRow(d, Modifier.stagger(i)) { onOpenDrug(d.id) }
                     }
-                }
-            } else if (drugs.isEmpty()) {
-                item { DrugEmpty("No drugs in this list for the selected filter.") }
-            } else {
-                item {
-                    SectionLabel(
-                        buildString {
-                            append(drugs.size)
-                            append(if (drugs.size == 1) " monograph" else " monographs")
-                        },
-                    )
-                }
-                itemsIndexed(drugs, key = { _, d -> d.id }) { i, d ->
-                    DrugRow(d, Modifier.stagger(i)) { onOpenDrug(d.id) }
                 }
             }
         }
@@ -159,6 +165,7 @@ private sealed interface MonographState {
     data object Loading : MonographState
     data class Failed(val reason: String) : MonographState
     data class Ready(val monograph: DrugMonograph) : MonographState
+    data class Article(val doc: LibraryDoc, val sections: List<ReaderSection>) : MonographState
 }
 
 @Composable
@@ -173,20 +180,31 @@ fun DrugMonographScreen(folder: String, docId: Int, onBack: () -> Unit) {
             val started = android.os.SystemClock.elapsedRealtime()
             android.util.Log.i("OslerPack", "monograph $folder#$docId start")
             try {
-                kotlinx.coroutines.withTimeout(20000) {
+                val result = kotlinx.coroutines.withTimeoutOrNull(20000L) {
                     val pack = PackStore(context).find(folder)
-                        ?: return@withTimeout MonographState.Failed("This library isn't installed on this device any more.")
-                    val monograph = repo.drugMonograph(pack, docId)
-                        ?: return@withTimeout MonographState.Failed("This monograph isn't in the pack.")
-                    android.util.Log.i("OslerPack", "monograph ${pack.folderName}#$docId opened in ${android.os.SystemClock.elapsedRealtime() - started} ms (${monograph.sections.size} sections)")
-                    MonographState.Ready(monograph)
+                        ?: return@withTimeoutOrNull MonographState.Failed("This library isn't installed on this device any more.")
+                    try {
+                        val monograph = repo.drugMonograph(pack, docId)
+                        android.util.Log.i("OslerPack", "monograph ${pack.folderName}#$docId opened in ${android.os.SystemClock.elapsedRealtime() - started} ms (${monograph.sections.size} sections)")
+                        MonographState.Ready(monograph)
+                    } catch (t: Throwable) {
+                        if (t is kotlinx.coroutines.CancellationException) throw t
+                        // Not a Lexi-style drug DB (or not a monograph row): fall back to the generic library article reader.
+                        android.util.Log.w("OslerPack", "monograph lookup failed for ${pack.folderName}#$docId, falling back to article: ${t.message}")
+                        val doc = repo.libraryDoc(pack, docId)
+                        val sections = parseReaderSections(doc.body)
+                        android.util.Log.i("OslerPack", "article fallback ${pack.folderName}#$docId opened in ${android.os.SystemClock.elapsedRealtime() - started} ms (${doc.body.length} chars, ${sections.size} sections)")
+                        MonographState.Article(doc, sections)
+                    }
                 }
-            } catch (t: kotlinx.coroutines.TimeoutCancellationException) {
-                android.util.Log.w("OslerPack", "monograph $folder#$docId timed out after ${android.os.SystemClock.elapsedRealtime() - started} ms")
-                MonographState.Failed("This monograph took too long to open. Try again.")
+                result ?: run {
+                    android.util.Log.w("OslerPack", "monograph $folder#$docId timed out after ${android.os.SystemClock.elapsedRealtime() - started} ms")
+                    MonographState.Failed("This article took too long to open. Try again.")
+                }
             } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
                 android.util.Log.w("OslerPack", "monograph $folder#$docId failed: ${t.message}", t)
-                MonographState.Failed(t.message?.takeIf { it.isNotBlank() } ?: "The monograph couldn't be read.")
+                MonographState.Failed(t.message?.takeIf { it.isNotBlank() } ?: "The article couldn't be read.")
             }
         }
     }
@@ -198,11 +216,15 @@ fun DrugMonographScreen(folder: String, docId: Int, onBack: () -> Unit) {
     val key = "drug:$docId"
     var bookmarked by remember(folder, docId) { mutableStateOf(study.isBookmarked(folder, key)) }
     val ready = state as? MonographState.Ready
+    val article = state as? MonographState.Article
     val m = ready?.monograph
 
     Column(Modifier.fillMaxSize()) {
-        BackBar(m?.title?.takeIf { it.isNotBlank() } ?: "Monograph", onBack) {
-            if (m != null) {
+        BackBar(
+            m?.title?.takeIf { it.isNotBlank() } ?: article?.doc?.title?.takeIf { it.isNotBlank() } ?: "Monograph",
+            onBack,
+        ) {
+            if (m != null || article != null) {
                 RoundIconButton(
                     if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                     if (bookmarked) "Remove bookmark" else "Bookmark",
@@ -210,25 +232,81 @@ fun DrugMonographScreen(folder: String, docId: Int, onBack: () -> Unit) {
                 )
             }
         }
-        if (m == null) {
-            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                when (val s = state) {
-                    is MonographState.Failed -> HairlineCard {
-                        Text("This monograph can't be opened", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+        when (val s = state) {
+            is MonographState.Failed -> {
+                Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                    HairlineCard {
+                        Text("This article can't be opened", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
                         Text(s.reason, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                         TextButton({ attempt++ }, Modifier.padding(top = 4.dp)) { Text("Try again") }
                         TextButton(onBack) { Text("Go back") }
                     }
-                    else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                }
+                return@Column
+            }
+            is MonographState.Loading -> {
+                Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp, color = cs.primary)
-                        Text(if (slow) "Still reading this monograph…" else "Reading monograph…", Modifier.padding(top = 14.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                        Text(if (slow) "Still reading this article…" else "Reading article…", Modifier.padding(top = 14.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                         if (slow) TextButton({ attempt++ }, Modifier.padding(top = 4.dp)) { Text("Try again") }
                     }
                 }
+                return@Column
             }
-            return@Column
+            is MonographState.Article -> {
+                val doc = s.doc
+                val sections = s.sections
+                val expanded = remember(doc.id) { mutableStateMapOf<Int, Boolean>() }
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    item {
+                        HairlineCard {
+                            Text(doc.title, style = MaterialTheme.typography.headlineSmall, color = cs.onSurface)
+                            if (sections.isNotEmpty()) {
+                                Text(
+                                    "${sections.size} section${if (sections.size == 1) "" else "s"}",
+                                    Modifier.padding(top = 6.dp),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    if (doc.body.isBlank()) {
+                        item { HairlineCard { Text("This article has no text the app can read.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant) } }
+                    } else {
+                        itemsIndexed(sections, key = { i, sec -> "${doc.id}-$i-${sec.heading}" }) { i, sec ->
+                            val isExpanded = expanded[i] ?: (i == 0 || sec.heading.isBlank())
+                            HairlineCard(onClick = { expanded[i] = !isExpanded }) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(sec.heading.ifBlank { "Information" }, style = MaterialTheme.typography.titleSmall, color = cs.primary)
+                                        if (!isExpanded && sec.body.isNotBlank()) {
+                                            Text(sec.body.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().take(90), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                    Icon(if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                                }
+                                if (isExpanded && sec.body.isNotBlank()) {
+                                    Spacer(Modifier.height(8.dp))
+                                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(sec.body, style = readerBody(), color = cs.onSurface)
+                                }
+                            }
+                        }
+                    }
+                }
+                return@Column
+            }
+            is MonographState.Ready -> Unit
         }
-        val expanded = remember(m.id) { mutableStateMapOf<Int, Boolean>() }
+        val mon = (state as MonographState.Ready).monograph
+        val expanded = remember(mon.id) { mutableStateMapOf<Int, Boolean>() }
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp),
@@ -237,12 +315,12 @@ fun DrugMonographScreen(folder: String, docId: Int, onBack: () -> Unit) {
             item {
                 HairlineCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        InitialsChip(m.title.take(2).uppercase(), Tone.Teal)
+                        InitialsChip(mon.title.take(2).uppercase(), Tone.Teal)
                         Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                            Text(m.title, style = MaterialTheme.typography.headlineSmall, color = cs.onSurface)
-                            if (m.chapter.isNotBlank()) {
+                            Text(mon.title, style = MaterialTheme.typography.headlineSmall, color = cs.onSurface)
+                            if (mon.chapter.isNotBlank()) {
                                 Text(
-                                    m.chapter,
+                                    mon.chapter,
                                     Modifier.padding(top = 4.dp),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = cs.onSurfaceVariant,
@@ -253,21 +331,21 @@ fun DrugMonographScreen(folder: String, docId: Int, onBack: () -> Unit) {
                         }
                     }
                     Text(
-                        "${m.sections.size} section${if (m.sections.size == 1) "" else "s"} · tap a section to read",
+                        "${mon.sections.size} section${if (mon.sections.size == 1) "" else "s"} · tap a section to read",
                         Modifier.padding(top = 10.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
                 }
             }
-            if (m.sections.isEmpty()) {
+            if (mon.sections.isEmpty()) {
                 item {
                     HairlineCard {
                         Text("This monograph has no text the app can read.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant)
                     }
                 }
             } else {
-                itemsIndexed(m.sections, key = { i, s -> "${m.id}-$i-${s.label}" }) { i, section ->
+                itemsIndexed(mon.sections, key = { i, s -> "${mon.id}-$i-${s.label}" }) { i, section ->
                     val isExpanded = expanded[i] ?: (i == 0)
                     HairlineCard(onClick = { expanded[i] = !isExpanded }) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

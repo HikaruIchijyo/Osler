@@ -262,21 +262,27 @@ class PackRepository(context: Context) {
             }
             // CAST(? AS INTEGER): parentId is stored as integer in some packs (e.g. ETG) but rawQuery
             // binds args as strings; without the cast the comparison can miss and return no rows.
-            val level = if (hasParent) {
+            val items = if (hasParent && parentId == 0) {
+                // Fast path for huge flat roots (UpToDate: 28 sections + ~20k leaf articles at root).
+                // Load sections first (small), then articles A-Z, so we avoid loading+sorting one giant list in Kotlin.
+                val sections = readToc(
+                    "WHERE CAST(IFNULL(parentId, 0) AS INTEGER) = 0 AND (docId IS NULL OR docId = 0) ORDER BY $order",
+                    null,
+                )
+                val articles = readToc(
+                    "WHERE CAST(IFNULL(parentId, 0) AS INTEGER) = 0 AND docId IS NOT NULL AND docId != 0 ORDER BY name COLLATE NOCASE, id",
+                    null,
+                )
+                val combined = ArrayList<LibraryEntry>(sections.size + articles.size)
+                combined.addAll(sections)
+                combined.addAll(articles)
+                if (combined.isNotEmpty()) combined else readToc("", null)
+            } else if (hasParent) {
                 readToc("WHERE CAST(IFNULL(parentId, 0) AS INTEGER) = CAST(? AS INTEGER)", arrayOf(parentId.toString()))
             } else {
                 readToc("", null)
             }
-            val items = when {
-                level.isNotEmpty() -> level
-                // Some packs store root differently; fall back to listing everything rather than showing nothing.
-                hasParent && parentId == 0 -> readToc("", null)
-                else -> level
-            }
-            // Large flat roots (UpToDate ships 28 specialty sections plus ~20 000 patient-education and
-            // drug-information articles at the top level): keep the sections first, then A–Z articles.
-            // The UI adds letter headers once the list is long enough to need them.
-            val ordered = if (parentId == 0 && items.size > 500) {
+            val ordered = if (parentId == 0 && items.size > 500 && !(hasParent)) {
                 items.sortedWith(compareBy({ it.docId != null }, { it.name.lowercase(Locale.ROOT) }))
             } else items
             if (ordered.isNotEmpty()) return@withDb ordered
@@ -307,17 +313,58 @@ class PackRepository(context: Context) {
     } ?: emptyList()
 
     /** Reads one article from any supported library layout. */
-    fun libraryDoc(pack: PackInfo, docId: Int): LibraryDoc? = withDb(pack) { db ->
+
+    fun libraryDoc(pack: PackInfo, docId: Int): LibraryDoc = withDbThrow(pack) { db ->
         val docs = tableName(db, "Docs")
         if (docs != null) {
             db.rawQuery("SELECT id, title, doc FROM \"$docs\" WHERE id = CAST(? AS INTEGER)", arrayOf(docId.toString())).use { c ->
                 if (c.moveToFirst()) {
                     val body = c.getString(2).orEmpty()
                     Log.d(PACK_LOG, "docs row $docId read: ${body.length} chars")
-                    return@withDb LibraryDoc(c.getInt(0), cleanHtml(c.getString(1)), cleanHtml(body))
+                    return@withDbThrow LibraryDoc(c.getInt(0), cleanHtml(c.getString(1)), cleanHtml(body))
                 }
             }
-            Log.w(PACK_LOG, "docs table has no row with id $docId")
+            Log.w(PACK_LOG, "docs table has no row with id $docId in ${pack.folderName}")
+
+            // Some packs reference articles by TOC row id; resolve TOC -> docId/title, then load doc.
+            val toc = tableName(db, "TOC")
+            if (toc != null) {
+                val cols = columns(db, toc).map { it.lowercase() }.toSet()
+                val hasDocId = "docid" in cols
+                val hasName = "name" in cols
+                if (hasDocId) {
+                    val row = db.rawQuery(
+                        "SELECT ${if (hasName) "name" else "''"}, docId FROM \"$toc\" WHERE id = CAST(? AS INTEGER) LIMIT 1",
+                        arrayOf(docId.toString()),
+                    ).use { c -> if (c.moveToFirst()) (c.getString(0).orEmpty() to if (c.isNull(1)) null else c.getInt(1)) else null }
+                    if (row != null) {
+                        val (tocName, tocDocId) = row
+                        if (tocDocId != null && tocDocId > 0) {
+                            db.rawQuery("SELECT id, title, doc FROM \"$docs\" WHERE id = CAST(? AS INTEGER)", arrayOf(tocDocId.toString())).use { c ->
+                                if (c.moveToFirst()) {
+                                    val body = c.getString(2).orEmpty()
+                                    Log.i(PACK_LOG, "resolved TOC row $docId -> doc $tocDocId (${body.length} chars)")
+                                    return@withDbThrow LibraryDoc(c.getInt(0), cleanHtml(c.getString(1)), cleanHtml(body))
+                                }
+                            }
+                        }
+                        // Last resort: match by title.
+                        val name = tocName.trim()
+                        if (name.isNotBlank()) {
+                            db.rawQuery("SELECT id, title, doc FROM \"$docs\" WHERE lower(title) = lower(?) LIMIT 1", arrayOf(name)).use { c ->
+                                if (c.moveToFirst()) {
+                                    val body = c.getString(2).orEmpty()
+                                    Log.i(PACK_LOG, "resolved TOC row $docId by title -> doc ${c.getInt(0)}")
+                                    return@withDbThrow LibraryDoc(c.getInt(0), cleanHtml(c.getString(1)), cleanHtml(body))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            val count = runCatching { db.rawQuery("SELECT COUNT(*) FROM \"$docs\"", null).use { c -> if (c.moveToFirst()) c.getInt(0) else -1 } }.getOrDefault(-1)
+            error("Article #$docId was not found in ${pack.title} ($count docs available).")
         }
         val document = tableName(db, "document")
         if (document != null) {
@@ -348,9 +395,9 @@ class PackRepository(context: Context) {
                         body.append(text).append("\n\n")
                     }
                 }
-                if (body.isNotBlank()) return@withDb LibraryDoc(docId, title, body.toString().trim())
+                if (body.isNotBlank()) return@withDbThrow LibraryDoc(docId, title, body.toString().trim())
             }
-            return@withDb LibraryDoc(docId, title, "")
+            return@withDbThrow LibraryDoc(docId, title, "")
         }
         val diagnoses = tableName(db, "Diagnoses")
         if (diagnoses != null && tableName(db, "Documents") != null) {
@@ -400,9 +447,10 @@ class PackRepository(context: Context) {
                     body.append("\n")
                 }
             }
-            return@withDb LibraryDoc(docId, title, body.toString().trim())
+            return@withDbThrow LibraryDoc(docId, title, body.toString().trim())
         }
-        null
+        val tables = tableName(db, "Docs") ?: tableName(db, "document") ?: tableName(db, "Diagnoses") ?: "none"
+        error("This pack has no readable article body for #$docId (source: $tables).")
     }
 
     /** Questions whose stem or explanation contains [query], for the global search. */
@@ -603,9 +651,9 @@ class PackRepository(context: Context) {
      * row as a run of `<div id="…">` sections; other Lexi products store one row per section, so
      * both layouts are supported and labelled from `viewfield`.
      */
-    fun drugMonograph(pack: PackInfo, docId: Int): DrugMonograph? = withDb(pack) { db ->
-        val document = tableName(db, "document") ?: return@withDb null
-        val field = tableName(db, "field") ?: return@withDb null
+    fun drugMonograph(pack: PackInfo, docId: Int): DrugMonograph = withDbThrow(pack) { db ->
+        val document = tableName(db, "document") ?: error("This pack doesn't contain a drug document table.")
+        val field = tableName(db, "field") ?: error("This pack doesn't contain drug content fields.")
         var title = ""
         var chapterName = ""
         val chapter = tableName(db, "chapter")
@@ -626,7 +674,7 @@ class PackRepository(context: Context) {
                 if (content.isNotBlank()) fields += c.getInt(0) to content
             }
         }
-        if (fields.isEmpty() && title.isBlank()) return@withDb null
+        if (fields.isEmpty() && title.isBlank()) error("Monograph #$docId was not found in ${pack.title}.")
         val labels = viewFieldLabels(db)
         val labelsByType = viewFieldSequences(db)
 
@@ -654,7 +702,7 @@ class PackRepository(context: Context) {
                 sections += order to DrugSection(label, body)
             }
         }
-        if (sections.isEmpty()) return@withDb DrugMonograph(docId, title, chapterName, emptyList())
+        if (sections.isEmpty()) return@withDbThrow DrugMonograph(docId, title, chapterName, emptyList())
         DrugMonograph(docId, title, chapterName, sections.sortedBy { it.first }.map { it.second })
     }
 
@@ -786,6 +834,28 @@ class PackRepository(context: Context) {
         } catch (t: Throwable) {
             Log.w(PACK_LOG, "Query failed on ${file.name}: ${t.message}", t)
             null
+        } finally {
+            runCatching { db.close() }
+            val took = android.os.SystemClock.elapsedRealtime() - started
+            if (took >= 500) Log.i(PACK_LOG, "${file.name}: read took $took ms")
+        }
+    }
+
+    /** Like [withDb] but surfaces failures so the reader can show a real reason instead of "not found". */
+    private inline fun <T> withDbThrow(pack: PackInfo, block: (SQLiteDatabase) -> T): T {
+        val file = pack.databaseFile()
+        if (file == null) {
+            Log.w(PACK_LOG, "db missing for ${pack.folderName} dbName=${pack.dbName}")
+            error("This pack's database file is missing from this device.")
+        }
+        val db = openPackDb(file)
+        if (db == null) {
+            Log.w(PACK_LOG, "db open failed for ${file.path} exists=${file.exists()} size=${file.length()}")
+            error("This pack's database couldn't be opened.")
+        }
+        val started = android.os.SystemClock.elapsedRealtime()
+        try {
+            return block(db)
         } finally {
             runCatching { db.close() }
             val took = android.os.SystemClock.elapsedRealtime() - started

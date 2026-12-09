@@ -197,7 +197,12 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                     }
                     composable(Routes.Drugs) { entry ->
                         val folder = entry.arguments?.getString("folder").orEmpty()
-                        DrugsScreen(folder, { nav.popBackStack() }) { docId -> nav.navigate("drug/$folder/$docId") }
+                        DrugsScreen(
+                            folder = folder,
+                            onBack = { nav.popBackStack() },
+                            onOpenDrug = { docId -> nav.navigate("drug/$folder/$docId") },
+                            onOpenArticle = { docId -> nav.navigate("reader/$folder/$docId") },
+                        )
                     }
                     composable(Routes.Drug) { entry ->
                         val folder = entry.arguments?.getString("folder").orEmpty()
