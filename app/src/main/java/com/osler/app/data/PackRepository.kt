@@ -2,7 +2,11 @@ package com.osler.app.data
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import android.util.Log
 import java.io.File
+import java.util.Locale
+
+private const val PACK_LOG = "OslerPack"
 
 /** A subject inside a pack's question database. */
 data class PackSubject(val id: Int, val name: String, val count: Int)
@@ -269,7 +273,13 @@ class PackRepository(context: Context) {
                 hasParent && parentId == 0 -> readToc("", null)
                 else -> level
             }
-            if (items.isNotEmpty()) return@withDb items
+            // Large flat roots (UpToDate ships 28 specialty sections plus ~20 000 patient-education and
+            // drug-information articles at the top level): keep the sections first, then A–Z articles.
+            // The UI adds letter headers once the list is long enough to need them.
+            val ordered = if (parentId == 0 && items.size > 500) {
+                items.sortedWith(compareBy({ it.docId != null }, { it.name.lowercase(Locale.ROOT) }))
+            } else items
+            if (ordered.isNotEmpty()) return@withDb ordered
         }
         val docs = tableName(db, "Docs")
         if (docs != null) {
@@ -300,14 +310,19 @@ class PackRepository(context: Context) {
     fun libraryDoc(pack: PackInfo, docId: Int): LibraryDoc? = withDb(pack) { db ->
         val docs = tableName(db, "Docs")
         if (docs != null) {
-            db.rawQuery("SELECT id, title, doc FROM \"$docs\" WHERE id = ?", arrayOf(docId.toString())).use { c ->
-                if (c.moveToFirst()) return@withDb LibraryDoc(c.getInt(0), cleanHtml(c.getString(1)), cleanHtml(c.getString(2)))
+            db.rawQuery("SELECT id, title, doc FROM \"$docs\" WHERE id = CAST(? AS INTEGER)", arrayOf(docId.toString())).use { c ->
+                if (c.moveToFirst()) {
+                    val body = c.getString(2).orEmpty()
+                    Log.d(PACK_LOG, "docs row $docId read: ${body.length} chars")
+                    return@withDb LibraryDoc(c.getInt(0), cleanHtml(c.getString(1)), cleanHtml(body))
+                }
             }
+            Log.w(PACK_LOG, "docs table has no row with id $docId")
         }
         val document = tableName(db, "document")
         if (document != null) {
             var title = ""
-            db.rawQuery("SELECT title FROM \"$document\" WHERE id = ?", arrayOf(docId.toString())).use { c ->
+            db.rawQuery("SELECT title FROM \"$document\" WHERE id = CAST(? AS INTEGER)", arrayOf(docId.toString())).use { c ->
                 if (c.moveToFirst()) title = cleanHtml(c.getString(0))
             }
             val field = tableName(db, "field")
@@ -411,15 +426,70 @@ class PackRepository(context: Context) {
     } ?: emptyList()
 
     fun searchLibrary(pack: PackInfo, query: String): List<LibraryDoc> = withDb(pack) { db ->
-        if (query.isBlank()) return@withDb emptyList()
-        val like = "%$query%"
-        val out = mutableListOf<LibraryDoc>()
-        val docs = tableName(db, "Docs")
-        if (docs != null) {
-            db.rawQuery("SELECT id, title, doc FROM \"$docs\" WHERE title LIKE ? OR doc LIKE ? ORDER BY title LIMIT 60", arrayOf(like, like)).use { c ->
-                while (c.moveToNext()) out += LibraryDoc(c.getInt(0), cleanHtml(c.getString(1)), cleanHtml(c.getString(2)))
+        val q = query.trim()
+        if (q.length < 2) return@withDb emptyList()
+        val out = LinkedHashMap<Int, LibraryDoc>()
+        fun add(id: Int, title: String, body: String) {
+            if (id > 0 && out.size < 60) out.getOrPut(id) { LibraryDoc(id, cleanHtml(title), cleanHtml(body)) }
+        }
+
+        // Most packs ship a Search table: FTS (eTG) or a plain text table (UpToDate).
+        // Use it instead of scanning a multi-gigabyte Docs table on every keystroke.
+        val search = tableName(db, "Search")
+        if (search != null) {
+            val cols = columns(db, search).map { it.lowercase() }.toSet()
+            val textCol = listOf("text", "title", "name").firstOrNull { it in cols }
+            val idCol = listOf("contentid", "docid", "document_id", "id").firstOrNull { it in cols }
+            val bodyCol = listOf("content", "body").firstOrNull { it in cols }
+            val select = listOf(
+                if (idCol == null) "rowid" else "\"$idCol\"",
+                if (textCol == null) "''" else "\"$textCol\"",
+                if (bodyCol == null) "''" else "substr(\"$bodyCol\", 1, 400)",
+            ).joinToString(", ")
+            val rows = mutableListOf<Triple<Int, String, String>>()
+            if (isFtsTable(db, search) && textCol != null) {
+                runCatching {
+                    db.rawQuery("SELECT $select FROM \"$search\" WHERE \"$search\" MATCH ? LIMIT 60", arrayOf(ftsQuery(q))).use { c ->
+                        while (c.moveToNext()) rows += Triple(c.getInt(0), c.getString(1).orEmpty(), c.getString(2).orEmpty())
+                    }
+                }.onFailure { Log.w(PACK_LOG, "Search MATCH failed on $search: ${it.message}") }
             }
-            return@withDb out
+            if (rows.isEmpty() && textCol != null) {
+                db.rawQuery("SELECT $select FROM \"$search\" WHERE \"$textCol\" LIKE ? LIMIT 60", arrayOf("%$q%")).use { c ->
+                    while (c.moveToNext()) rows += Triple(c.getInt(0), c.getString(1).orEmpty(), c.getString(2).orEmpty())
+                }
+            }
+            rows.forEach { (id, title, body) -> add(id, title, body) }
+        }
+
+        // UpToDate keeps an FTS index over TOC names; title matches there are instant.
+        val tocFts = tableName(db, "toc_fts")
+        if (tocFts != null && out.size < 60) {
+            runCatching {
+                db.rawQuery(
+                    "SELECT t.id, t.name, t.docId FROM \"$tocFts\" f JOIN \"TOC\" t ON t.rowid = f.rowid WHERE \"$tocFts\" MATCH ? ORDER BY rank LIMIT 60",
+                    arrayOf(ftsQuery(q)),
+                ).use { c ->
+                    while (c.moveToNext() && out.size < 60) {
+                        val docId = if (c.isNull(2)) 0 else c.getInt(2)
+                        if (docId > 0) add(docId, c.getString(1).orEmpty(), "")
+                    }
+                }
+            }.onFailure { Log.w(PACK_LOG, "TOC MATCH failed on $tocFts: ${it.message}") }
+        }
+        if (out.size >= 60) return@withDb out.values.toList()
+
+        val like = "%$q%"
+        val docs = tableName(db, "Docs")
+        if (docs != null && out.size < 60) {
+            val room = 60 - out.size
+            db.rawQuery(
+                "SELECT id, title, substr(doc, 1, 400) FROM \"$docs\" WHERE title LIKE ? OR doc LIKE ? ORDER BY title LIMIT $room",
+                arrayOf(like, like),
+            ).use { c ->
+                while (c.moveToNext()) out.getOrPut(c.getInt(0)) { LibraryDoc(c.getInt(0), cleanHtml(c.getString(1)), cleanHtml(c.getString(2))) }
+            }
+            return@withDb out.values.toList()
         }
         val document = tableName(db, "document")
         if (document != null) {
@@ -437,17 +507,17 @@ class PackRepository(context: Context) {
             }
             val args = if (field != null) arrayOf(like, like) else arrayOf(like)
             db.rawQuery(sql, args).use { c ->
-                while (c.moveToNext()) out += LibraryDoc(c.getInt(0), cleanHtml(c.getString(1)), "")
+                while (c.moveToNext()) out.getOrPut(c.getInt(0)) { LibraryDoc(c.getInt(0), cleanHtml(c.getString(1)), "") }
             }
-            return@withDb out
+            return@withDb out.values.toList()
         }
         val diagnoses = tableName(db, "Diagnoses")
         if (diagnoses != null) {
             db.rawQuery("SELECT id, dName FROM \"$diagnoses\" WHERE dName LIKE ? ORDER BY dName LIMIT 60", arrayOf(like)).use { c ->
-                while (c.moveToNext()) out += LibraryDoc(c.getInt(0), cleanHtml(c.getString(1)), "")
+                while (c.moveToNext()) out.getOrPut(c.getInt(0)) { LibraryDoc(c.getInt(0), cleanHtml(c.getString(1)), "") }
             }
         }
-        out
+        out.values.toList()
     } ?: emptyList()
 
     /** True when the pack is a Lexi-style drug database (`chapter` + `document` + `field`). */
@@ -672,15 +742,54 @@ class PackRepository(context: Context) {
         return out
     }
 
+    private fun isFtsTable(db: SQLiteDatabase, table: String): Boolean = runCatching {
+        db.rawQuery("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1", arrayOf(table)).use { c ->
+            if (c.moveToFirst()) c.getString(0).orEmpty().let { it.contains("VIRTUAL TABLE", true) && it.contains("USING fts", true) } else false
+        }
+    }.getOrDefault(false)
+
+    /** MATCH query: every word as a prefix, so "diabet" finds "diabetes" while typing. */
+    private fun ftsQuery(raw: String): String =
+        raw.split(Regex("\\s+")).filter { it.isNotBlank() }.take(8)
+            .joinToString(" AND ") { "\"" + it.replace("\"", "\"\"") + "\"*" }
+
     private fun PackInfo.databaseFile(): File? = store.databaseFile(this)
+
+    /**
+     * Opens the pack database, preferring a writable handle so SQLite can replay a shipped WAL
+     * and fall back to read-only only when the file cannot be written. Failures are logged; they
+     * used to be swallowed, which surfaced as an endless spinner with no clue why.
+     */
+    private fun openPackDb(file: File): SQLiteDatabase? {
+        val writable = file.canWrite()
+        val flags = if (writable) SQLiteDatabase.OPEN_READWRITE else SQLiteDatabase.OPEN_READONLY
+        return try {
+            SQLiteDatabase.openDatabase(file.path, null, flags)
+        } catch (t: Throwable) {
+            Log.w(PACK_LOG, "Could not open ${file.name} (flags=$flags): ${t.message}", t)
+            if (!writable) return null
+            try {
+                SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY)
+            } catch (t2: Throwable) {
+                Log.e(PACK_LOG, "Could not open ${file.name} read-only either: ${t2.message}", t2)
+                null
+            }
+        }
+    }
 
     private inline fun <T> withDb(pack: PackInfo, block: (SQLiteDatabase) -> T): T? {
         val file = pack.databaseFile() ?: return null
-        val db = runCatching { SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY) }.getOrNull() ?: return null
+        val db = openPackDb(file) ?: return null
+        val started = android.os.SystemClock.elapsedRealtime()
         return try {
-            runCatching { block(db) }.getOrNull()
+            block(db)
+        } catch (t: Throwable) {
+            Log.w(PACK_LOG, "Query failed on ${file.name}: ${t.message}", t)
+            null
         } finally {
-            db.close()
+            runCatching { db.close() }
+            val took = android.os.SystemClock.elapsedRealtime() - started
+            if (took >= 500) Log.i(PACK_LOG, "${file.name}: read took $took ms")
         }
     }
 }
@@ -847,6 +956,14 @@ private val numEntityRx = Regex("&#(x?[0-9a-fA-F]+);")
 /** Turns the HTML snippets stored in pack databases into readable plain text. */
 fun cleanHtml(raw: String?): String {
     if (raw.isNullOrBlank()) return ""
+    // Titles and snippets usually carry no markup. Taking a short path for them keeps a 20 000-row
+    // UpToDate table of contents fast: without it every name ran through thirty regex passes.
+    if (raw.indexOf('<') < 0 && raw.indexOf('&') < 0) {
+        return raw.lines()
+            .joinToString("\n") { spaceRx.replace(it, " ").trim() }
+            .let { blankLinesRx.replace(it, "\n\n") }
+            .trim()
+    }
     val withBreaks = raw
         .replace(brRx, "\n")
         .replace(liRx, "\n• ")

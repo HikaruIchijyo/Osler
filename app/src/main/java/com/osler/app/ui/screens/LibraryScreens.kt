@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.osler.app.ui.components.OslerIcons as Icons
@@ -31,6 +32,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import android.util.Log
 import com.osler.app.data.CatalogRow
 import com.osler.app.data.LibraryDoc
 import com.osler.app.data.LibraryEntry
@@ -40,6 +42,7 @@ import com.osler.app.data.StudyStore
 import com.osler.app.data.Tone
 import com.osler.app.ui.components.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private data class Crumb(val id: Int, val name: String)
@@ -55,16 +58,16 @@ fun LibraryScreen(folder: String, onBack: () -> Unit, onOpenDoc: (Int) -> Unit) 
     var crumbs by remember(folder) { mutableStateOf(listOf(Crumb(0, "Contents"))) }
     val here = crumbs.last()
     var query by rememberSaveable(folder) { mutableStateOf("") }
-    val entries by produceState<List<LibraryEntry>>(emptyList(), folder, here.id, row) {
+    val entries by produceState<List<LibraryEntry>?>(null, folder, here.id, row) {
         val pack = row?.pack
         value = if (pack == null) emptyList() else withContext(Dispatchers.IO) {
             PackRepository(context).libraryEntries(pack, here.id)
         }
     }
-    val results by produceState<List<LibraryDoc>>(emptyList(), folder, query) {
+    val results by produceState<List<LibraryDoc>?>(null, folder, query) {
         val pack = row?.pack
         val q = query.trim()
-        value = if (pack == null || q.length < 2) emptyList() else withContext(Dispatchers.IO) {
+        value = if (pack == null || q.length < 2) null else withContext(Dispatchers.IO) {
             PackRepository(context).searchLibrary(pack, q)
         }
     }
@@ -78,6 +81,11 @@ fun LibraryScreen(folder: String, onBack: () -> Unit, onOpenDoc: (Int) -> Unit) 
             lastTitle = study.lastDocTitle(folder)
         }
     }
+
+    // Row models are built once per load, not on every recomposition inside LazyColumn's
+    // non-composable item scope (where remember() is not allowed either).
+    val loaded = entries
+    val display = remember(loaded) { if (loaded == null) emptyList() else libraryRows(loaded) }
 
     Column(Modifier.fillMaxSize()) {
         BackBar(
@@ -110,22 +118,24 @@ fun LibraryScreen(folder: String, onBack: () -> Unit, onOpenDoc: (Int) -> Unit) 
                     }
                 }
             }
-            if (row == null) {
-                item {
-                    Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp, color = cs.primary)
-                    }
-                }
+            val loadedEntries = loaded
+            if (row == null || (!searching && loadedEntries == null)) {
+                // A 3 GB UpToDate pack takes a few seconds to read its table of contents; show that
+                // it is working instead of the "no entries" message.
+                item { LibraryLoading("Opening ${row?.pack?.title ?: "library"}…") }
             } else if (searching) {
-                if (results.isEmpty()) {
+                val found = results
+                if (found == null) {
+                    item { LibraryLoading("Searching ${row?.pack?.title ?: "library"}…") }
+                } else if (found.isEmpty()) {
                     item { LibraryEmpty("No article matches \"${query.trim()}\".") }
                 } else {
-                    item { SectionLabel("${results.size} result${if (results.size == 1) "" else "s"}") }
-                    itemsIndexed(results) { i, doc ->
+                    item { SectionLabel("${found.size} result${if (found.size == 1) "" else "s"}") }
+                    itemsIndexed(found) { i, doc ->
                         LibraryResultRow(doc, Modifier.stagger(i)) { onOpenDoc(doc.id) }
                     }
                 }
-            } else if (entries.isEmpty()) {
+            } else if (loadedEntries.isNullOrEmpty()) {
                 item { LibraryEmpty("This library has no entries the app can read.") }
             } else {
                 if (crumbs.size > 1) {
@@ -139,13 +149,20 @@ fun LibraryScreen(folder: String, onBack: () -> Unit, onOpenDoc: (Int) -> Unit) 
                         }
                     }
                 }
-                itemsIndexed(entries) { i, entry ->
-                    if (entry.docId == null) {
-                        CategoryRow(entry.name, Modifier.stagger(i)) {
-                            crumbs = crumbs + Crumb(entry.id, entry.name)
+                val shown = display
+                items(shown) { rowItem ->
+                    when (rowItem) {
+                        is LibraryRow.Header -> SectionLabel(rowItem.text, Modifier.padding(top = 8.dp))
+                        is LibraryRow.Entry -> {
+                            val entry = rowItem.entry
+                            if (entry.docId == null) {
+                                CategoryRow(entry.name, Modifier.stagger(rowItem.index)) {
+                                    crumbs = crumbs + Crumb(entry.id, entry.name)
+                                }
+                            } else {
+                                ArticleRow(entry.name, Modifier.stagger(rowItem.index)) { onOpenDoc(entry.docId) }
+                            }
                         }
-                    } else {
-                        ArticleRow(entry.name, Modifier.stagger(i)) { onOpenDoc(entry.docId) }
                     }
                 }
             }
@@ -245,15 +262,104 @@ private fun LibraryEmpty(message: String) {
     }
 }
 
+@Composable
+private fun LibraryLoading(message: String) {
+    val cs = MaterialTheme.colorScheme
+    HairlineCard(Modifier.fillMaxWidth().padding(top = 24.dp), padding = 20.dp) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp, color = cs.primary)
+            Text(
+                message,
+                Modifier.padding(start = 14.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** A TOC row: either a section/letter header or a real entry. */
+private sealed interface LibraryRow {
+    data class Header(val text: String) : LibraryRow
+    data class Entry(val entry: LibraryEntry, val index: Int) : LibraryRow
+}
+
+/**
+ * Adds A–Z headers once a level holds more than a couple of screens of entries. UpToDate puts its
+ * 28 specialties and roughly 20 000 patient-education / drug articles in one flat root list.
+ */
+private fun libraryRows(entries: List<LibraryEntry>): List<LibraryRow> {
+    if (entries.size <= 200) return entries.mapIndexed { i, e -> LibraryRow.Entry(e, i) }
+    val rows = ArrayList<LibraryRow>(entries.size + 40)
+    var sectionsStarted = false
+    var articlesStarted = false
+    var letter = ""
+    entries.forEachIndexed { i, entry ->
+        if (entry.docId != null) {
+            if (!articlesStarted) {
+                rows += LibraryRow.Header("Articles A–Z")
+                articlesStarted = true
+                letter = ""
+            }
+            val first = entry.name.trim().firstOrNull()?.uppercaseChar()?.toString().orEmpty()
+            val next = if (first.length == 1 && first[0] in 'A'..'Z') first else "#"
+            if (next != letter) {
+                rows += LibraryRow.Header(next)
+                letter = next
+            }
+        } else if (!sectionsStarted) {
+            rows += LibraryRow.Header("Sections")
+            sectionsStarted = true
+        }
+        rows += LibraryRow.Entry(entry, i)
+    }
+    return rows
+}
+
+/** What the reader is showing: a spinner, a failure with a reason, or the article. */
+private sealed interface ReaderState {
+    data object Loading : ReaderState
+    data class Failed(val reason: String) : ReaderState
+    data class Ready(val doc: LibraryDoc, val sections: List<ReaderSection>) : ReaderState
+}
+
 /** One article, with a bookmark and a private note. */
 @Composable
 fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    val doc by produceState<LibraryDoc?>(null, folder, docId) {
+    var attempt by remember(folder, docId) { mutableIntStateOf(0) }
+    val state by produceState<ReaderState>(ReaderState.Loading, folder, docId, attempt) {
+        value = ReaderState.Loading
         value = withContext(Dispatchers.IO) {
-            val pack = PackCatalog.row(context, folder)?.pack ?: return@withContext null
-            PackRepository(context).libraryDoc(pack, docId)
+            val started = android.os.SystemClock.elapsedRealtime()
+            try {
+                val pack = PackCatalog.row(context, folder)?.pack
+                    ?: return@withContext ReaderState.Failed("This library isn't installed on this device any more.")
+                val doc = PackRepository(context).libraryDoc(pack, docId)
+                    ?: return@withContext ReaderState.Failed("This article isn't in the pack.")
+                // Reading a 100 000-character monograph and splitting it into sections on the main
+                // thread froze the reader on a spinner; both run here, off the UI thread.
+                val sections = parseReaderSections(doc.body)
+                Log.i(
+                    "OslerPack",
+                    "reader ${pack.folderName}#$docId opened in " +
+                        "${android.os.SystemClock.elapsedRealtime() - started} ms " +
+                        "(${doc.body.length} chars, ${sections.size} sections)",
+                )
+                ReaderState.Ready(doc, sections)
+            } catch (t: Throwable) {
+                Log.w("OslerPack", "reader $folder#$docId failed: ${t.message}", t)
+                ReaderState.Failed(t.message?.takeIf { it.isNotBlank() } ?: "The article couldn't be read.")
+            }
+        }
+    }
+    val ready = state as? ReaderState.Ready
+    var slow by remember(folder, docId, attempt) { mutableStateOf(false) }
+    LaunchedEffect(state) {
+        if (state is ReaderState.Loading) {
+            delay(6000)
+            slow = true
         }
     }
     val study = remember { StudyStore(context) }
@@ -264,15 +370,15 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
     var marks by remember(folder, docId) { mutableStateOf(study.highlights(folder, key)) }
     var marking by remember(folder, docId) { mutableStateOf(false) }
 
-    LaunchedEffect(doc?.id) {
-        doc?.let { d ->
+    LaunchedEffect(ready?.doc?.id) {
+        ready?.doc?.let { d ->
             withContext(Dispatchers.IO) { study.setLastDoc(folder, d.id, d.title) }
         }
     }
 
     Column(Modifier.fillMaxSize()) {
         BackBar(
-            doc?.title?.takeIf { it.isNotBlank() } ?: "Article",
+            ready?.doc?.title?.takeIf { it.isNotBlank() } ?: "Article",
             onBack,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -289,14 +395,38 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
                 )
             }
         }
-        if (doc == null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp, color = cs.primary)
+        if (ready == null) {
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                when (val s = state) {
+                    is ReaderState.Failed -> HairlineCard {
+                        Text("This article can't be opened", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                        Text(
+                            s.reason,
+                            Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurfaceVariant,
+                        )
+                        TextButton({ attempt++ }, Modifier.padding(top = 4.dp)) { Text("Try again") }
+                        TextButton(onBack) { Text("Go back") }
+                    }
+                    else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp, color = cs.primary)
+                        Text(
+                            if (slow) "Still reading this article…" else "Reading article…",
+                            Modifier.padding(top = 14.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurfaceVariant,
+                        )
+                        if (slow) {
+                            TextButton({ attempt++ }, Modifier.padding(top = 4.dp)) { Text("Try again") }
+                        }
+                    }
+                }
             }
             return@Column
         }
-        val d = doc!!
-        val sections = remember(d.id, d.body) { parseReaderSections(d.body) }
+        val d = ready.doc
+        val sections = ready.sections
         val expanded = remember(d.id) { mutableStateMapOf<Int, Boolean>() }
 
         LazyColumn(
@@ -455,31 +585,79 @@ private fun HighlightableBody(text: String, marked: Set<String>, editing: Boolea
 
 private data class ReaderSection(val heading: String, val body: String)
 
+/** Longer section text is split so Compose never lays out a single 100 000-character Text. */
+private const val MAX_SECTION_CHARS = 6000
+
+/**
+ * Splits cleaned article text into headed sections. Runs in linear time: an earlier version used
+ * repeated string concatenation, which on a 300 000-character monograph copied gigabytes of text.
+ */
 private fun parseReaderSections(text: String): List<ReaderSection> {
-    val blocks = text.replace("\r\n", "\n").split(Regex("\n{2,}")).map { it.trim() }.filter { it.isNotBlank() }
-    if (blocks.isEmpty()) return emptyList()
-    val out = mutableListOf<ReaderSection>()
-    for (block in blocks) {
-        val lines = block.lines()
-        if (lines.size >= 2) {
-            val first = lines.first().trim()
-            val rest = lines.drop(1).joinToString("\n").trim()
-            val looksHeading = first.length in 2..80 && !first.endsWith(".") && rest.isNotBlank() && !first.contains("  ")
-            if (looksHeading) {
-                out += ReaderSection(first.removeSuffix(":"), rest)
-                continue
-            }
+    if (text.isBlank()) return emptyList()
+    val blocks = text.replace("\r\n", "\n").split(Regex("\n{2,}"))
+    val sections = mutableListOf<ReaderSection>()
+    val heading = StringBuilder()
+    val body = StringBuilder()
+    var hasHeading = false
+
+    fun commit() {
+        val content = body.toString().trim()
+        val title = heading.toString().trim()
+        if (content.isNotEmpty() || title.isNotEmpty()) {
+            sections += ReaderSection(title, content)
         }
-        // No heading detected.
-        if (out.isEmpty()) out += ReaderSection("Overview", block) else {
-            val last = out.last()
-            if (last.heading == "Overview" || out.size == 1) {
-                out[out.lastIndex] = ReaderSection(last.heading.ifBlank { "Overview" }, (last.body + "\n\n" + block).trim())
-            } else {
-                out += ReaderSection("Details", block)
+        heading.setLength(0)
+        body.setLength(0)
+        hasHeading = false
+    }
+
+    for (raw in blocks) {
+        val block = raw.trim()
+        if (block.isEmpty()) continue
+        val nl = block.indexOf('\n')
+        val first = (if (nl >= 0) block.substring(0, nl) else block).trim()
+        val rest = if (nl >= 0) block.substring(nl + 1).trim() else ""
+        val looksHeading = nl >= 0 && first.length in 2..80 && !first.endsWith(".") &&
+            rest.isNotBlank() && !first.contains("  ")
+        if (looksHeading) {
+            commit()
+            heading.append(first.removeSuffix(":"))
+            hasHeading = true
+            body.append(rest)
+        } else {
+            if (!hasHeading && body.isEmpty()) {
+                heading.append("Overview")
+                hasHeading = true
             }
+            if (body.isNotEmpty()) body.append("\n\n")
+            body.append(block)
         }
     }
-    if (out.isEmpty()) return listOf(ReaderSection("Overview", text.trim()))
-    return out
+    commit()
+    if (sections.isEmpty()) return listOf(ReaderSection("Overview", text.trim()))
+    return sections.flatMap { chunkSection(it) }
+}
+
+/** Keeps one section per card, but caps the text each card has to render. */
+private fun chunkSection(section: ReaderSection): List<ReaderSection> {
+    val text = section.body
+    if (text.length <= MAX_SECTION_CHARS) return listOf(section)
+    val parts = mutableListOf<ReaderSection>()
+    var start = 0
+    var part = 1
+    while (start < text.length) {
+        var end = minOf(start + MAX_SECTION_CHARS, text.length)
+        if (end < text.length) {
+            val brk = text.lastIndexOf('\n', end)
+            if (brk > start + MAX_SECTION_CHARS / 2) end = brk
+        }
+        val chunk = text.substring(start, end).trim()
+        if (chunk.isNotEmpty()) {
+            val title = if (part == 1) section.heading else "${section.heading} (continued)"
+            parts += ReaderSection(title, chunk)
+            part++
+        }
+        start = end
+    }
+    return parts.ifEmpty { listOf(section) }
 }

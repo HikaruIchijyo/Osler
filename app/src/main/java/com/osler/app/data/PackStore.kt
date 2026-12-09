@@ -1,6 +1,8 @@
 package com.osler.app.data
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.util.Log
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -190,15 +192,22 @@ class PackStore(context: Context) {
                 emit("Replacing old copy", count, bytes, line = "Replacing existing install")
                 target.deleteRecursively()
             }
-            emit("Installing", count, bytes, line = "Copying into library…")
-            copyTree(source, target)
+            emit("Installing", count, bytes, line = "Moving into library…")
+            // The archive was extracted next to the library, so a rename is instant; a copy of a
+            // 3 GB UpToDate pack used to double the disk use and the wait.
+            if (!source.renameTo(target)) copyTree(source, target)
 
             val installed = parse(target) ?: error("The pack couldn't be installed")
             val kind = installed.type.lowercase()
             val needsDb = kind in setOf("qbank", "q-bank", "quiz", "mcq", "flashcard", "flashcards", "cards") || kind.isBlank()
-            if (needsDb && databaseFile(installed) == null) {
+            val dbFile = databaseFile(installed)
+            if (needsDb && dbFile == null) {
                 target.deleteRecursively()
                 error("The pack is missing its database file")
+            }
+            dbFile?.let { file ->
+                emit("Checking pack", count, bytes, line = "Preparing the database…")
+                normalizeDatabase(file)
             }
             PackCache.clear()
             val secs = (System.currentTimeMillis() - started) / 1000.0
@@ -224,6 +233,22 @@ class PackStore(context: Context) {
             to.parentFile?.mkdirs()
             from.copyTo(to, overwrite = true)
         }
+    }
+
+    /**
+     * Leaves the pack database in a plain, self-contained state. Packs exported from another phone
+     * can ship a stale `-wal`/`-shm`; checkpointing the WAL and switching to `journal_mode=DELETE`
+     * means every later open sees all rows, even a read-only one.
+     */
+    private fun normalizeDatabase(file: File) {
+        runCatching {
+            SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+                runCatching { db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() } }
+                runCatching { db.rawQuery("PRAGMA journal_mode=DELETE", null).use { it.moveToFirst() } }
+            }
+        }.onFailure { Log.w("OslerPack", "Could not normalize ${file.name}: ${it.message}", it) }
+        runCatching { File(file.path + "-wal").delete() }
+        runCatching { File(file.path + "-shm").delete() }
     }
 
     private fun sanitize(raw: String): String =
