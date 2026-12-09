@@ -189,7 +189,7 @@ fun VisualDxScreen(folder: String, onBack: () -> Unit) {
                     val title = o.optString("title").ifBlank { o.optString("question") }.ifBlank { o.optString("name") }
                     val type = o.optString("type", if (o.has("options")) "radiogroup" else "checkbox")
                     val optsArr = o.optJSONArray("findings") ?: o.optJSONArray("options") ?: o.optJSONArray("answers")
-                    val opts = optsArr?.let { oa -> (0 until oa.length()).mapNotNull { j -> runCatching { parseFinding(oa.getJSONObject(j), title) }.getOrNull() } } ?: emptyList()
+                    val opts = optsArr?.let { oa -> (0 until oa.length()).mapNotNull { j -> runCatching { parseFinding(oa.getJSONObject(j)) }.getOrNull() } } ?: emptyList()
                     if (title.isBlank() && opts.isEmpty()) null else VdxQuestion(title, type, opts)
                 }.getOrNull()
             }
@@ -276,7 +276,7 @@ fun VisualDxScreen(folder: String, onBack: () -> Unit) {
             }
         }
         fun fill(list: List<VdxFinding>): List<VdxFinding> = list.map { f ->
-            val resolved = f.name.ifBlank { names[f.id].orEmpty() }
+            val resolved = names[f.id]?.takeIf { it.isNotBlank() } ?: f.name
             f.copy(name = resolved, children = fill(f.children))
         }
         mod.copy(
@@ -686,10 +686,12 @@ fun VisualDxScreen(folder: String, onBack: () -> Unit) {
                         item { SectionLabel("Key questions", Modifier.padding(horizontal = 20.dp).padding(top = 6.dp)) }
                         items(visibleQuestions, key = { "q-${it.title}-${it.type}-${it.options.size}" }) { q ->
                             HairlineCard(Modifier.padding(horizontal = 20.dp)) {
+                                val isRadioGroup = q.type.equals("radiogroup", true) || q.type.equals("radio", true)
                                 Text(q.title, style = MaterialTheme.typography.titleSmall, color = cs.onSurface, fontWeight = FontWeight.SemiBold)
+                                Text(if (isRadioGroup) "Choose one" else "Choose all that apply", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                                 Spacer(Modifier.height(8.dp))
                                 q.options.forEach { opt ->
-                                    val isRadio = q.type.equals("radiogroup", true) || q.type.equals("radio", true)
+                                    val isRadio = isRadioGroup
                                     val selected = if (isRadio) radioAnswers[q.title] == opt.id else opt.id in checkAnswers
                                     Row(
                                         Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
