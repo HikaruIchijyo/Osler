@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import com.osler.app.ui.components.OslerIcons as Icons
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,6 +25,7 @@ import com.osler.app.data.DrugEntry
 import com.osler.app.data.DrugMonograph
 import com.osler.app.data.PackCatalog
 import com.osler.app.data.PackRepository
+import com.osler.app.data.PackStore
 import com.osler.app.data.StudyStore
 import com.osler.app.data.Tone
 import com.osler.app.ui.components.*
@@ -39,7 +41,10 @@ fun DrugsScreen(folder: String, onBack: () -> Unit, onOpenDoc: (Int) -> Unit) {
     val context = LocalContext.current
     val repo = remember { PackRepository(context) }
     val row by produceState<CatalogRow?>(null, folder) {
-        value = withContext(Dispatchers.IO) { PackCatalog.row(context, folder) }
+        value = withContext(Dispatchers.IO) {
+            val pack = PackStore(context).find(folder) ?: return@withContext null
+            CatalogRow(pack, PackCatalog.kindOf(pack, PackRepository(context)), 0, emptyList(), emptyList(), 0, 0)
+        }
     }
     var lexi by remember(folder) { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(folder, row) {
@@ -61,7 +66,10 @@ private fun DrugLibraryScreen(folder: String, onBack: () -> Unit, onOpenDrug: (I
     val cs = MaterialTheme.colorScheme
     val repo = remember { PackRepository(context) }
     val row by produceState<CatalogRow?>(null, folder) {
-        value = withContext(Dispatchers.IO) { PackCatalog.row(context, folder) }
+        value = withContext(Dispatchers.IO) {
+            val pack = PackStore(context).find(folder) ?: return@withContext null
+            CatalogRow(pack, PackCatalog.kindOf(pack, PackRepository(context)), 0, emptyList(), emptyList(), 0, 0)
+        }
     }
     val pack = row?.pack
 
@@ -147,33 +155,76 @@ private fun DrugLibraryScreen(folder: String, onBack: () -> Unit, onOpenDrug: (I
 }
 
 /** One monograph, every section a collapsible card. */
+private sealed interface MonographState {
+    data object Loading : MonographState
+    data class Failed(val reason: String) : MonographState
+    data class Ready(val monograph: DrugMonograph) : MonographState
+}
+
 @Composable
 fun DrugMonographScreen(folder: String, docId: Int, onBack: () -> Unit) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val repo = remember { PackRepository(context) }
-    val monograph by produceState<DrugMonograph?>(null, folder, docId) {
+    var attempt by remember(folder, docId) { mutableIntStateOf(0) }
+    val state by produceState<MonographState>(MonographState.Loading, folder, docId, attempt) {
+        value = MonographState.Loading
         value = withContext(Dispatchers.IO) {
-            val pack = PackCatalog.row(context, folder)?.pack ?: return@withContext null
-            repo.drugMonograph(pack, docId)
+            val started = android.os.SystemClock.elapsedRealtime()
+            android.util.Log.i("OslerPack", "monograph $folder#$docId start")
+            try {
+                kotlinx.coroutines.withTimeout(20000) {
+                    val pack = PackStore(context).find(folder)
+                        ?: return@withTimeout MonographState.Failed("This library isn't installed on this device any more.")
+                    val monograph = repo.drugMonograph(pack, docId)
+                        ?: return@withTimeout MonographState.Failed("This monograph isn't in the pack.")
+                    android.util.Log.i("OslerPack", "monograph ${pack.folderName}#$docId opened in ${android.os.SystemClock.elapsedRealtime() - started} ms (${monograph.sections.size} sections)")
+                    MonographState.Ready(monograph)
+                }
+            } catch (t: kotlinx.coroutines.TimeoutCancellationException) {
+                android.util.Log.w("OslerPack", "monograph $folder#$docId timed out after ${android.os.SystemClock.elapsedRealtime() - started} ms")
+                MonographState.Failed("This monograph took too long to open. Try again.")
+            } catch (t: Throwable) {
+                android.util.Log.w("OslerPack", "monograph $folder#$docId failed: ${t.message}", t)
+                MonographState.Failed(t.message?.takeIf { it.isNotBlank() } ?: "The monograph couldn't be read.")
+            }
         }
+    }
+    var slow by remember(folder, docId, attempt) { mutableStateOf(false) }
+    LaunchedEffect(state) {
+        if (state is MonographState.Loading) { kotlinx.coroutines.delay(6000); slow = true }
     }
     val study = remember { StudyStore(context) }
     val key = "drug:$docId"
     var bookmarked by remember(folder, docId) { mutableStateOf(study.isBookmarked(folder, key)) }
-    val m = monograph
+    val ready = state as? MonographState.Ready
+    val m = ready?.monograph
 
     Column(Modifier.fillMaxSize()) {
         BackBar(m?.title?.takeIf { it.isNotBlank() } ?: "Monograph", onBack) {
-            RoundIconButton(
-                if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                if (bookmarked) "Remove bookmark" else "Bookmark",
-                onClick = { bookmarked = !bookmarked; study.setBookmarked(folder, key, bookmarked) },
-            )
+            if (m != null) {
+                RoundIconButton(
+                    if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                    if (bookmarked) "Remove bookmark" else "Bookmark",
+                    onClick = { bookmarked = !bookmarked; study.setBookmarked(folder, key, bookmarked) },
+                )
+            }
         }
         if (m == null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp, color = cs.primary)
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                when (val s = state) {
+                    is MonographState.Failed -> HairlineCard {
+                        Text("This monograph can't be opened", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                        Text(s.reason, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                        TextButton({ attempt++ }, Modifier.padding(top = 4.dp)) { Text("Try again") }
+                        TextButton(onBack) { Text("Go back") }
+                    }
+                    else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp, color = cs.primary)
+                        Text(if (slow) "Still reading this monograph…" else "Reading monograph…", Modifier.padding(top = 14.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                        if (slow) TextButton({ attempt++ }, Modifier.padding(top = 4.dp)) { Text("Try again") }
+                    }
+                }
             }
             return@Column
         }

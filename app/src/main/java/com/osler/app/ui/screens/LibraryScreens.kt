@@ -38,6 +38,7 @@ import com.osler.app.data.LibraryDoc
 import com.osler.app.data.LibraryEntry
 import com.osler.app.data.PackCatalog
 import com.osler.app.data.PackRepository
+import com.osler.app.data.PackStore
 import com.osler.app.data.StudyStore
 import com.osler.app.data.Tone
 import com.osler.app.ui.components.*
@@ -53,7 +54,10 @@ fun LibraryScreen(folder: String, onBack: () -> Unit, onOpenDoc: (Int) -> Unit) 
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val row by produceState<CatalogRow?>(null, folder) {
-        value = withContext(Dispatchers.IO) { PackCatalog.row(context, folder) }
+        value = withContext(Dispatchers.IO) {
+            val pack = PackStore(context).find(folder) ?: return@withContext null
+            CatalogRow(pack, PackCatalog.kindOf(pack, PackRepository(context)), 0, emptyList(), emptyList(), 0, 0)
+        }
     }
     var crumbs by remember(folder) { mutableStateOf(listOf(Crumb(0, "Contents"))) }
     val here = crumbs.last()
@@ -333,21 +337,27 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
         value = ReaderState.Loading
         value = withContext(Dispatchers.IO) {
             val started = android.os.SystemClock.elapsedRealtime()
+            Log.i("OslerPack", "reader $folder#$docId start")
             try {
-                val pack = PackCatalog.row(context, folder)?.pack
-                    ?: return@withContext ReaderState.Failed("This library isn't installed on this device any more.")
-                val doc = PackRepository(context).libraryDoc(pack, docId)
-                    ?: return@withContext ReaderState.Failed("This article isn't in the pack.")
-                // Reading a 100 000-character monograph and splitting it into sections on the main
-                // thread froze the reader on a spinner; both run here, off the UI thread.
-                val sections = parseReaderSections(doc.body)
-                Log.i(
-                    "OslerPack",
-                    "reader ${pack.folderName}#$docId opened in " +
-                        "${android.os.SystemClock.elapsedRealtime() - started} ms " +
-                        "(${doc.body.length} chars, ${sections.size} sections)",
-                )
-                ReaderState.Ready(doc, sections)
+                kotlinx.coroutines.withTimeout(20000) {
+                    val pack = PackStore(context).find(folder)
+                        ?: return@withTimeout ReaderState.Failed("This library isn't installed on this device any more.")
+                    val doc = PackRepository(context).libraryDoc(pack, docId)
+                        ?: return@withTimeout ReaderState.Failed("This article isn't in the pack.")
+                    // Reading a 100 000-character monograph and splitting it into sections on the main
+                    // thread froze the reader on a spinner; both run here, off the UI thread.
+                    val sections = parseReaderSections(doc.body)
+                    Log.i(
+                        "OslerPack",
+                        "reader ${pack.folderName}#$docId opened in " +
+                            "${android.os.SystemClock.elapsedRealtime() - started} ms " +
+                            "(${doc.body.length} chars, ${sections.size} sections)",
+                    )
+                    ReaderState.Ready(doc, sections)
+                }
+            } catch (t: kotlinx.coroutines.TimeoutCancellationException) {
+                Log.w("OslerPack", "reader $folder#$docId timed out after ${android.os.SystemClock.elapsedRealtime() - started} ms")
+                ReaderState.Failed("This article took too long to open. Try again.")
             } catch (t: Throwable) {
                 Log.w("OslerPack", "reader $folder#$docId failed: ${t.message}", t)
                 ReaderState.Failed(t.message?.takeIf { it.isNotBlank() } ?: "The article couldn't be read.")
