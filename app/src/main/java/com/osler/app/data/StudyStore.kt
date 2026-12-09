@@ -57,6 +57,46 @@ class StudyStore(context: Context) {
         prefs.edit().apply { if (next.isEmpty()) remove(hlKey(pack, item)) else putStringSet(hlKey(pack, item), next) }.apply()
     }
 
+    /** Writes bookmarks, notes, highlights and the resume point back from a JSON backup. */
+    fun restorePack(
+        pack: String,
+        bookmarks: List<String>,
+        notes: Map<String, String>,
+        highlights: Map<String, Set<String>>,
+        lastDoc: Int?,
+        lastDocTitle: String,
+        replace: Boolean,
+    ) {
+        val edit = prefs.edit()
+        if (replace) {
+            prefs.all.keys
+                .filter {
+                    it == marksKey(pack) ||
+                        it.startsWith("note_${pack}_") ||
+                        it.startsWith("hl_${pack}_") ||
+                        it == "last_doc_$pack" ||
+                        it == "last_doc_title_$pack"
+                }
+                .forEach { edit.remove(it) }
+        }
+        if (bookmarks.isNotEmpty()) edit.putStringSet(marksKey(pack), bookmarks.toSet())
+        notes.forEach { (item, text) -> if (text.isNotBlank()) edit.putString(noteKey(pack, item), text) }
+        highlights.forEach { (item, sentences) ->
+            if (sentences.isNotEmpty()) edit.putStringSet(hlKey(pack, item), sentences)
+        }
+        if (lastDoc != null) {
+            edit.putInt("last_doc_$pack", lastDoc).putString("last_doc_title_$pack", lastDocTitle)
+        }
+        edit.apply()
+    }
+
+    // ---- Resume: the last article opened in a pack ----
+    fun lastDoc(pack: String): Int? = prefs.getInt("last_doc_$pack", 0).takeIf { it > 0 }
+    fun lastDocTitle(pack: String): String = prefs.getString("last_doc_title_$pack", "").orEmpty()
+    fun setLastDoc(pack: String, docId: Int, title: String) {
+        prefs.edit().putInt("last_doc_$pack", docId).putString("last_doc_title_$pack", title).apply()
+    }
+
     /** Every highlight in a pack as (item key, sentence). */
     fun allHighlights(pack: String): List<Pair<String, String>> {
         val prefix = "hl_${pack}_"

@@ -49,6 +49,13 @@ data class PackQuestion(
     val title: String,
 )
 
+/** A question found by the global search, with just enough to show and open it. */
+data class QuestionHit(
+    val id: Int,
+    val stem: String,
+    val title: String,
+)
+
 /**
  * Reads a pack's SQLite database (schema used by Osler packs: `Subjects`, `Systems`,
  * `Questions`, `Answers`). Every call opens the database read-only and closes it again, so an
@@ -367,6 +374,26 @@ class PackRepository(context: Context) {
         }
         null
     }
+
+    /** Questions whose stem or explanation contains [query], for the global search. */
+    fun searchQuestions(pack: PackInfo, query: String, limit: Int = 40): List<QuestionHit> = withDb(pack) { db ->
+        if (query.isBlank()) return@withDb emptyList()
+        val like = "%$query%"
+        val out = mutableListOf<QuestionHit>()
+        db.rawQuery(
+            "SELECT id, question, title FROM Questions WHERE question LIKE ? OR explanation LIKE ? ORDER BY id LIMIT $limit",
+            arrayOf(like, like),
+        ).use { c ->
+            while (c.moveToNext()) {
+                out += QuestionHit(
+                    id = c.getInt(0),
+                    stem = cleanHtml(c.getString(1)),
+                    title = c.getString(2).orEmpty(),
+                )
+            }
+        }
+        out
+    } ?: emptyList()
 
     fun searchLibrary(pack: PackInfo, query: String): List<LibraryDoc> = withDb(pack) { db ->
         if (query.isBlank()) return@withDb emptyList()

@@ -23,15 +23,18 @@ data class AppSettings(
     val dynamicColor: Boolean = false, // opt-in only
     val haptics: Boolean = true,
     val reduceMotion: Boolean = false,
-    /** 0 = Clinical (serif, roomy), 1 = Compact (dense list, faster scanning). */
+    /** 0 = Clinical (serif, roomy), 1 = Compact (dense list), 2 = Focus (one question at a time, less chrome). */
     val qbankStyle: Int = 0,
     /** 0 = Rounded, 1 = Outlined, 2 = Filled, 3 = Sharp, 4 = Lucide. */
     val iconStyle: Int = 0,
+    /** Reader body size: 0 = Standard, 1 = Large, 2 = Largest. */
+    val readerTextSize: Int = 0,
 )
 
 @Immutable
 data class OslerExtras(
     val tones: Tones, val dock: Color, val dockBorder: Color, val dockElevation: Dp, val isDark: Boolean,
+    val qbankStyle: Int = 0, val readerTextSize: Int = 0,
 )
 
 val LocalOsler = staticCompositionLocalOf<OslerExtras> { error("OslerTheme missing") }
@@ -100,10 +103,13 @@ fun OslerTheme(settings: AppSettings, content: @Composable () -> Unit) {
         dark -> dynamic ?: darkScheme(a)
         else -> dynamic ?: lightScheme(a)
     }
+    val style = settings.qbankStyle.coerceIn(0, 2)
+    val readerSize = settings.readerTextSize.coerceIn(0, 2)
     val extras = when {
-        settings.mode == ThemeMode.Black -> OslerExtras(DarkTones, c(0xFF080A0B), c(0xFF212628), 0.dp, true) // AMOLED: flat
-        dark -> OslerExtras(DarkTones, c(0xFF0F181D), c(0xFF22333B), 10.dp, true)
-        else -> OslerExtras(LightTones, Color.White, c(0xFFDCE3E5), 0.dp, false)
+        settings.mode == ThemeMode.Black ->
+            OslerExtras(DarkTones, c(0xFF080A0B), c(0xFF212628), 0.dp, true, style, readerSize) // AMOLED: flat
+        dark -> OslerExtras(DarkTones, c(0xFF0F181D), c(0xFF22333B), 10.dp, true, style, readerSize)
+        else -> OslerExtras(LightTones, Color.White, c(0xFFDCE3E5), 0.dp, false, style, readerSize)
     }
     val view = LocalView.current
     if (!view.isInEditMode) {

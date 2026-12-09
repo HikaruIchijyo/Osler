@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.osler.app.ui.components.RoundIconButton
 import com.osler.app.ui.theme.LocalDockInset
 
@@ -32,6 +33,18 @@ fun TopLevelScreen(title: String, subtitle: String? = null, eyebrow: String? = n
             }
         }
         content()
+    }
+}
+
+/** Body text for long-form reading, sized by the Reader text-size setting. */
+@Composable
+fun readerBody(): androidx.compose.ui.text.TextStyle {
+    val size = com.osler.app.ui.theme.LocalOsler.current.readerTextSize
+    val base = MaterialTheme.typography.bodyMedium
+    return when (size) {
+        2 -> base.copy(fontSize = 18.sp, lineHeight = 27.sp)
+        1 -> base.copy(fontSize = 16.sp, lineHeight = 24.sp)
+        else -> base
     }
 }
 

@@ -17,6 +17,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import com.osler.app.ui.theme.StemStyle
 import kotlinx.coroutines.delay
@@ -27,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import com.osler.app.data.PackQuestion
 import com.osler.app.data.ProgressStore
@@ -176,6 +178,8 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
     val revealed = session.chosen != null
     val last = session.index + 1 >= session.questions.size
     val fraction = (session.index + if (revealed) 1 else 0).toFloat() / session.questions.size
+    val focus = LocalOsler.current.qbankStyle == 2
+    var showExplanation by remember(session.index, revealed) { mutableStateOf(!focus) }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -207,14 +211,17 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                     if (session.timed) {
                         val secs = ((now - session.startedAt) / 1000).coerceAtLeast(0)
                         Text("%d:%02d".format(secs / 60, secs % 60), style = MaterialTheme.typography.labelLarge, color = cs.primary)
-                    } else Text("${session.correct} correct", style = MaterialTheme.typography.labelLarge, color = tones.green)
+                    } else if (!focus) Text("${session.correct} correct", style = MaterialTheme.typography.labelLarge, color = tones.green)
                 }
                 ProgressHairline(fraction, Modifier.padding(bottom = 4.dp), height = 5.dp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ToolChip(Icons.Rounded.Highlight, "Highlight", marking) { marking = !marking }
-                    ToolChip(Icons.Rounded.EditNote, "Note", editingNote) { editingNote = !editingNote }
+                    if (!focus) ToolChip(Icons.Rounded.EditNote, "Note", editingNote) { editingNote = !editingNote }
                 }
-                HighlightableStem(question.stem, marks, marking) { sentence ->
+                HighlightableStem(
+                    question.stem, marks, marking,
+                    style = if (focus) StemStyle.copy(fontSize = 18.sp, lineHeight = 28.sp) else StemStyle,
+                ) { sentence ->
                     if (studyKey.isNotBlank()) {
                         study.toggleHighlight(session.folder, studyKey, sentence)
                         marks = study.highlights(session.folder, studyKey)
@@ -234,7 +241,10 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                         enabled = !revealed,
                     ) { session.select(i) }
                 }
-                if (revealed && !session.timed) {
+                if (revealed && !session.timed && focus && !showExplanation) {
+                    ToolChip(Icons.Rounded.Lightbulb, "Show explanation", false) { showExplanation = true }
+                }
+                if (revealed && !session.timed && showExplanation) {
                     HairlineCard(Modifier.padding(top = 4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Lightbulb, null, Modifier.size(18.dp), tint = tones.amber)
@@ -242,11 +252,11 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                         }
                         Text(
                             question.explanation.ifBlank { "No explanation was included for this question." },
-                            Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurface,
+                            Modifier.padding(top = 8.dp), style = readerBody(), color = cs.onSurface,
                         )
                     }
                 }
-                if (editingNote) {
+                if (editingNote && !focus) {
                     HairlineCard(Modifier.padding(top = 4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.EditNote, null, Modifier.size(18.dp), tint = cs.primary)
@@ -269,7 +279,7 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                             style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant,
                         )
                     }
-                } else {
+                } else if (!focus) {
                     HairlineCard(Modifier.padding(top = 4.dp), onClick = { editingNote = true }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.EditNote, null, Modifier.size(18.dp), tint = cs.primary)
@@ -428,7 +438,13 @@ private fun ToolChip(icon: androidx.compose.ui.graphics.vector.ImageVector, labe
  * Highlight is on, tapping a sentence marks or unmarks it. Marks are saved on this device.
  */
 @Composable
-private fun HighlightableStem(text: String, marked: Set<String>, editing: Boolean, onToggle: (String) -> Unit) {
+private fun HighlightableStem(
+    text: String,
+    marked: Set<String>,
+    editing: Boolean,
+    style: TextStyle = StemStyle,
+    onToggle: (String) -> Unit,
+) {
     val cs = MaterialTheme.colorScheme
     val parts = remember(text) { Regex("[^.!?]+[.!?]*\\s*").findAll(text).map { it.range to it.value.trim() }.toList() }
     val tint = cs.primary.copy(alpha = .28f)
@@ -447,7 +463,7 @@ private fun HighlightableStem(text: String, marked: Set<String>, editing: Boolea
     ) {
         Column(Modifier.padding(20.dp)) {
             Text(
-                styled, style = StemStyle, color = cs.onSurface, onTextLayout = { layout = it },
+                styled, style = style, color = cs.onSurface, onTextLayout = { layout = it },
                 modifier = Modifier.pointerInput(editing, parts) {
                     if (editing) detectTapGestures { pos ->
                         val off = layout?.getOffsetForPosition(pos) ?: return@detectTapGestures

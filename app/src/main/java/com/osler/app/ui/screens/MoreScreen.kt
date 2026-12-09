@@ -32,6 +32,8 @@ fun MoreScreen(
     onFlashcards: () -> Unit = {},
     onOpenVisualDx: (String) -> Unit = {},
     onOpenDrugs: (String) -> Unit = {},
+    onSearch: () -> Unit = {},
+    onProgress: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var rows by remember { mutableStateOf<List<CatalogRow>?>(null) }
@@ -92,6 +94,8 @@ fun MoreScreen(
         }
 
         item { SectionLabel("Study", Modifier.padding(top = 12.dp)) }
+        item { NavRow(Icons.Rounded.Search, Tone.Blue, "Search everything", "Questions, articles and drugs across packs", onSearch) }
+        item { NavRow(Icons.Rounded.Insights, Tone.Green, "Progress", "Accuracy, weak spots and your review queue", onProgress) }
         item { NavRow(Icons.Rounded.Replay, Tone.Rose, "Review", "Incorrect, saved, highlights and notes", onReview) }
         item { NavRow(Icons.Rounded.Style, Tone.Violet, "Flashcards", "Spaced review of questions you got wrong", onFlashcards) }
 

@@ -114,6 +114,56 @@ class ProgressStore(context: Context) {
         changed()
     }
 
+    /** Raw review schedules in a pack, for the JSON backup. */
+    fun srsEntries(pack: String): Map<Int, String> {
+        val prefix = "srs_${pack}_"
+        return prefs.all.entries.mapNotNull { e ->
+            val raw = e.value as? String ?: return@mapNotNull null
+            if (!e.key.startsWith(prefix)) null
+            else e.key.removePrefix(prefix).toIntOrNull()?.let { it to raw }
+        }.toMap()
+    }
+
+    /** Last picked option per question, for the JSON backup. */
+    fun choiceEntries(pack: String): Map<Int, Int> {
+        val prefix = "choice_${pack}_"
+        return prefs.all.entries.mapNotNull { e ->
+            val raw = e.value as? String ?: return@mapNotNull null
+            if (!e.key.startsWith(prefix)) return@mapNotNull null
+            val id = e.key.removePrefix(prefix).toIntOrNull() ?: return@mapNotNull null
+            raw.toIntOrNull()?.let { id to it }
+        }.toMap()
+    }
+
+    /** Packs that have any progress recorded. */
+    fun trackedPacks(): List<String> =
+        prefs.all.keys.mapNotNull { if (it.startsWith("answered_")) it.removePrefix("answered_") else null }.sorted()
+
+    /** Writes a pack's progress back from a JSON backup, replacing it when [replace] is set. */
+    fun restorePack(
+        pack: String,
+        answered: Set<Int>,
+        correct: Set<Int>,
+        srs: Map<Int, String>,
+        choices: Map<Int, Int>,
+        replace: Boolean,
+    ) {
+        prefs.edit().apply {
+            if (replace) {
+                remove("answered_$pack")
+                remove("correct_$pack")
+                prefs.all.keys
+                    .filter { it.startsWith("srs_${pack}_") || it.startsWith("choice_${pack}_") }
+                    .forEach { remove(it) }
+            }
+            putStringSet("answered_$pack", answered.map { it.toString() }.toSet())
+            putStringSet("correct_$pack", correct.map { it.toString() }.toSet())
+            srs.forEach { (id, raw) -> putString(srsKey(pack, id), raw) }
+            choices.forEach { (id, choice) -> putString(choiceKey(pack, id), choice.toString()) }
+        }.apply()
+        changed()
+    }
+
     private fun srsKey(pack: String, id: Int) = "srs_${pack}_$id"
     private fun choiceKey(pack: String, id: Int) = "choice_${pack}_$id"
 

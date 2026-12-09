@@ -2,6 +2,7 @@ package com.osler.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -15,13 +16,18 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,6 +69,15 @@ fun LibraryScreen(folder: String, onBack: () -> Unit, onOpenDoc: (Int) -> Unit) 
         }
     }
     val searching = query.trim().length >= 2
+    val study = remember { StudyStore(context) }
+    var lastDoc by remember(folder) { mutableStateOf<Int?>(null) }
+    var lastTitle by remember(folder) { mutableStateOf("") }
+    LaunchedEffect(folder, row) {
+        if (row != null) withContext(Dispatchers.IO) {
+            lastDoc = study.lastDoc(folder)
+            lastTitle = study.lastDocTitle(folder)
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         BackBar(
@@ -75,6 +90,26 @@ fun LibraryScreen(folder: String, onBack: () -> Unit, onOpenDoc: (Int) -> Unit) 
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item { LibrarySearch(query) { query = it } }
+            val resume = lastDoc
+            if (!searching && resume != null && resume > 0) {
+                item {
+                    HairlineCard(onClick = { onOpenDoc(resume) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconChip(Icons.AutoMirrored.Rounded.MenuBook, Tone.Teal, size = 44.dp, radius = 15.dp)
+                            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                                Text("Continue reading", style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                                Text(
+                                    lastTitle.ifBlank { "Last article" },
+                                    Modifier.padding(top = 2.dp),
+                                    style = MaterialTheme.typography.titleSmall, color = cs.onSurface,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp), tint = cs.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
             if (row == null) {
                 item {
                     Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) {
@@ -226,17 +261,33 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
     var bookmarked by remember(folder, docId) { mutableStateOf(study.isBookmarked(folder, key)) }
     var note by remember(folder, docId) { mutableStateOf(study.note(folder, key)) }
     var editing by remember(folder, docId) { mutableStateOf(false) }
+    var marks by remember(folder, docId) { mutableStateOf(study.highlights(folder, key)) }
+    var marking by remember(folder, docId) { mutableStateOf(false) }
+
+    LaunchedEffect(doc?.id) {
+        doc?.let { d ->
+            withContext(Dispatchers.IO) { study.setLastDoc(folder, d.id, d.title) }
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         BackBar(
             doc?.title?.takeIf { it.isNotBlank() } ?: "Article",
             onBack,
         ) {
-            RoundIconButton(
-                if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                if (bookmarked) "Remove bookmark" else "Bookmark",
-                onClick = { bookmarked = !bookmarked; study.setBookmarked(folder, key, bookmarked) },
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RoundIconButton(
+                    Icons.Rounded.Highlight,
+                    if (marking) "Stop highlighting" else "Highlight sentences",
+                    onClick = { marking = !marking },
+                )
+                Spacer(Modifier.width(8.dp))
+                RoundIconButton(
+                    if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                    if (bookmarked) "Remove bookmark" else "Bookmark",
+                    onClick = { bookmarked = !bookmarked; study.setBookmarked(folder, key, bookmarked) },
+                )
+            }
         }
         if (doc == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -305,10 +356,12 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
                             Spacer(Modifier.height(8.dp))
                             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
                             Spacer(Modifier.height(8.dp))
-                            Text(
-                                sec.body,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurface,
+                            HighlightableBody(
+                                sec.body, marks, marking,
+                                onToggle = { sentence ->
+                                    study.toggleHighlight(folder, key, sentence)
+                                    marks = study.highlights(folder, key)
+                                },
                             )
                         }
                     }
@@ -357,6 +410,46 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/**
+ * Article text with saved sentence highlights. While highlighting is on, a tap marks or unmarks
+ * the tapped sentence; marks persist on this device through [StudyStore].
+ */
+@Composable
+private fun HighlightableBody(text: String, marked: Set<String>, editing: Boolean, onToggle: (String) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val parts = remember(text) { Regex("[^.!?]+[.!?]*\\s*").findAll(text).map { it.range to it.value.trim() }.toList() }
+    val tint = cs.primary.copy(alpha = .28f)
+    val styled = remember(text, marked, tint) {
+        buildAnnotatedString {
+            append(text)
+            parts.forEach { (range, sentence) ->
+                if (sentence in marked) addStyle(SpanStyle(background = tint), range.first, range.last + 1)
+            }
+        }
+    }
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    Text(
+        styled,
+        style = readerBody(),
+        color = cs.onSurface,
+        onTextLayout = { layout = it },
+        modifier = Modifier.pointerInput(editing, parts) {
+            if (editing) detectTapGestures { pos ->
+                val off = layout?.getOffsetForPosition(pos) ?: return@detectTapGestures
+                parts.firstOrNull { off in it.first }?.let { onToggle(it.second) }
+            }
+        },
+    )
+    if (editing) {
+        Text(
+            "Tap a sentence to highlight it.",
+            Modifier.padding(top = 8.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.primary,
+        )
     }
 }
 

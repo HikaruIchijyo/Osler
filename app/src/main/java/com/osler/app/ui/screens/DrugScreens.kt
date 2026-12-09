@@ -248,7 +248,7 @@ fun DrugMonographScreen(folder: String, docId: Int, onBack: () -> Unit) {
                             Spacer(Modifier.height(8.dp))
                             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
                             Spacer(Modifier.height(8.dp))
-                            Text(section.body, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
+                            Text(section.body, style = readerBody(), color = cs.onSurface)
                         }
                     }
                 }

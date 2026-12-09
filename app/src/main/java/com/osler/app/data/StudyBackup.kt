@@ -1,0 +1,159 @@
+package com.osler.app.data
+
+import android.content.Context
+import com.osler.app.ui.theme.AppSettings
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Builds a portable JSON snapshot of everything the learner has done on this device: settings,
+ * answers and review schedules, bookmarks, notes, highlights and the last article read per pack.
+ * The packs themselves are not copied — only the study data keyed by their install folder.
+ */
+object StudyBackup {
+
+    fun build(context: Context, settings: AppSettings): JSONObject {
+        val progress = ProgressStore(context)
+        val study = StudyStore(context)
+        val root = JSONObject()
+        root.put("app", "Osler")
+        root.put("version", com.osler.app.BuildConfig.VERSION_NAME)
+        root.put("exportedAt", System.currentTimeMillis())
+
+        root.put("settings", JSONObject().apply {
+            put("mode", settings.mode.name)
+            put("accent", settings.accent)
+            put("dynamicColor", settings.dynamicColor)
+            put("haptics", settings.haptics)
+            put("reduceMotion", settings.reduceMotion)
+            put("qbankStyle", settings.qbankStyle)
+            put("iconStyle", settings.iconStyle)
+            put("readerTextSize", settings.readerTextSize)
+        })
+
+        val folders = linkedSetOf<String>()
+        folders += progress.trackedPacks()
+        folders += PackStore(context).installedPacks().map { it.folderName }
+
+        val packs = JSONArray()
+        folders.sorted().forEach { folder ->
+            val answered = progress.answered(folder)
+            val correct = progress.correct(folder)
+            val bookmarks = study.bookmarks(folder)
+            val notes = study.notes(folder)
+            val highlights = study.allHighlights(folder)
+            val srs = progress.srsEntries(folder)
+            val choices = progress.choiceEntries(folder)
+            val lastDoc = study.lastDoc(folder)
+
+            if (answered.isEmpty() && bookmarks.isEmpty() && notes.isEmpty() &&
+                highlights.isEmpty() && srs.isEmpty() && choices.isEmpty() && lastDoc == null
+            ) return@forEach
+
+            packs.put(JSONObject().apply {
+                put("folder", folder)
+                put("answered", JSONArray(answered.sorted()))
+                put("correct", JSONArray(correct.sorted()))
+                put("srs", JSONObject().apply { srs.forEach { (id, raw) -> put(id.toString(), raw) } })
+                put("choices", JSONObject().apply { choices.forEach { (id, choice) -> put(id.toString(), choice) } })
+                put("bookmarks", JSONArray(bookmarks))
+                put("notes", JSONObject().apply { notes.forEach { (item, text) -> put(item, text) } })
+                put("highlights", JSONObject().apply {
+                    highlights.groupBy({ it.first }, { it.second }).forEach { (item, sentences) ->
+                        put(item, JSONArray(sentences))
+                    }
+                })
+                if (lastDoc != null) {
+                    put("lastDoc", lastDoc)
+                    put("lastDocTitle", study.lastDocTitle(folder))
+                }
+            })
+        }
+        root.put("packs", packs)
+        return root
+    }
+
+    /** Settings from a backup, falling back to the current ones for anything missing. */
+    fun restoreSettings(root: JSONObject, current: AppSettings): AppSettings {
+        val s = root.optJSONObject("settings") ?: return current
+        return current.copy(
+            mode = runCatching {com.osler.app.ui.theme.ThemeMode.valueOf(s.optString("mode"))}.getOrDefault(current.mode),
+            accent = s.optInt("accent", current.accent),
+            dynamicColor = s.optBoolean("dynamicColor", current.dynamicColor),
+            haptics = s.optBoolean("haptics", current.haptics),
+            reduceMotion = s.optBoolean("reduceMotion", current.reduceMotion),
+            qbankStyle = s.optInt("qbankStyle", current.qbankStyle),
+            iconStyle = s.optInt("iconStyle", current.iconStyle),
+            readerTextSize = s.optInt("readerTextSize", current.readerTextSize),
+        )
+    }
+
+    /**
+     * Writes a backup back into this device. Each pack in the file replaces that pack's local
+     * study data when [replace] is set, otherwise it is merged. Returns how many packs were
+     * restored.
+     */
+    fun restore(context: Context, root: JSONObject, replace: Boolean = true): Int {
+        val progress = ProgressStore(context)
+        val study = StudyStore(context)
+        val packs = root.optJSONArray("packs") ?: return 0
+        var restored = 0
+        for (i in 0 until packs.length()) {
+            val pack = packs.optJSONObject(i) ?: continue
+            val folder = pack.optString("folder")
+            if (folder.isBlank()) continue
+
+            progress.restorePack(
+                pack = folder,
+                answered = intArray(pack.optJSONArray("answered")),
+                correct = intArray(pack.optJSONArray("correct")),
+                srs = stringMap(pack.optJSONObject("srs")),
+                choices = intMap(pack.optJSONObject("choices")),
+                replace = replace,
+            )
+
+            val notesObj = pack.optJSONObject("notes")
+            val notes = mutableMapOf<String, String>()
+            notesObj?.keys()?.forEach { key -> notes[key] = notesObj.optString(key) }
+            val hlObj = pack.optJSONObject("highlights")
+            val highlights = mutableMapOf<String, Set<String>>()
+            hlObj?.keys()?.forEach { key -> highlights[key] = stringArray(hlObj.optJSONArray(key)) }
+
+            study.restorePack(
+                pack = folder,
+                bookmarks = stringArray(pack.optJSONArray("bookmarks")).toList(),
+                notes = notes,
+                highlights = highlights,
+                lastDoc = pack.optInt("lastDoc", 0).takeIf { it > 0 },
+                lastDocTitle = pack.optString("lastDocTitle"),
+                replace = replace,
+            )
+            restored++
+        }
+        return restored
+    }
+
+    private fun intArray(array: JSONArray?): Set<Int> {
+        if (array == null) return emptySet()
+        return (0 until array.length()).mapNotNull { array.optInt(it, -1).takeIf { id -> id >= 0 } }.toSet()
+    }
+
+    private fun stringArray(array: JSONArray?): Set<String> {
+        if (array == null) return emptySet()
+        return (0 until array.length()).mapNotNull { i -> array.optString(i).takeIf { it.isNotBlank() } }.toSet()
+    }
+
+    private fun stringMap(obj: JSONObject?): Map<Int, String> {
+        if (obj == null) return emptyMap()
+        val out = mutableMapOf<Int, String>()
+        obj.keys().forEach { key -> key.toIntOrNull()?.let { out[it] = obj.optString(key) } }
+        return out
+    }
+
+    private fun intMap(obj: JSONObject?): Map<Int, Int> {
+        if (obj == null) return emptyMap()
+        val out = mutableMapOf<Int, Int>()
+        obj.keys().forEach { key -> key.toIntOrNull()?.let { out[it] = obj.optInt(key) } }
+        return out
+    }
+}

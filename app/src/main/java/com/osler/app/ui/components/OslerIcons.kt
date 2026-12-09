@@ -109,6 +109,7 @@ object OslerIcons {
         val Replay: ImageVector get() = if (lucide()) LRotateCcw else Icons.Rounded.Replay
         val School: ImageVector get() = if (lucide()) LGraduationCap else Icons.Rounded.School
         val FileDownload: ImageVector get() = if (lucide()) LDownload else Icons.Rounded.FileDownload
+        val Upload: ImageVector get() = Icons.Rounded.Upload
         val AutoAwesome: ImageVector get() = if (lucide()) LSparkles else Icons.Rounded.AutoAwesome
         val Remove: ImageVector get() = if (lucide()) LMinus else Icons.Rounded.Remove
         val Add: ImageVector get() = if (lucide()) LPlus else Icons.Rounded.Add
@@ -147,6 +148,10 @@ object OslerIcons {
         val Moon: ImageVector get() = if (lucide()) LMoon else Icons.Rounded.DarkMode
         val Monitor: ImageVector get() = if (lucide()) LMonitor else Icons.Rounded.Computer
         val BookmarkCheck: ImageVector get() = if (lucide()) LBookmarkCheck else Icons.Rounded.Bookmark
+        val Insights: ImageVector get() = if (lucide()) LChartColumn else Icons.Rounded.Insights
+        val TaskAlt: ImageVector get() = if (lucide()) LCircleCheck else Icons.Rounded.TaskAlt
+        val Timelapse: ImageVector get() = if (lucide()) LTimer else Icons.Rounded.Timelapse
+        val Quiz: ImageVector get() = if (lucide()) LCircleHelp else Icons.Rounded.Quiz
     }
 
     object Filled {

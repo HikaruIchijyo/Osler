@@ -6,25 +6,40 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import com.osler.app.ui.components.OslerIcons as Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.osler.app.data.StudyBackup
 import com.osler.app.data.Tone
 import com.osler.app.ui.components.*
 import com.osler.app.ui.theme.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 private val ThemeModeOptions = listOf(ThemeMode.Light, ThemeMode.Dark, ThemeMode.System, ThemeMode.Black)
 private val ThemeModeLabels = listOf("Light", "Dark", "System", "AMOLED")
 private val BankStyleLabels = listOf("Clinical", "Compact", "Focus")
+private val ReaderSizeLabels = listOf("Standard", "Large", "Largest")
 private val IconStyleLabels = listOf("Rounded", "Outlined", "Filled", "Sharp", "Lucide")
 
 @Composable
@@ -35,6 +50,46 @@ fun SettingsScreen(
     onModules: () -> Unit,
     onBack: (() -> Unit)? = null,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var backupStatus by remember { mutableStateOf<String?>(null) }
+
+    val exportBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val json = StudyBackup.build(context, s)
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toString(2).toByteArray())
+                    } ?: error("no stream")
+                }.isSuccess
+            }
+            backupStatus = if (ok) "Backup saved." else "Could not write the backup."
+        }
+    }
+
+    val restoreBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                        ?: error("no stream")
+                    val root = JSONObject(text)
+                    val packs = StudyBackup.restore(context, root)
+                    StudyBackup.restoreSettings(root, s) to packs
+                }.getOrNull()
+            }
+            if (result == null) {
+                backupStatus = "That file is not an Osler backup."
+            } else {
+                onChange(result.first)
+                backupStatus = "Restored ${result.second} pack(s) from the backup."
+            }
+        }
+    }
+
     val body: LazyListScope.() -> Unit = {
         item { SectionLabel("Appearance", Modifier.padding(top = 12.dp)) }
         item {
@@ -71,13 +126,30 @@ fun SettingsScreen(
             HairlineCard {
                 Text("List style", style = MaterialTheme.typography.labelLarge)
                 Text(
-                    if (s.qbankStyle == 1) "Compact packs the totals and tightens every row."
-                    else "Clinical keeps the large summary card and roomy rows.",
+                    when (s.qbankStyle) {
+                        1 -> "Compact packs the totals and tightens every row."
+                        2 -> "Focus shows one question at a time, with less chrome around it."
+                        else -> "Clinical keeps the large summary card and roomy rows."
+                    },
                     Modifier.padding(top = 2.dp, bottom = 8.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Segmented(BankStyleLabels, s.qbankStyle.coerceIn(0, 1)) { onChange(s.copy(qbankStyle = it)) }
+                Segmented(BankStyleLabels, s.qbankStyle.coerceIn(0, 2)) { onChange(s.copy(qbankStyle = it)) }
+            }
+        }
+
+        item { SectionLabel("Reader", Modifier.padding(top = 12.dp)) }
+        item {
+            HairlineCard {
+                Text("Text size", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    "Applies to library articles and drug monographs.",
+                    Modifier.padding(top = 2.dp, bottom = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Segmented(ReaderSizeLabels, s.readerTextSize.coerceIn(0, 2)) { onChange(s.copy(readerTextSize = it)) }
             }
         }
 
@@ -102,6 +174,34 @@ fun SettingsScreen(
         }
         item { NavRow(Icons.Rounded.Tune, Tone.Violet, "Modules", "Turn packs on/off or delete them", onModules) }
         item { NavRow(Icons.Rounded.FileDownload, Tone.Teal, "Import resource", "Add a .zip pack, or share one from Telegram", onImport) }
+
+        item { SectionLabel("Study data", Modifier.padding(top = 12.dp)) }
+        item {
+            HairlineCard(padding = 16.dp) {
+                Text(
+                    "Your answers, review schedules, bookmarks, notes and highlights live only on this device. A JSON backup lets you move them to another phone.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        item {
+            NavRow(Icons.Rounded.FileDownload, Tone.Blue, "Export backup", "Save answers, notes and highlights as JSON", onClick = {
+                exportBackup.launch("osler-backup.json")
+            })
+        }
+        item {
+            NavRow(Icons.Rounded.Upload, Tone.Amber, "Restore backup", "Replace study data from an Osler JSON file", onClick = {
+                restoreBackup.launch(arrayOf("application/json", "text/plain", "*/*"))
+            })
+        }
+        backupStatus?.let { status ->
+            item {
+                HairlineCard {
+                    Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
 
         item { SectionLabel("About", Modifier.padding(top = 12.dp)) }
         item {

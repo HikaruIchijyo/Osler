@@ -28,6 +28,7 @@ class SettingsStore(context: Context) {
         val reduceMotion = booleanPreferencesKey("reduce_motion")
         val qbankStyle = intPreferencesKey("qbank_style")
         val iconStyle = intPreferencesKey("icon_style")
+        val readerTextSize = intPreferencesKey("reader_text_size")
     }
 
     val settings: Flow<AppSettings> = app.settingsDataStore.data
@@ -41,6 +42,7 @@ class SettingsStore(context: Context) {
                 reduceMotion = p[Keys.reduceMotion] ?: false,
                 qbankStyle = p[Keys.qbankStyle] ?: 0,
                 iconStyle = p[Keys.iconStyle] ?: 0,
+                readerTextSize = p[Keys.readerTextSize] ?: 0,
             )
         }
 
@@ -53,6 +55,7 @@ class SettingsStore(context: Context) {
             p[Keys.reduceMotion] = settings.reduceMotion
             p[Keys.qbankStyle] = settings.qbankStyle
             p[Keys.iconStyle] = settings.iconStyle
+            p[Keys.readerTextSize] = settings.readerTextSize
         }
     }
 }

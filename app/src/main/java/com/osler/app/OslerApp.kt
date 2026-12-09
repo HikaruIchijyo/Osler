@@ -55,6 +55,8 @@ private object Routes {
     const val Modules = "modules"
     const val Review = "review/{tab}"
     const val Settings = "settings"
+    const val Progress = "progress"
+    const val Search = "search"
 }
 
 @Composable
@@ -139,7 +141,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                         QBankScreen(
                             { folder -> nav.navigate("bank/$folder") },
                             onReview = { nav.navigate("review/0") },
-                            compact = settings.qbankStyle != 0,
+                            compact = settings.qbankStyle == 1,
                         )
                     }
                     composable(Routes.Bank) { entry ->
@@ -221,6 +223,8 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onFlashcards = { nav.navigate(Routes.DueFlashcards) },
                             onOpenVisualDx = { nav.navigate("visualdx/$it") },
                             onOpenDrugs = { nav.navigate("drugs/$it") },
+                            onSearch = { nav.navigate(Routes.Search) },
+                            onProgress = { nav.navigate(Routes.Progress) },
                         )
                     }
                     composable(Routes.VisualDx) { entry ->
@@ -241,6 +245,20 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                         )
                     }
                     composable(Routes.Modules) { ModulesScreen { nav.popBackStack() } }
+                    composable(Routes.Progress) {
+                        ProgressScreen(
+                            onBack = { nav.popBackStack() },
+                            onOpenBank = { folder -> nav.navigate("bank/$folder") },
+                        )
+                    }
+                    composable(Routes.Search) {
+                        SearchScreen(
+                            onBack = { nav.popBackStack() },
+                            onOpenQuestion = { folder, id, title -> startReview(folder, listOf(id), title) },
+                            onOpenArticle = { folder, id -> nav.navigate("reader/$folder/$id") },
+                            onOpenDrug = { folder, id -> nav.navigate("drug/$folder/$id") },
+                        )
+                    }
                     composable(Routes.Quiz) {
                         QuestionScreen(quiz, { nav.popBackStack() }) {
                             nav.navigate(Routes.Results) { popUpTo(Routes.Quiz) { inclusive = true } }
