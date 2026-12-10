@@ -144,6 +144,10 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
     var editingNote by remember(session.folder, studyKey) { mutableStateOf(false) }
     var marks by remember(session.folder, studyKey) { mutableStateOf(if (studyKey.isBlank()) emptySet() else study.highlights(session.folder, studyKey)) }
     var marking by remember(session.folder, studyKey) { mutableStateOf(false) }
+    val latestNote by rememberUpdatedState(note)
+    DisposableEffect(session.folder, studyKey) {
+        onDispose { if (studyKey.isNotBlank()) study.setNote(session.folder, studyKey, latestNote) }
+    }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(session.timed, session.folder) {
         while (session.timed && !session.finished) { delay(1000); now = System.currentTimeMillis() }
@@ -261,21 +265,22 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                     HairlineCard(Modifier.padding(top = 4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.EditNote, null, Modifier.size(18.dp), tint = cs.primary)
-                            Text("Your note", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, color = cs.onSurface)
+                            Text("Your note", Modifier.padding(start = 8.dp).weight(1f), style = MaterialTheme.typography.labelLarge, color = cs.onSurface)
+                            TextButton(onClick = {
+                                if (studyKey.isNotBlank()) study.setNote(session.folder, studyKey, note)
+                                editingNote = false
+                            }) { Text("Save") }
                         }
                         OutlinedTextField(
                             value = note,
-                            onValueChange = {
-                                note = it
-                                if (studyKey.isNotBlank()) study.setNote(session.folder, studyKey, it)
-                            },
+                            onValueChange = { note = it },
                             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                             minLines = 3,
                             placeholder = { Text("Why you missed it, a pearl to remember…", style = MaterialTheme.typography.bodyMedium) },
                             shape = RoundedCornerShape(14.dp),
                         )
                         Text(
-                            "Saved on this device.",
+                            "Tap Save to keep this note on this device.",
                             Modifier.padding(top = 6.dp),
                             style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant,
                         )

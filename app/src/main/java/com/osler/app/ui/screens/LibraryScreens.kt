@@ -224,8 +224,8 @@ private fun CategoryRow(name: String, modifier: Modifier = Modifier, onClick: ()
     Surface(
         modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = cs.surfaceContainer,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = .7f)),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant),
     ) {
         Row(Modifier.clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             InitialsChip(name.take(2).uppercase(), Tone.Violet)

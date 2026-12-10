@@ -314,9 +314,9 @@ private fun CompactTotals(packs: Int, total: Int, done: Int, correct: Int) {
                 Text("$packs pack${if (packs == 1) "" else "s"}", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
                 Text("${"%,d".format(total)} questions", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
             }
-            Text("$done done", style = MaterialTheme.typography.labelMedium, color = tones.teal)
+            Text("$done done", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
             Text("·", Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.labelMedium, color = cs.outlineVariant)
-            Text("${"%,d".format(correct)} correct", style = MaterialTheme.typography.labelMedium, color = tones.green)
+            Text("${"%,d".format(correct)} correct", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
         }
     }
 }
@@ -376,8 +376,8 @@ private fun BankTotal(label: String, value: String, tone: androidx.compose.ui.gr
     val cs = MaterialTheme.colorScheme
     Surface(modifier, shape = RoundedCornerShape(14.dp), color = cs.surfaceContainerLow.copy(alpha = .72f), border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = .6f))) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Text(value, style = MaterialTheme.typography.titleLarge, color = tone, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
+            Text(value, style = MaterialTheme.typography.titleLarge, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = tone, maxLines = 1)
         }
     }
 }
