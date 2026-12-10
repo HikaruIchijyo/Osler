@@ -106,6 +106,8 @@ fun SettingsScreen(
                 Text("Stream: big hero Home, pill controls, icon-only dock, Figtree and Bricolage type.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 SwitchRow("Glass theme", s.glass) { onChange(s.copy(glass = it)) }
                 Text("Frosted translucent cards over a soft glowing background. Works in both styles.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SwitchRow("Pack icons", s.packIcons) { onChange(s.copy(packIcons = it)) }
+                Text("Show each pack's icon.png (from the imported zip) on home and shelf cards.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("Accent", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.labelLarge)
                 Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(7.dp)) {
                     Accents.forEachIndexed { i, a ->

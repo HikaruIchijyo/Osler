@@ -31,6 +31,7 @@ class SettingsStore(context: Context) {
         val glass = booleanPreferencesKey("glass")
         val uiStyle = intPreferencesKey("ui_style")
         val readerTextSize = intPreferencesKey("reader_text_size")
+        val packIcons = booleanPreferencesKey("pack_icons")
     }
 
     val settings: Flow<AppSettings> = app.settingsDataStore.data
@@ -47,6 +48,7 @@ class SettingsStore(context: Context) {
                 glass = p[Keys.glass] ?: false,
                 uiStyle = p[Keys.uiStyle] ?: 0,
                 readerTextSize = p[Keys.readerTextSize] ?: 0,
+                packIcons = p[Keys.packIcons] ?: false,
             )
         }
 
@@ -62,6 +64,7 @@ class SettingsStore(context: Context) {
             p[Keys.glass] = settings.glass
             p[Keys.uiStyle] = settings.uiStyle
             p[Keys.readerTextSize] = settings.readerTextSize
+            p[Keys.packIcons] = settings.packIcons
         }
     }
 }

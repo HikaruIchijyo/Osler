@@ -38,6 +38,8 @@ data class AppSettings(
     val glass: Boolean = false,
     /** Interface style: 0 = Classic, 1 = Stream (hero Home, pill controls, icon-only dock, Figtree + Bricolage). */
     val uiStyle: Int = 0,
+    /** Show a pack's own icon.png (from the imported zip) on home/shelf cards. */
+    val packIcons: Boolean = false,
 )
 
 @Immutable
@@ -45,6 +47,7 @@ data class OslerExtras(
     val tones: Tones, val dock: Color, val dockBorder: Color, val dockElevation: Dp, val isDark: Boolean,
     val qbankStyle: Int = 0, val readerTextSize: Int = 0,
     val glass: Boolean = false, val tints: Tints = DarkTints, val stream: Boolean = false,
+    val packIcons: Boolean = false,
 )
 
 val LocalOsler = staticCompositionLocalOf<OslerExtras> { error("OslerTheme missing") }
@@ -191,7 +194,7 @@ fun OslerTheme(settings: AppSettings, content: @Composable () -> Unit) {
     val tones = if (dark) (if (stream) StreamDarkTones else DarkTones) else (if (stream) StreamLightTones else LightTones)
     val extras = OslerExtras(
         tones, dockColor, dockBorder, if (glass || black || !dark) 0.dp else 10.dp, dark, style, readerSize, glass,
-        if (dark) DarkTints else LightTints, stream,
+        if (dark) DarkTints else LightTints, stream, settings.packIcons,
     )
     val view = LocalView.current
     if (!view.isInEditMode) {

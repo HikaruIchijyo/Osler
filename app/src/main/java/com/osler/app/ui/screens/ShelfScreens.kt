@@ -33,7 +33,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import coil.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,9 +45,11 @@ import androidx.compose.ui.unit.sp
 import com.osler.app.data.CatalogRow
 import com.osler.app.data.PackCatalog
 import com.osler.app.data.PackKind
+import com.osler.app.data.PackStore
 import com.osler.app.data.Tone
 import com.osler.app.data.of
 import com.osler.app.ui.components.*
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -68,10 +73,12 @@ fun ShelfScreen(
         value = withContext(Dispatchers.IO) {
             val rows = PackCatalog.rows(context)
             val progress = ProgressStore(context)
+            val store = PackStore(context)
             HomeData(
                 rows = rows,
                 last = progress.last(),
                 toRedo = rows.filter { it.kind == PackKind.QBank }.sumOf { progress.incorrect(it.pack.folderName).size },
+                icons = rows.associate { it.pack.folderName to store.iconFile(it.pack) },
             )
         }
     }
@@ -94,16 +101,18 @@ fun ShelfScreen(
     val greeting = remember { greeting() }
     val today = remember { SimpleDateFormat("EEEE d MMMM", Locale.getDefault()).format(Date()) }
     val cs = MaterialTheme.colorScheme
+    val showIcons = LocalOsler.current.packIcons
+    val iconOf: (CatalogRow) -> File? = { if (showIcons) data.icons[it.pack.folderName] else null }
 
     if (LocalOsler.current.stream) {
         StreamHome(
             rows, banks, resume, data.last, data.toRedo, answered, total, correct, cards, greeting, today,
-            onOpenPack, onImport, onResume, onReview, onFlashcards, onQBank,
+            onOpenPack, onImport, onResume, onReview, onFlashcards, onQBank, iconOf,
         )
         return
     }
     TopLevelScreen(greeting, subtitle = today, top = { BrandBar(onImport) }) {
-        if (resume != null) item { ResumeCard(resume, Modifier.stagger(0)) { onResume(resume.pack.folderName) } }
+        if (resume != null) item { ResumeCard(resume, iconOf(resume), Modifier.stagger(0)) { onResume(resume.pack.folderName) } }
         if (total > 0) item {
             HairlineCard(Modifier.stagger(1)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -126,7 +135,7 @@ fun ShelfScreen(
         }
         item { SectionHeader("Continue", Modifier.padding(top = 8.dp)) }
         items2(rows.sortedByDescending { it.done }.take(4)) { i, p ->
-            ShelfCard(p, Modifier.stagger(i + 3)) { onOpenPack(p) }
+            ShelfCard(p, iconOf(p), Modifier.stagger(i + 3)) { onOpenPack(p) }
         }
     }
 }
@@ -138,6 +147,7 @@ private fun StreamHome(
     answered: Int, total: Int, correct: Int, cards: Int, greeting: String, today: String,
     onOpenPack: (CatalogRow) -> Unit, onImport: () -> Unit, onResume: (String) -> Unit,
     onReview: () -> Unit, onFlashcards: () -> Unit, onQBank: () -> Unit,
+    iconOf: (CatalogRow) -> File?,
 ) {
     val cs = MaterialTheme.colorScheme
     // Hero cycles through the bank you opened last plus the two you are furthest into.
@@ -189,7 +199,7 @@ private fun StreamHome(
         }
         item {
             LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                itemsIndexed(rows.sortedByDescending { it.done }.take(6)) { i, r -> PosterCard(r, i, tints) { onOpenPack(r) } }
+                itemsIndexed(rows.sortedByDescending { it.done }.take(6)) { i, r -> PosterCard(r, i, tints, iconOf(r)) { onOpenPack(r) } }
             }
         }
     }
@@ -265,12 +275,21 @@ internal fun CategoryTile(name: String, meta: String?, tint: Int, onClick: () ->
 }
 
 @Composable
-private fun PosterCard(row: CatalogRow, i: Int, tints: com.osler.app.ui.theme.Tints, onClick: () -> Unit) {
+private fun PosterCard(row: CatalogRow, i: Int, tints: com.osler.app.ui.theme.Tints, icon: File?, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val slot = (row.pack.folderName.hashCode() and Int.MAX_VALUE) % 6
     Column(Modifier.width(224.dp).clickable(onClick = onClick)) {
         Box(Modifier.fillMaxWidth().height(126.dp).clip(MaterialTheme.shapes.large).background(tints.bg(slot)), Alignment.Center) {
             Text(row.pack.title.firstOrNull()?.uppercase() ?: "O", style = MaterialTheme.typography.displaySmall.copy(fontSize = 54.sp), color = tints.fg(slot))
+            if (icon != null) {
+                AsyncImage(
+                    model = icon,
+                    contentDescription = row.pack.title,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.25f)))))
+            }
             if (row.total > 0) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(fractionOf(row).coerceAtLeast(.02f)).height(5.dp).background(cs.primary))
         }
         Text(row.pack.title, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.titleSmall, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -279,7 +298,7 @@ private fun PosterCard(row: CatalogRow, i: Int, tints: com.osler.app.ui.theme.Ti
 }
 
 
-private data class HomeData(val rows: List<CatalogRow>, val last: String?, val toRedo: Int)
+private data class HomeData(val rows: List<CatalogRow>, val last: String?, val toRedo: Int, val icons: Map<String, File?>)
 
 @Composable
 private fun HomeStat(label: String, value: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
@@ -301,7 +320,7 @@ private fun HomeTile(icon: androidx.compose.ui.graphics.vector.ImageVector, titl
 
 /** Resume card in the MedOS style: tinted surface, bank name, one round play button. */
 @Composable
-private fun ResumeCard(row: CatalogRow, modifier: Modifier, onClick: () -> Unit) {
+private fun ResumeCard(row: CatalogRow, icon: File?, modifier: Modifier, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Surface(
         onClick, modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
@@ -309,6 +328,14 @@ private fun ResumeCard(row: CatalogRow, modifier: Modifier, onClick: () -> Unit)
         border = androidx.compose.foundation.BorderStroke(1.dp, cs.outlineVariant),
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (icon != null) {
+                AsyncImage(
+                    model = icon,
+                    contentDescription = row.pack.title,
+                    modifier = Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)),
+                    contentScale = ContentScale.Crop,
+                )
+            }
             Column(Modifier.weight(1f)) {
                 Text("Resume", style = MaterialTheme.typography.labelMedium, color = cs.primary)
                 Text(row.pack.title, style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -440,11 +467,20 @@ private fun ContinueCard(row: CatalogRow, modifier: Modifier, onResume: () -> Un
 }
 
 @Composable
-private fun ShelfCard(row: CatalogRow, modifier: Modifier, onClick: () -> Unit) {
+private fun ShelfCard(row: CatalogRow, icon: File?, modifier: Modifier, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     HairlineCard(modifier, onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            InitialsChip(row.pack.title.take(2).uppercase(), Tone.Teal)
+            if (icon != null) {
+                AsyncImage(
+                    model = icon,
+                    contentDescription = row.pack.title,
+                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)),
+                    contentScale = ContentScale.Crop,
+                )
+            } else {
+                InitialsChip(row.pack.title.take(2).uppercase(), Tone.Teal)
+            }
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                 Text(row.pack.title, style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(shelfMeta(row), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -62,6 +62,15 @@ class PackStore(context: Context) {
 
     fun find(folderName: String): PackInfo? = installedPacks().firstOrNull { it.folderName == folderName }
 
+    /** The pack's cover icon (icon.png shipped in many MingMing packs), if present. */
+    fun iconFile(pack: PackInfo): File? {
+        val dir = File(root, pack.folderName)
+        if (!dir.isDirectory) return null
+        val names = listOf("icon.png", "icon.jpg", "icon.jpeg", "icon.webp")
+        for (n in names) File(dir, n).takeIf { it.isFile }?.let { return it }
+        return dir.listFiles()?.firstOrNull { it.isFile && it.nameWithoutExtension.equals("icon", ignoreCase = true) }
+    }
+
     /** The SQLite file that holds a pack's questions, if it shipped one. */
     fun databaseFile(pack: PackInfo): File? {
         val dir = File(root, pack.folderName)
