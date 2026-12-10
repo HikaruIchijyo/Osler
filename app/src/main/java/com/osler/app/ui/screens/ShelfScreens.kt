@@ -1,6 +1,19 @@
 package com.osler.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import com.osler.app.ui.theme.LocalDockInset
+import com.osler.app.ui.theme.LocalOsler
+import com.osler.app.ui.theme.glowBackdrop
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.osler.app.ui.components.OslerIcons as Icons
@@ -47,6 +60,7 @@ fun ShelfScreen(
     onResume: (String) -> Unit,
     onReview: () -> Unit,
     onFlashcards: () -> Unit,
+    onQBank: () -> Unit = {},
 ) {
     val context = LocalContext.current
     // The catalog is cached after the first scan, so returning home never re-measures every pack.
@@ -81,6 +95,13 @@ fun ShelfScreen(
     val today = remember { SimpleDateFormat("EEEE d MMMM", Locale.getDefault()).format(Date()) }
     val cs = MaterialTheme.colorScheme
 
+    if (LocalOsler.current.stream) {
+        StreamHome(
+            rows, banks, resume, data.last, data.toRedo, answered, total, correct, cards, greeting, today,
+            onOpenPack, onImport, onResume, onReview, onFlashcards, onQBank,
+        )
+        return
+    }
     TopLevelScreen(greeting, subtitle = today, top = { BrandBar(onImport) }) {
         if (resume != null) item { ResumeCard(resume, Modifier.stagger(0)) { onResume(resume.pack.folderName) } }
         if (total > 0) item {
@@ -109,6 +130,154 @@ fun ShelfScreen(
         }
     }
 }
+
+/** Stream-style Home: hero with Resume, category tiles and poster rows. */
+@Composable
+private fun StreamHome(
+    rows: List<CatalogRow>, banks: List<CatalogRow>, resume: CatalogRow?, last: String?, toRedo: Int,
+    answered: Int, total: Int, correct: Int, cards: Int, greeting: String, today: String,
+    onOpenPack: (CatalogRow) -> Unit, onImport: () -> Unit, onResume: (String) -> Unit,
+    onReview: () -> Unit, onFlashcards: () -> Unit, onQBank: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    // Hero cycles through the bank you opened last plus the two you are furthest into.
+    val heroBanks = remember(banks, last) { (listOfNotNull(resume) + banks.filter { it !== resume }.sortedByDescending { it.done }).take(3) }
+    var heroIdx by rememberSaveable { mutableIntStateOf(0) }
+    val current = heroBanks.getOrNull(heroIdx.coerceIn(0, (heroBanks.size - 1).coerceAtLeast(0)))
+    val families = remember(banks) { banks.map { familyOf(it.pack) }.distinct() }
+    val tints = LocalOsler.current.tints
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = LocalDockInset.current + 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            HomeHero(current, greeting, today, heroBanks.size, heroIdx, { heroIdx = it }, onImport) {
+                current?.let { onResume(it.pack.folderName) }
+            }
+        }
+        if (total > 0) item {
+            HairlineCard(Modifier.padding(horizontal = 24.dp).stagger(1)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    val fraction = answered.toFloat() / total
+                    ProgressRing(fraction, size = 72.dp, stroke = 7.dp, color = cs.primary) {
+                        Text("${(fraction * 100).toInt()}%", style = MaterialTheme.typography.labelLarge, color = cs.onSurface)
+                    }
+                    Row(Modifier.weight(1f)) {
+                        HomeStat("Answered", "%,d".format(answered), cs.onSurface, Modifier.weight(1f))
+                        HomeStat("Correct", if (answered == 0) "–" else "${correct * 100 / answered}%", cs.primary, Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        item {
+            Column(Modifier.padding(top = 8.dp)) {
+                Text("Categories", Modifier.padding(horizontal = 24.dp, vertical = 4.dp), style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
+                LazyRow(contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item { CategoryTile("Review", if (toRedo == 0) "Nothing to redo" else "${toRedo} to redo", 3, onReview) }
+                    if (cards > 0) item { CategoryTile("Flashcards", "%,d cards".format(cards), 4, onFlashcards) }
+                    itemsIndexed(families) { i, name -> CategoryTile(name, null, i, onQBank) }
+                }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Text("Continue", style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
+                Text("View more", Modifier.clickable(onClick = onQBank).padding(vertical = 6.dp), style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+            }
+        }
+        item {
+            LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                itemsIndexed(rows.sortedByDescending { it.done }.take(6)) { i, r -> PosterCard(r, i, tints) { onOpenPack(r) } }
+            }
+        }
+    }
+}
+
+/** Full-bleed hero: soft glow, big display title, one accent Resume pill and a dot pager. */
+@Composable
+private fun HomeHero(
+    row: CatalogRow?, greeting: String, today: String, count: Int, index: Int, onIndex: (Int) -> Unit,
+    onImport: () -> Unit, onResume: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val x = LocalOsler.current
+    Box(
+        Modifier.fillMaxWidth().height(372.dp)
+            .then(if (x.glass) Modifier else Modifier.glowBackdrop(cs.primary, if (x.isDark) 1f else .6f)),
+    ) {
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Surface(Modifier.height(44.dp), shape = CircleShape, color = cs.surfaceContainerHighest) {
+                Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(cs.primary))
+                    Text("Osler", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                }
+            }
+            RoundIconButton(Icons.Rounded.FileDownload, "Import packs", onImport)
+        }
+        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 24.dp, vertical = 24.dp)) {
+            Text("$greeting · $today", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+            Text(
+                row?.pack?.title ?: greeting, Modifier.padding(top = 6.dp),
+                style = MaterialTheme.typography.displaySmall, color = cs.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            if (row != null) {
+                Text(
+                    if (row.total <= 0) "No questions yet" else "${"%,d".format(row.done)} of ${"%,d".format(row.total)} answered",
+                    Modifier.padding(top = 8.dp, bottom = 18.dp), style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Button(
+                        onResume, Modifier.height(52.dp), shape = CircleShape, contentPadding = PaddingValues(horizontal = 26.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = cs.primary, contentColor = cs.onPrimary),
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, null, Modifier.size(22.dp)); Spacer(Modifier.width(8.dp))
+                        Text("Resume", style = MaterialTheme.typography.titleMedium)
+                    }
+                    if (count > 1) Row(Modifier.padding(start = 16.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        repeat(count) { i ->
+                            val on = i == index
+                            Box(
+                                Modifier.height(9.dp).width(if (on) 30.dp else 9.dp).clip(CircleShape)
+                                    .background(if (on) cs.primary else cs.onSurface.copy(alpha = .25f))
+                                    .clickable { onIndex(i) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CategoryTile(name: String, meta: String?, tint: Int, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val tints = LocalOsler.current.tints
+    Column(
+        Modifier.width(140.dp).height(82.dp).clip(MaterialTheme.shapes.large).background(tints.bg(tint)).clickable(onClick = onClick).padding(horizontal = 16.dp),
+        Arrangement.Center,
+    ) {
+        Text(name, style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (meta != null) Text(meta, style = MaterialTheme.typography.bodySmall, color = tints.fg(tint), maxLines = 1)
+    }
+}
+
+@Composable
+private fun PosterCard(row: CatalogRow, i: Int, tints: com.osler.app.ui.theme.Tints, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val slot = (row.pack.folderName.hashCode() and Int.MAX_VALUE) % 6
+    Column(Modifier.width(224.dp).clickable(onClick = onClick)) {
+        Box(Modifier.fillMaxWidth().height(126.dp).clip(MaterialTheme.shapes.large).background(tints.bg(slot)), Alignment.Center) {
+            Text(row.pack.title.firstOrNull()?.uppercase() ?: "O", style = MaterialTheme.typography.displaySmall.copy(fontSize = 54.sp), color = tints.fg(slot))
+            if (row.total > 0) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(fractionOf(row).coerceAtLeast(.02f)).height(5.dp).background(cs.primary))
+        }
+        Text(row.pack.title, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.titleSmall, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(shelfMeta(row), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 
 private data class HomeData(val rows: List<CatalogRow>, val last: String?, val toRedo: Int)
 

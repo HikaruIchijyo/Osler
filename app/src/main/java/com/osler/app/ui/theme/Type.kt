@@ -47,3 +47,33 @@ val OslerTypography = Typography(
 /** Serif is ONLY for question stems and explanations. */
 val StemStyle = s(16, 24, FontWeight.Normal, family = Serif)
 val ExplanationStyle = s(14, 22, FontWeight.Normal, family = Serif)
+
+/** Stream style: Figtree for UI text, Bricolage Grotesque for big display titles (both OFL). */
+val Figtree: FontFamily = FontFamily(
+    Font(R.font.figtree_regular, FontWeight.Normal),
+    Font(R.font.figtree_regular, FontWeight.Medium),
+    Font(R.font.figtree_semibold, FontWeight.SemiBold),
+    Font(R.font.figtree_semibold, FontWeight.Bold),
+)
+val Display: FontFamily = FontFamily(
+    Font(R.font.bricolage_bold, FontWeight.SemiBold),
+    Font(R.font.bricolage_bold, FontWeight.Bold),
+    Font(R.font.bricolage_bold, FontWeight.ExtraBold),
+)
+
+private fun Typography.withFamily(f: FontFamily) = Typography(
+    displayLarge = displayLarge.copy(fontFamily = f), displayMedium = displayMedium.copy(fontFamily = f), displaySmall = displaySmall.copy(fontFamily = f),
+    headlineLarge = headlineLarge.copy(fontFamily = f), headlineMedium = headlineMedium.copy(fontFamily = f), headlineSmall = headlineSmall.copy(fontFamily = f),
+    titleLarge = titleLarge.copy(fontFamily = f), titleMedium = titleMedium.copy(fontFamily = f), titleSmall = titleSmall.copy(fontFamily = f),
+    bodyLarge = bodyLarge.copy(fontFamily = f), bodyMedium = bodyMedium.copy(fontFamily = f), bodySmall = bodySmall.copy(fontFamily = f),
+    labelLarge = labelLarge.copy(fontFamily = f), labelMedium = labelMedium.copy(fontFamily = f), labelSmall = labelSmall.copy(fontFamily = f),
+)
+
+val StreamTypography: Typography = OslerTypography.withFamily(Figtree).let { base ->
+    base.copy(
+        displaySmall = s(40, 44, FontWeight.Bold, -1.0f, Display),
+        headlineMedium = s(34, 38, FontWeight.Bold, -0.8f, Display),
+        headlineSmall = s(26, 31, FontWeight.Bold, -0.5f, Display),
+        titleLarge = s(22, 28, FontWeight.Bold, -0.3f, Display),
+    )
+}

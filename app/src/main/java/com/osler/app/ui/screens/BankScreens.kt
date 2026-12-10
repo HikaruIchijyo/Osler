@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import com.osler.app.ui.theme.glowBackdrop
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.draw.rotate
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Replay
@@ -158,7 +160,7 @@ fun QBankScreen(
 }
 
 /** Leading acronym of a pack title ("FCPS Ethics" → "FCPS"), or the whole title when there isn't one. */
-private fun familyOf(pack: PackInfo): String {
+internal fun familyOf(pack: PackInfo): String {
     val title = pack.title.trim().ifBlank { pack.id }
     val first = title.split(Regex("[\\s_:\\-–—]+")).firstOrNull { it.isNotBlank() } ?: return title
     val acronym = first.length in 2..6 && first.all { it.isUpperCase() || it.isDigit() }
@@ -444,9 +446,11 @@ fun SubjectsScreen(
         value = withContext(Dispatchers.IO) { PackCatalog.row(context, folder) }
     }.value
 
+    val stream = LocalOsler.current.stream
+    val px = if (stream) Modifier.padding(horizontal = 20.dp) else Modifier
     Column(Modifier.fillMaxSize()) {
         val d = row
-        BackBar(d?.pack?.title ?: "Bank", onBack)
+        if (!stream || d == null) BackBar(d?.pack?.title ?: "Bank", onBack)
         if (d == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp, color = cs.primary)
@@ -476,34 +480,60 @@ fun SubjectsScreen(
 
         Box(Modifier.fillMaxSize()) {
             LazyColumn(
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = if (d.total > 0) 250.dp else 28.dp),
+                contentPadding = PaddingValues(
+                    start = if (stream) 0.dp else 20.dp, end = if (stream) 0.dp else 20.dp, top = if (stream) 0.dp else 4.dp,
+                    bottom = if (d.total > 0 && !stream) 250.dp else 28.dp,
+                ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                item { PackHero(d, tone, fraction) }
+                if (stream) {
+                    item { StreamBankHero(d.pack.title, "${familyOf(d.pack)} · ${countLabel(d.total)}", onBack) }
+                    if (d.total > 0) item {
+                        Box(px) {
+                            StreamStartControls(
+                                summary = if (pickedSubjects.isEmpty() && pickedSystems.isEmpty()) "Mixed · all subjects · ${"%,d".format(pool)} available"
+                                else "${scopeLabel(pickedSubjects.size, pickedSystems.size)} · ${"%,d".format(pool)} available",
+                                timed = timed, onTimed = { timed = it },
+                                count = count, canMinus = count > 10, canPlus = count < pool,
+                                onCount = { wanted = it.coerceIn(10, maxOf(10, pool)) },
+                                onStart = { onStart(folder, pickedSubjects, pickedSystems, timed, count) },
+                            )
+                        }
+                    }
+                } else item { PackHero(d, tone, fraction) }
                 if (wrongIds.isNotEmpty()) item {
-                    ReviewCard(wrongIds.size, onClick = { onReattempt(folder, wrongIds, "Reattempt · ${d.pack.title}") })
+                    Box(px) { ReviewCard(wrongIds.size, onClick = { onReattempt(folder, wrongIds, "Reattempt · ${d.pack.title}") }) }
+                }
+                if (stream && d.total > 0) item {
+                    HairlineCard(px) {
+                        Row {
+                            StreamStat("Questions", "%,d".format(d.total), cs.onSurface, Modifier.weight(1f))
+                            StreamStat("Used", "%,d".format(d.done), cs.onSurface, Modifier.weight(1f))
+                            StreamStat("Correct", if (d.done == 0) "–" else "${d.correct * 100 / d.done}%", cs.primary, Modifier.weight(1f))
+                        }
+                    }
                 }
                 if (d.total > 0) {
                     if (d.subjects.isNotEmpty()) {
                         item {
                             val all = selectedSubjects.size == subjectIds.size
-                            SectionHeader("Subjects · ${d.subjects.size}", Modifier.padding(top = 4.dp), if (all) "Clear" else "Select all") {
+                            SectionHeader("Subjects · ${d.subjects.size}", px.padding(top = 4.dp), if (all) "Clear" else "Select all") {
                                 selectedSubjects.clear(); if (!all) selectedSubjects.addAll(subjectIds)
                             }
                         }
                         itemsIndexed(d.subjects) { i, subject ->
-                            BankSelectRow(subject.name, countLabel(subject.count), BankTones[i % BankTones.size], selectedSubjects.contains(subject.id), Modifier.stagger(i)) { toggle(selectedSubjects, subject.id) }
+                            BankSelectRow(subject.name, countLabel(subject.count), BankTones[i % BankTones.size], selectedSubjects.contains(subject.id), px.stagger(i)) { toggle(selectedSubjects, subject.id) }
                         }
                     }
                     if (d.systems.isNotEmpty()) {
                         item {
                             val all = selectedSystems.size == systemIds.size
-                            SectionHeader("Systems · ${d.systems.size}", Modifier.padding(top = 4.dp), if (all) "Clear" else "Select all") {
+                            SectionHeader("Systems · ${d.systems.size}", px.padding(top = 4.dp), if (all) "Clear" else "Select all") {
                                 selectedSystems.clear(); if (!all) selectedSystems.addAll(systemIds)
                             }
                         }
                         itemsIndexed(d.systems) { i, system ->
-                            BankSelectRow(system.name, countLabel(system.count), BankTones[(i + 3) % BankTones.size], selectedSystems.contains(system.id), Modifier.stagger(i)) { toggle(selectedSystems, system.id) }
+                            BankSelectRow(system.name, countLabel(system.count), BankTones[(i + 3) % BankTones.size], selectedSystems.contains(system.id), px.stagger(i)) { toggle(selectedSystems, system.id) }
                         }
                     }
                 } else {
@@ -519,7 +549,7 @@ fun SubjectsScreen(
                     }
                 }
             }
-            if (d.total > 0) {
+            if (d.total > 0 && !stream) {
                 FloatingStartBar(
                     summary = when {
                         pickedSubjects.isEmpty() && pickedSystems.isEmpty() -> "Mixed · all subjects · ${"%,d".format(pool)} available"
@@ -638,7 +668,7 @@ private fun FloatingStartBar(
             }
         }
         Button(
-            { haptic(Tick.Success); onStart() }, Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(18.dp),
+            { haptic(Tick.Success); onStart() }, Modifier.fillMaxWidth().height(54.dp), shape = btnShape(18.dp),
             colors = ButtonDefaults.buttonColors(containerColor = cs.primary, contentColor = cs.onPrimary),
         ) {
             Icon(Icons.Rounded.PlayArrow, null, Modifier.size(22.dp)); Spacer(Modifier.width(8.dp))
@@ -683,5 +713,67 @@ private fun PackHero(d: CatalogRow, tone: Tone, fraction: Float) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun StreamStat(label: String, value: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
+    Column(modifier) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.titleLarge, color = color)
+    }
+}
+
+/** Stream bank page header: glowing full-bleed hero with a round back button and a big display title. */
+@Composable
+private fun StreamBankHero(title: String, meta: String, onBack: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val x = LocalOsler.current
+    Box(
+        Modifier.fillMaxWidth().height(250.dp)
+            .then(if (x.glass) Modifier else Modifier.glowBackdrop(cs.primary, if (x.isDark) 1f else .6f)),
+    ) {
+        Box(Modifier.statusBarsPadding().padding(16.dp)) { RoundIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack) }
+        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 20.dp, vertical = 20.dp)) {
+            Text(title, style = MaterialTheme.typography.displaySmall, color = cs.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(meta, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant)
+        }
+    }
+}
+
+/** Stream start controls: one lime Start pill, a Tutor/Timed pill and a count stepper, inline under the hero. */
+@Composable
+private fun StreamStartControls(
+    summary: String, timed: Boolean, onTimed: (Boolean) -> Unit,
+    count: Int, canMinus: Boolean, canPlus: Boolean, onCount: (Int) -> Unit, onStart: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val haptic = rememberHaptic()
+    Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Button(
+            { haptic(Tick.Success); onStart() }, Modifier.fillMaxWidth().height(54.dp), shape = CircleShape,
+            colors = ButtonDefaults.buttonColors(containerColor = cs.primary, contentColor = cs.onPrimary),
+        ) {
+            Icon(Icons.Rounded.PlayArrow, null, Modifier.size(22.dp)); Spacer(Modifier.width(8.dp))
+            Text("Start · $count questions", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).height(48.dp).clip(CircleShape).background(cs.surfaceContainerHighest).padding(4.dp)) {
+                listOf(false to "Tutor", true to "Timed").forEach { (isTimed, label) ->
+                    val on = timed == isTimed
+                    Box(
+                        Modifier.weight(1f).fillMaxHeight().clip(CircleShape).background(if (on) cs.primary else androidx.compose.ui.graphics.Color.Transparent)
+                            .clickable { haptic(Tick.Select); onTimed(isTimed) },
+                        Alignment.Center,
+                    ) { Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) cs.onPrimary else cs.onSurfaceVariant) }
+                }
+            }
+            Row(Modifier.height(48.dp).clip(CircleShape).background(cs.surfaceContainerHighest), verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ onCount(count - 10) }, Modifier.size(44.dp), enabled = canMinus) { Icon(Icons.Rounded.Remove, "Fewer questions", Modifier.size(18.dp)) }
+                Text("$count Q", style = MaterialTheme.typography.labelLarge)
+                IconButton({ onCount(count + 10) }, Modifier.size(44.dp), enabled = canPlus) { Icon(Icons.Rounded.Add, "More questions", Modifier.size(18.dp)) }
+            }
+        }
+        Text(summary, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 1)
     }
 }

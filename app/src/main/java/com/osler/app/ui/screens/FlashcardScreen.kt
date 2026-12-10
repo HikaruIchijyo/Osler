@@ -179,7 +179,7 @@ fun FlashcardScreen(folder: String, onBack: () -> Unit) {
                     onClick = { if (safeIndex > 0) { index = safeIndex - 1; flipped = false } },
                     enabled = safeIndex > 0,
                     modifier = Modifier.weight(1f).height(52.dp),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = btnShape(14.dp),
                 ) {
                     Icon(Icons.Rounded.ChevronLeft, null, Modifier.size(20.dp))
                     Text("Previous", Modifier.padding(start = 4.dp))
@@ -188,7 +188,7 @@ fun FlashcardScreen(folder: String, onBack: () -> Unit) {
                     onClick = { if (safeIndex < list.lastIndex) { index = safeIndex + 1; flipped = false } },
                     enabled = safeIndex < list.lastIndex,
                     modifier = Modifier.weight(1f).height(52.dp),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = btnShape(14.dp),
                 ) {
                     Text("Next")
                     Icon(Icons.Rounded.ChevronRight, null, Modifier.size(20.dp).padding(start = 4.dp))
@@ -313,7 +313,7 @@ fun DueFlashcardsScreen(onBack: () -> Unit, onOpenQuestion: (String, Int) -> Uni
             )
 
             if (!revealed) {
-                Button(onClick = { revealed = true }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) {
+                Button(onClick = { revealed = true }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = btnShape(14.dp)) {
                     Text("Show answer")
                 }
             } else {
@@ -325,7 +325,7 @@ fun DueFlashcardsScreen(onBack: () -> Unit, onOpenQuestion: (String, Int) -> Uni
                             revealed = false
                         },
                         modifier = Modifier.weight(1f).height(52.dp),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = btnShape(14.dp),
                         border = BorderStroke(1.dp, tones.rose.copy(alpha = 0.45f)),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = tones.rose),
                     ) { Text("Again") }
@@ -336,7 +336,7 @@ fun DueFlashcardsScreen(onBack: () -> Unit, onOpenQuestion: (String, Int) -> Uni
                             revealed = false
                         },
                         modifier = Modifier.weight(1f).height(52.dp),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = btnShape(14.dp),
                     ) { Text("Got it") }
                 }
             }

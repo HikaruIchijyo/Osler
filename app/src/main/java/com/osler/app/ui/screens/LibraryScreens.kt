@@ -343,7 +343,6 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
                     val pack = PackStore(context).find(folder)
                         ?: return@withTimeoutOrNull ReaderState.Failed("This library isn't installed on this device any more.")
                     val doc = PackRepository(context).libraryDoc(pack, docId)
-                        ?: return@withTimeoutOrNull ReaderState.Failed("This article isn't in the pack.")
                     // Reading a 100 000-character monograph and splitting it into sections on the main
                     // thread froze the reader on a spinner; both run here, off the UI thread.
                     val sections = parseReaderSections(doc.body)

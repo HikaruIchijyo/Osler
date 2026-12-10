@@ -39,15 +39,52 @@ private fun TopDest.iconFor(style: Int): ImageVector = when (this) {
     TopDest.More -> AppIcons.more(style)
 }
 
-val DockHeight = 68.dp
-val DockBottomMargin = 10.dp
+val DockHeight = 70.dp
+val DockBottomMargin = 12.dp
+
+/** Floating icon-only pill: the active destination is an accent circle, the rest are plain icons. */
+@Composable
+fun OslerDock(
+    selected: TopDest,
+    onSelect: (TopDest) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val x = LocalOsler.current
+    if (!x.stream) { ClassicDock(selected, onSelect, modifier); return }
+    Surface(
+        modifier.navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = DockBottomMargin).height(DockHeight),
+        shape = androidx.compose.foundation.shape.CircleShape,
+        color = x.dock,
+        border = BorderStroke(1.dp, x.dockBorder),
+        shadowElevation = x.dockElevation,
+    ) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
+            TopDest.entries.forEach { d -> DockItem(d, d == selected, onSelect) }
+        }
+    }
+}
+
+@Composable
+private fun DockItem(dest: TopDest, on: Boolean, onSelect: (TopDest) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val tint = if (on) cs.onPrimary else cs.onSurface
+    val bg by animateColorAsState(if (on) cs.primary else Color.Transparent, label = "dock-bg")
+    val style = LocalIconStyle.current
+    Box(
+        Modifier.size(50.dp).clip(androidx.compose.foundation.shape.CircleShape).background(bg).tap(Role.Tab, Tick.Dock) { onSelect(dest) },
+        Alignment.Center,
+    ) {
+        Icon(dest.iconFor(style), dest.label, Modifier.size(24.dp), tint = tint)
+    }
+}
+
 
 /**
  * Floating five-slot bar. The active slot widens into a tinted pill that carries its label;
  * the Q-Bank slot can show a count badge.
  */
 @Composable
-fun OslerDock(
+private fun ClassicDock(
     selected: TopDest,
     onSelect: (TopDest) -> Unit,
     modifier: Modifier = Modifier,
@@ -62,14 +99,14 @@ fun OslerDock(
     ) {
         Row(Modifier.fillMaxSize().padding(6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
             TopDest.entries.forEach { d ->
-                DockItem(d, d == selected, onSelect, Modifier.weight(if (d == selected) 1.3f else 1f).fillMaxHeight())
+                ClassicDockItem(d, d == selected, onSelect, Modifier.weight(if (d == selected) 1.3f else 1f).fillMaxHeight())
             }
         }
     }
 }
 
 @Composable
-private fun DockItem(dest: TopDest, on: Boolean, onSelect: (TopDest) -> Unit, modifier: Modifier) {
+private fun ClassicDockItem(dest: TopDest, on: Boolean, onSelect: (TopDest) -> Unit, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
     val tint = if (on) cs.onPrimaryContainer else cs.onSurfaceVariant
     val bg by animateColorAsState(if (on) cs.primaryContainer else Color.Transparent, label = "dock-bg")

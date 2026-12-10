@@ -8,6 +8,11 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.background
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -29,12 +34,17 @@ data class AppSettings(
     val iconStyle: Int = 0,
     /** Reader body size: 0 = Standard, 1 = Large, 2 = Largest. */
     val readerTextSize: Int = 0,
+    /** Frosted-glass surfaces over a soft glowing backdrop. */
+    val glass: Boolean = false,
+    /** Interface style: 0 = Classic, 1 = Stream (hero Home, pill controls, icon-only dock, Figtree + Bricolage). */
+    val uiStyle: Int = 0,
 )
 
 @Immutable
 data class OslerExtras(
     val tones: Tones, val dock: Color, val dockBorder: Color, val dockElevation: Dp, val isDark: Boolean,
     val qbankStyle: Int = 0, val readerTextSize: Int = 0,
+    val glass: Boolean = false, val tints: Tints = DarkTints, val stream: Boolean = false,
 )
 
 val LocalOsler = staticCompositionLocalOf<OslerExtras> { error("OslerTheme missing") }
@@ -43,6 +53,11 @@ val LocalHapticsOn = staticCompositionLocalOf { true }
 val LocalIconStyle = staticCompositionLocalOf { 0 }
 /** Bottom content padding = dock height + gesture inset on top-level screens, 0 on secondary screens. */
 val LocalDockInset = compositionLocalOf { 0.dp }
+
+val StreamShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(32.dp),
+)
 
 val OslerShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp), small = RoundedCornerShape(10.dp), medium = RoundedCornerShape(14.dp),
@@ -57,6 +72,30 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is ContextWrapper -> baseContext.findActivity()
     else -> null
 }
+
+private fun streamLight(a: Accent) = lightColorScheme(
+    primary = a.lightPrimary, onPrimary = Color.White, primaryContainer = a.lightContainer, onPrimaryContainer = a.onLightContainer,
+    secondary = c(0xFF5E6358), onSecondary = Color.White,
+    background = c(0xFFF5F1E8), onBackground = c(0xFF14150F), surface = c(0xFFF5F1E8), onSurface = c(0xFF14150F),
+    surfaceVariant = c(0xFFECE7DA), onSurfaceVariant = c(0xFF6B6D62), outline = c(0xFF8D8F82), outlineVariant = c(0xFFDDD7C6),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White, surfaceContainer = c(0xFFF0EBDD),
+    surfaceContainerHigh = Color.White, surfaceContainerHighest = c(0xFFE8E2D3), error = c(0xFFC0392B),
+)
+
+private fun streamDark(a: Accent) = darkColorScheme(
+    primary = a.darkPrimary, onPrimary = a.darkOnPrimary, primaryContainer = a.darkContainer, onPrimaryContainer = a.onDarkContainer,
+    secondary = c(0xFFB8BBA9), onSecondary = c(0xFF1E2014),
+    background = c(0xFF0B0C0F), onBackground = c(0xFFF5F1E8), surface = c(0xFF0B0C0F), onSurface = c(0xFFF5F1E8),
+    surfaceVariant = c(0xFF1C1F26), onSurfaceVariant = c(0xFFA3A597), outline = c(0xFF6E7068), outlineVariant = c(0xFF262930),
+    surfaceContainerLowest = c(0xFF08090B), surfaceContainerLow = c(0xFF14161B), surfaceContainer = c(0xFF1A1D23),
+    surfaceContainerHigh = c(0xFF1C1F26), surfaceContainerHighest = c(0xFF252830), error = c(0xFFFF8A73),
+)
+
+private fun streamBlack(a: Accent) = streamDark(a).copy(
+    background = Color.Black, surface = Color.Black, surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = c(0xFF0B0C0F), surfaceContainer = c(0xFF111317), surfaceContainerHigh = c(0xFF15171B),
+    surfaceContainerHighest = c(0xFF1E2126), surfaceVariant = c(0xFF1E2126), outlineVariant = c(0xFF22252A),
+)
 
 private fun lightScheme(a: Accent) = lightColorScheme(
     primary = a.lightPrimary, onPrimary = Color.White, primaryContainer = a.lightContainer, onPrimaryContainer = a.onLightContainer,
@@ -82,6 +121,34 @@ private fun blackScheme(a: Accent) = darkScheme(a).copy(
     surfaceContainerHighest = c(0xFF1B1F21), surfaceVariant = c(0xFF1B1F21), outlineVariant = c(0xFF212628),
 )
 
+/**
+ * Glass: cards and chips become translucent panels over the glowing backdrop. Menus and dialogs
+ * (surfaceContainer, surfaceContainerHigh) stay opaque so they remain readable.
+ */
+private fun glassify(base: ColorScheme, dark: Boolean) = base.copy(
+    surfaceContainerLowest = Color.Transparent,
+    surfaceContainerLow = if (dark) Color.White.copy(alpha = .07f) else Color.White.copy(alpha = .58f),
+    surfaceContainerHighest = if (dark) Color.White.copy(alpha = .12f) else Color(0x1214150F),
+    outlineVariant = if (dark) Color.White.copy(alpha = .16f) else Color(0x2214150F),
+)
+
+/** Soft radial glows (accent top-left, violet right, cyan bottom), the backdrop of glass and the Home hero. */
+fun Modifier.glowBackdrop(primary: Color, strength: Float): Modifier = drawBehind {
+    val w = size.width; val h = size.height
+    drawRect(Brush.radialGradient(listOf(primary.copy(alpha = .30f * strength), Color.Transparent), Offset(w * .12f, h * .06f), w * .95f))
+    drawRect(Brush.radialGradient(listOf(Color(0xFF7B5CFF).copy(alpha = .26f * strength), Color.Transparent), Offset(w * .98f, h * .34f), w * .95f))
+    drawRect(Brush.radialGradient(listOf(Color(0xFF00A6C8).copy(alpha = .20f * strength), Color.Transparent), Offset(w * .28f, h), w * 1.05f))
+}
+
+/** Root backdrop: flat background, plus the glow in glass mode. */
+@Composable
+fun Modifier.oslerGround(): Modifier {
+    val cs = MaterialTheme.colorScheme
+    val x = LocalOsler.current
+    val flat = this.background(cs.background)
+    return if (x.glass) flat.glowBackdrop(cs.primary, if (x.isDark) 1f else .6f) else flat
+}
+
 @Composable
 fun OslerTheme(settings: AppSettings, content: @Composable () -> Unit) {
     // Keep the icon-style mirror in sync before anything reads an icon during this composition.
@@ -98,19 +165,37 @@ fun OslerTheme(settings: AppSettings, content: @Composable () -> Unit) {
     val dynamic = if (settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else null
-    val scheme = when {
-        settings.mode == ThemeMode.Black -> blackScheme(a)
-        dark -> dynamic ?: darkScheme(a)
-        else -> dynamic ?: lightScheme(a)
+    val stream = settings.uiStyle == 1
+    val base = when {
+        settings.mode == ThemeMode.Black -> if (stream) streamBlack(a) else blackScheme(a)
+        dark -> dynamic ?: if (stream) streamDark(a) else darkScheme(a)
+        else -> dynamic ?: if (stream) streamLight(a) else lightScheme(a)
     }
+    val glass = settings.glass
+    val scheme = if (glass) glassify(base, dark) else base
     val style = settings.qbankStyle.coerceIn(0, 2)
     val readerSize = settings.readerTextSize.coerceIn(0, 2)
-    val extras = when {
-        settings.mode == ThemeMode.Black ->
-            OslerExtras(DarkTones, c(0xFF080A0B), c(0xFF212628), 0.dp, true, style, readerSize) // AMOLED: flat
-        dark -> OslerExtras(DarkTones, c(0xFF0F181D), c(0xFF22333B), 10.dp, true, style, readerSize)
-        else -> OslerExtras(LightTones, Color.White, c(0xFFDCE3E5), 0.dp, false, style, readerSize)
+    val black = settings.mode == ThemeMode.Black
+    val dockColor = when {
+        glass && !dark -> Color.White.copy(alpha = .72f)
+        glass && black -> c(0xCC0B0C0F)
+        glass -> c(0xB814161B)
+        !dark -> Color.White
+        black -> if (stream) c(0xFF0B0C0F) else c(0xFF080A0B)
+        else -> if (stream) c(0xFF101216) else c(0xFF0F181D)
     }
+    val dockBorder = when {
+        glass && !dark -> c(0x2214150F)
+        glass -> Color.White.copy(alpha = .14f)
+        !dark -> if (stream) c(0xFFDDD7C6) else c(0xFFDCE3E5)
+        black -> if (stream) c(0xFF22252A) else c(0xFF212628)
+        else -> if (stream) c(0xFF262930) else c(0xFF22333B)
+    }
+    val tones = if (dark) (if (stream) StreamDarkTones else DarkTones) else (if (stream) StreamLightTones else LightTones)
+    val extras = OslerExtras(
+        tones, dockColor, dockBorder, if (glass || black || !dark) 0.dp else 10.dp, dark, style, readerSize, glass,
+        if (dark) DarkTints else LightTints, stream,
+    )
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -130,6 +215,11 @@ fun OslerTheme(settings: AppSettings, content: @Composable () -> Unit) {
         LocalIconStyle provides settings.iconStyle,
         LocalContentColor provides scheme.onSurface,
     ) {
-        MaterialTheme(colorScheme = scheme, typography = OslerTypography, shapes = OslerShapes, content = content)
+        MaterialTheme(
+            colorScheme = scheme,
+            typography = if (stream) StreamTypography else OslerTypography,
+            shapes = if (stream) StreamShapes else OslerShapes,
+            content = content,
+        )
     }
 }

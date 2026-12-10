@@ -113,7 +113,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
             }
         }
 
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Box(Modifier.fillMaxSize().oslerGround()) {
             // Dock inset is applied only while a top-level destination is showing; secondary screens get 0.
             CompositionLocalProvider(LocalDockInset provides if (top != null) dockInset else androidx.compose.ui.unit.Dp(0f)) {
                 NavHost(nav, TopDest.Shelf.route, Modifier.fillMaxSize(),
@@ -128,6 +128,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onResume = { folder -> nav.navigate("bank/$folder") },
                             onReview = { nav.navigate("review/0") },
                             onFlashcards = { nav.navigate(Routes.DueFlashcards) },
+                            onQBank = { go(TopDest.QBank) },
                         )
                     }
                     composable(TopDest.Library.route) {

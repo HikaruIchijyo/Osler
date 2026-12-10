@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -47,17 +48,13 @@ fun Modifier.tap(role: Role = Role.Button, tick: Tick = Tick.Select, onClick: ()
     return this.clickable(role = role) { haptic(tick); onClick() }
 }
 
-/**
- * List entry stagger: 40ms per index, 240ms. Skipped entirely when Reduce motion is on.
- * Capped after the first screenful: libraries list tens of thousands of rows, and an uncapped
- * delay leaves row 20 000 invisible for minutes.
- */
+/** List entry stagger: 40ms per index, 240ms. Skipped entirely when Reduce motion is on. */
 @Composable
 fun Modifier.stagger(index: Int): Modifier {
     val reduced = LocalReducedMotion.current
     var shown by remember { mutableStateOf(reduced) }
     LaunchedEffect(reduced) {
-        if (reduced) { shown = true } else { delay(index.coerceIn(0, 12) * 40L); shown = true }
+        if (reduced) { shown = true } else { delay(index * 40L); shown = true }
     }
     val a by animateFloatAsState(if (shown || reduced) 1f else 0f, tween(if (reduced) 0 else 240), label = "stagger")
     return graphicsLayer {
@@ -67,15 +64,29 @@ fun Modifier.stagger(index: Int): Modifier {
 }
 
 // ---------- Surfaces ----------
+/** Card border: a quiet outline, or a top-lit gradient edge in glass mode. */
+@Composable
+fun cardBorder(): BorderStroke {
+    val x = LocalOsler.current
+    return if (x.glass) BorderStroke(
+        1.dp,
+        androidx.compose.ui.graphics.Brush.verticalGradient(
+            if (x.isDark) listOf(Color.White.copy(alpha = .30f), Color.White.copy(alpha = .06f))
+            else listOf(Color.White.copy(alpha = .95f), Color.White.copy(alpha = .35f)),
+        ),
+    ) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+}
+
 @Composable
 fun HairlineCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
     val m = modifier.fillMaxWidth()
-    val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    val border = cardBorder()
     val color = MaterialTheme.colorScheme.surfaceContainerLow
+    val shape = if (LocalOsler.current.stream) MaterialTheme.shapes.large else RoundedCornerShape(20.dp)
     if (onClick != null) {
         val haptic = rememberHaptic()
-        Surface({ haptic(Tick.Select); onClick() }, m, shape = RoundedCornerShape(20.dp), color = color, border = border) { Column(Modifier.padding(padding), content = content) }
-    } else Surface(m, shape = RoundedCornerShape(20.dp), color = color, border = border) { Column(Modifier.padding(padding), content = content) }
+        Surface({ haptic(Tick.Select); onClick() }, m, shape = shape, color = color, border = border) { Column(Modifier.padding(padding), content = content) }
+    } else Surface(m, shape = shape, color = color, border = border) { Column(Modifier.padding(padding), content = content) }
 }
 
 @Composable
@@ -120,7 +131,7 @@ fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     val cs = MaterialTheme.colorScheme
     val (bg, fg) = when { tonal -> cs.primaryContainer to cs.onPrimaryContainer; filled -> cs.primary to cs.onPrimary; else -> Color.Transparent to cs.onSurface }
     val haptic = rememberHaptic()
-    Surface({ haptic(Tick.Select); onClick() }, modifier.height(height), shape = RoundedCornerShape(16.dp), color = bg, contentColor = fg,
+    Surface({ haptic(Tick.Select); onClick() }, modifier.height(height), shape = btnShape(16.dp), color = bg, contentColor = fg,
         border = if (filled || tonal) null else BorderStroke(1.dp, cs.outlineVariant)) {
         Box(Modifier.padding(horizontal = 24.dp), Alignment.Center) { Text(text, style = MaterialTheme.typography.titleMedium) }
     }
@@ -129,7 +140,11 @@ fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
 @Composable
 fun RoundIconButton(icon: ImageVector, desc: String, onClick: () -> Unit, outlined: Boolean = true) {
     val cs = MaterialTheme.colorScheme
-    Surface(onClick, Modifier.size(44.dp), shape = CircleShape, color = if (outlined) cs.surfaceContainerLow else Color.Transparent,
+    if (LocalOsler.current.stream) {
+        Surface(onClick, Modifier.size(44.dp), shape = CircleShape, color = if (outlined) cs.surfaceContainerHighest else Color.Transparent) {
+            Box(Modifier.fillMaxSize(), Alignment.Center) { Icon(icon, desc, tint = cs.onSurface) }
+        }
+    } else Surface(onClick, Modifier.size(44.dp), shape = CircleShape, color = if (outlined) cs.surfaceContainerLow else Color.Transparent,
         border = if (outlined) BorderStroke(1.dp, cs.outlineVariant) else null) {
         Box(Modifier.fillMaxSize(), Alignment.Center) { Icon(icon, desc, tint = if (outlined) cs.primary else cs.onSurface) }
     }
@@ -213,12 +228,16 @@ fun ResultSlab(label: String, value: String, unit: String? = null, interpretatio
 @Composable
 fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val cs = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(cs.surfaceContainerHighest).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    val stream = LocalOsler.current.stream
+    val outer: Shape = if (stream) CircleShape else MaterialTheme.shapes.medium
+    val inner: Shape = if (stream) CircleShape else MaterialTheme.shapes.small
+    Row(Modifier.fillMaxWidth().clip(outer).background(cs.surfaceContainerHighest).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         options.forEachIndexed { i, o ->
             val on = i == selected
-            Box(Modifier.weight(1f).height(44.dp).clip(MaterialTheme.shapes.small).background(if (on) cs.primaryContainer else Color.Transparent)
-                .tap(Role.RadioButton) { onSelect(i) }, Alignment.Center) {
-                Text(o, style = MaterialTheme.typography.labelLarge, color = if (on) cs.onPrimaryContainer else cs.onSurfaceVariant)
+            val bg = if (!on) Color.Transparent else if (stream) cs.primary else cs.primaryContainer
+            val fg = if (!on) cs.onSurfaceVariant else if (stream) cs.onPrimary else cs.onPrimaryContainer
+            Box(Modifier.weight(1f).height(44.dp).clip(inner).background(bg).tap(Role.RadioButton) { onSelect(i) }, Alignment.Center) {
+                Text(o, style = MaterialTheme.typography.labelLarge, color = fg)
             }
         }
     }
@@ -227,7 +246,12 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
 @Composable
 fun FilterPill(text: String, selected: Boolean, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    Box(Modifier.height(44.dp).clip(MaterialTheme.shapes.medium).background(if (selected) cs.primaryContainer else cs.surfaceContainerLow)
+    if (LocalOsler.current.stream) {
+        Box(Modifier.height(44.dp).clip(CircleShape).background(if (selected) cs.primary else cs.surfaceContainerHighest)
+            .tap(Role.Checkbox, onClick = onClick).padding(horizontal = 18.dp), Alignment.Center) {
+            Text(text, style = MaterialTheme.typography.labelLarge, color = if (selected) cs.onPrimary else cs.onSurface)
+        }
+    } else Box(Modifier.height(44.dp).clip(MaterialTheme.shapes.medium).background(if (selected) cs.primaryContainer else cs.surfaceContainerLow)
         .border(1.dp, if (selected) cs.primary else cs.outlineVariant, MaterialTheme.shapes.medium).tap(Role.Checkbox, onClick = onClick).padding(horizontal = 16.dp), Alignment.Center) {
         Text(text, style = MaterialTheme.typography.labelLarge, color = if (selected) cs.onPrimaryContainer else cs.onSurface)
     }
@@ -264,6 +288,13 @@ fun NavRow(icon: ImageVector, tone: Tone, title: String, meta: String, onClick: 
 @Composable
 fun SectionHeader(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
     val cs = MaterialTheme.colorScheme
+    if (LocalOsler.current.stream) {
+        Row(modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Text(text, style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
+            if (action != null) Text(action, Modifier.heightIn(min = 32.dp).tap(onClick = onAction).wrapContentHeight(), style = MaterialTheme.typography.labelLarge, color = cs.primary)
+        }
+        return
+    }
     Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = cs.surfaceContainerLow, border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f))) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
@@ -330,3 +361,7 @@ fun BrandMark(modifier: Modifier = Modifier, size: Dp = 32.dp) {
         drawCircle(cs.onPrimary, 5f * u, ctr)
     }
 }
+
+/** Buttons are full pills in the Stream style and keep their own corner radius in Classic. */
+@Composable
+fun btnShape(classic: Dp = 16.dp): Shape = if (LocalOsler.current.stream) CircleShape else RoundedCornerShape(classic)

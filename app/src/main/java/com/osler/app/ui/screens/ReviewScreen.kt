@@ -1,6 +1,9 @@
 package com.osler.app.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import com.osler.app.ui.theme.LocalOsler
 import androidx.compose.foundation.lazy.LazyColumn
 import com.osler.app.ui.components.OslerIcons as Icons
 import androidx.compose.material.icons.rounded.Bookmark
@@ -91,10 +94,12 @@ fun ReviewScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                Segmented(
-                    listOf("Wrong ${d.incorrect.sumOf { it.second.size }}", "Saved ${d.bookmarks.size}", "Marks ${d.highlights.size}", "Notes ${d.notes.size}"),
-                    tab,
-                ) { tab = it }
+                val labels = listOf("Wrong ${d.incorrect.sumOf { it.second.size }}", "Saved ${d.bookmarks.size}", "Marks ${d.highlights.size}", "Notes ${d.notes.size}")
+                if (LocalOsler.current.stream) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        labels.forEachIndexed { i, l -> FilterPill(l, tab == i) { tab = i } }
+                    }
+                } else Segmented(labels, tab) { tab = it }
             }
             when (tab) {
                 0 -> if (d.incorrect.isEmpty()) item { ReviewEmpty(Icons.Rounded.Replay, "Nothing to redo", "Questions you get wrong collect here so you can reattempt them.") }

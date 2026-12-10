@@ -1,6 +1,7 @@
 package com.osler.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -331,6 +332,28 @@ private fun QuizActionBar(
 ) {
     val cs = MaterialTheme.colorScheme
     val haptic = rememberHaptic()
+    if (LocalOsler.current.stream) {
+        Row(
+            modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 14.dp, vertical = 12.dp),
+            Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+        ) {
+            Surface(onCancel, Modifier.weight(1f).height(52.dp), shape = CircleShape, color = cs.surfaceContainerHighest) {
+                Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Cancel", style = MaterialTheme.typography.titleMedium, color = cs.onSurface) }
+            }
+            Button(
+                onClick = { haptic(Tick.Success); if (revealed) onNext() else onSubmit() },
+                modifier = Modifier.weight(1.7f).height(52.dp),
+                enabled = revealed || canSubmit,
+                shape = CircleShape,
+            ) {
+                Text(
+                    when { !revealed -> "Submit answer"; last -> "See results"; else -> "Next question" },
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+        }
+        return
+    }
     Surface(
         modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 10.dp),
         shape = RoundedCornerShape(24.dp),
@@ -342,13 +365,13 @@ private fun QuizActionBar(
             OutlinedButton(
                 onClick = onCancel,
                 modifier = Modifier.weight(1f).height(50.dp),
-                shape = RoundedCornerShape(14.dp),
+                shape = btnShape(14.dp),
             ) { Text("Cancel") }
             Button(
                 onClick = { haptic(Tick.Success); if (revealed) onNext() else onSubmit() },
                 modifier = Modifier.weight(1.7f).height(50.dp),
                 enabled = revealed || canSubmit,
-                shape = RoundedCornerShape(14.dp),
+                shape = btnShape(14.dp),
             ) {
                 Text(
                     when {

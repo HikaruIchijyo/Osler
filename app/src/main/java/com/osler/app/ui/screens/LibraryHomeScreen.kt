@@ -1,6 +1,8 @@
 package com.osler.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,6 +57,13 @@ fun LibraryHomeScreen(onOpenPack: (CatalogRow) -> Unit, onReview: (Int) -> Unit,
             return@TopLevelScreen
         }
         item {
+            if (LocalOsler.current.stream) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CategoryTile("Saved", null, 0) { onReview(1) }
+                    CategoryTile("Highlights", null, 2) { onReview(2) }
+                    CategoryTile("Notes", null, 3) { onReview(3) }
+                }
+            } else
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 LibTile(Icons.Rounded.Bookmark, "Saved", Modifier.weight(1f)) { onReview(1) }
                 LibTile(Icons.Rounded.EditNote, "Highlights", Modifier.weight(1f)) { onReview(2) }

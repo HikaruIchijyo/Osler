@@ -2,7 +2,9 @@ package com.osler.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
@@ -95,8 +97,17 @@ fun SettingsScreen(
         item {
             HairlineCard {
                 Segmented(ThemeModeLabels, ThemeModeOptions.indexOf(s.mode)) { onChange(s.copy(mode = ThemeModeOptions[it])) }
+                Text("Interface style", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Segmented(listOf("Classic", "Stream"), s.uiStyle) { i ->
+                    // Each style has its own default accent: Teal for Classic, Pandan lime for Stream.
+                    val accent = when { i == 1 && s.accent == 0 -> 8; i == 0 && s.accent == 8 -> 0; else -> s.accent }
+                    onChange(s.copy(uiStyle = i, accent = accent))
+                }
+                Text("Stream: big hero Home, pill controls, icon-only dock, Figtree and Bricolage type.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SwitchRow("Glass theme", s.glass) { onChange(s.copy(glass = it)) }
+                Text("Frosted translucent cards over a soft glowing background. Works in both styles.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("Accent", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.labelLarge)
-                Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(7.dp)) {
+                Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(7.dp)) {
                     Accents.forEachIndexed { i, a ->
                         val on = i == s.accent; val c = if (LocalOsler.current.isDark) a.darkPrimary else a.lightPrimary
                         Box(Modifier.size(44.dp).tap(Role.RadioButton) { onChange(s.copy(accent = i)) }, Alignment.Center) {
