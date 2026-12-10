@@ -376,7 +376,7 @@ private fun BankTotal(label: String, value: String, tone: androidx.compose.ui.gr
     val cs = MaterialTheme.colorScheme
     Surface(modifier, shape = RoundedCornerShape(14.dp), color = cs.surfaceContainerLow.copy(alpha = .72f), border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = .6f))) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Text(value, style = MaterialTheme.typography.titleLarge, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, style = MaterialTheme.typography.titleLarge, color = tone, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(label, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
         }
     }

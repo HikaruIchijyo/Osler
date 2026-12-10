@@ -204,7 +204,7 @@ private fun ArticleRow(title: String, modifier: Modifier = Modifier, onClick: ()
         modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        border = cardBorder(),
     ) {
         Row(Modifier.clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.AutoMirrored.Rounded.MenuBook, null, Modifier.size(18.dp), tint = cs.onSurfaceVariant)
@@ -225,7 +225,7 @@ private fun CategoryRow(name: String, modifier: Modifier = Modifier, onClick: ()
         modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        border = cardBorder(),
     ) {
         Row(Modifier.clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             InitialsChip(name.take(2).uppercase(), Tone.Violet)
@@ -378,6 +378,7 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
     var bookmarked by remember(folder, docId) { mutableStateOf(study.isBookmarked(folder, key)) }
     var note by remember(folder, docId) { mutableStateOf(study.note(folder, key)) }
     var editing by remember(folder, docId) { mutableStateOf(false) }
+    var noteBeforeEdit by remember(folder, docId) { mutableStateOf("") }
     var marks by remember(folder, docId) { mutableStateOf(study.highlights(folder, key)) }
     var marking by remember(folder, docId) { mutableStateOf(false) }
 
@@ -441,8 +442,8 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
         val expanded = remember(d.id) { mutableStateMapOf<Int, Boolean>() }
 
         LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp),
+            Modifier.fillMaxSize().imePadding(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
@@ -513,24 +514,30 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
                     HairlineCard(Modifier.padding(top = 8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.EditNote, null, Modifier.size(18.dp), tint = cs.primary)
-                            Text("Your note", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, color = cs.onSurface)
+                            Text("Your note", Modifier.padding(start = 8.dp).weight(1f), style = MaterialTheme.typography.labelLarge, color = cs.onSurface)
+                            TextButton(onClick = {
+                                note = noteBeforeEdit
+                                study.setNote(folder, key, noteBeforeEdit)
+                                editing = false
+                            }) { Text("Cancel") }
+                            TextButton(onClick = { study.setNote(folder, key, note); editing = false }) { Text("Save") }
                         }
                         OutlinedTextField(
                             value = note,
-                            onValueChange = { note = it; study.setNote(folder, key, it) },
+                            onValueChange = { note = it },
                             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                             minLines = 4,
                             placeholder = { Text("Write what matters to you…", style = MaterialTheme.typography.bodyMedium) },
                             shape = RoundedCornerShape(14.dp),
                         )
                         Text(
-                            "Saved automatically on this device.",
+                            "Tap Save to keep this note on this device.",
                             Modifier.padding(top = 6.dp),
                             style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant,
                         )
                     }
                 } else {
-                    HairlineCard(Modifier.padding(top = 8.dp), onClick = { editing = true }) {
+                    HairlineCard(Modifier.padding(top = 8.dp), onClick = { noteBeforeEdit = note; editing = true }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.EditNote, null, Modifier.size(18.dp), tint = cs.primary)
                             Text(

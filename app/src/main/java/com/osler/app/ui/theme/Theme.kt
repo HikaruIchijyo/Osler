@@ -177,16 +177,13 @@ fun OslerTheme(settings: AppSettings, content: @Composable () -> Unit) {
     val readerSize = settings.readerTextSize.coerceIn(0, 2)
     val black = settings.mode == ThemeMode.Black
     val dockColor = when {
-        glass && !dark -> Color.White.copy(alpha = .58f)
-        glass && black -> Color.White.copy(alpha = .08f)
-        glass -> Color.White.copy(alpha = .10f)
+        glass -> scheme.surfaceContainerLow
         !dark -> Color.White
         black -> if (stream) c(0xFF0B0C0F) else c(0xFF080A0B)
         else -> if (stream) c(0xFF101216) else c(0xFF0F181D)
     }
     val dockBorder = when {
-        glass && !dark -> c(0x2214150F)
-        glass -> Color.White.copy(alpha = .16f)
+        glass -> scheme.outlineVariant
         !dark -> if (stream) c(0xFFDDD7C6) else c(0xFFDCE3E5)
         black -> if (stream) c(0xFF22252A) else c(0xFF212628)
         else -> if (stream) c(0xFF262930) else c(0xFF22333B)

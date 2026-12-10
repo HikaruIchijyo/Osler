@@ -201,7 +201,7 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                 )
             }
             val scroll = rememberScrollState()
-            LaunchedEffect(editingNote) { if (editingNote) scroll.animateScrollTo(scroll.maxValue) }
+            LaunchedEffect(editingNote, scroll.maxValue) { if (editingNote) scroll.animateScrollTo(scroll.maxValue) }
             Column(
                 Modifier.fillMaxSize().verticalScroll(scroll)
                     .imePadding()
@@ -269,6 +269,10 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.EditNote, null, Modifier.size(18.dp), tint = cs.primary)
                             Text("Your note", Modifier.padding(start = 8.dp).weight(1f), style = MaterialTheme.typography.labelLarge, color = cs.onSurface)
+                            TextButton(onClick = {
+                                note = if (studyKey.isNotBlank()) study.note(session.folder, studyKey) else ""
+                                editingNote = false
+                            }) { Text("Cancel") }
                             TextButton(onClick = {
                                 if (studyKey.isNotBlank()) study.setNote(session.folder, studyKey, note)
                                 editingNote = false

@@ -289,7 +289,7 @@ private fun DrugRow(drug: DrugEntry, modifier: Modifier = Modifier, onClick: () 
         modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        border = cardBorder(),
     ) {
         Row(
             Modifier.clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
