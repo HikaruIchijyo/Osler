@@ -200,8 +200,11 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                     },
                 )
             }
+            val scroll = rememberScrollState()
+            LaunchedEffect(editingNote) { if (editingNote) scroll.animateScrollTo(scroll.maxValue) }
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                Modifier.fillMaxSize().verticalScroll(scroll)
+                    .imePadding()
                     .padding(start = 20.dp, end = 20.dp, bottom = 136.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
