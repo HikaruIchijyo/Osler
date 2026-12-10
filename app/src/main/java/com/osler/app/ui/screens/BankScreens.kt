@@ -39,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
@@ -334,9 +335,15 @@ private fun BankLoading() {
 @Composable
 private fun BankTotals(packs: Int, total: Int, done: Int, correct: Int) {
     val cs = MaterialTheme.colorScheme
-    val tones = LocalOsler.current.tones
+    val extras = LocalOsler.current
+    val tones = extras.tones
+    val dark = extras.isDark
     val fraction = if (total > 0) done.toFloat() / total else 0f
     val pct = (fraction * 100).toInt()
+    val tileBorder = if (dark) Color.White.copy(alpha = 0.14f) else cs.outlineVariant.copy(alpha = 0.6f)
+    val packsBg = if (dark) Color(0xFF193D3B).copy(alpha = 0.72f) else tones.teal.copy(alpha = 0.10f)
+    val questionsBg = if (dark) Color(0xFF292B46).copy(alpha = 0.72f) else tones.violet.copy(alpha = 0.10f)
+    val correctBg = if (dark) Color(0xFF302C43).copy(alpha = 0.72f) else tones.green.copy(alpha = 0.10f)
     Surface(
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
@@ -362,9 +369,9 @@ private fun BankTotals(packs: Int, total: Int, done: Int, correct: Int) {
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BankTotal("Packs", "$packs", tones.teal, Modifier.weight(1f))
-                    BankTotal("Questions", "%,d".format(total), tones.violet, Modifier.weight(1f))
-                    BankTotal("Correct", "%,d".format(correct), tones.green, Modifier.weight(1f))
+                    BankTotal("Packs", "$packs", tones.teal, Modifier.weight(1f), packsBg, tileBorder)
+                    BankTotal("Questions", "%,d".format(total), tones.violet, Modifier.weight(1f), questionsBg, tileBorder)
+                    BankTotal("Correct", "%,d".format(correct), tones.green, Modifier.weight(1f), correctBg, tileBorder)
                 }
             }
         }
@@ -372,9 +379,18 @@ private fun BankTotals(packs: Int, total: Int, done: Int, correct: Int) {
 }
 
 @Composable
-private fun BankTotal(label: String, value: String, tone: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+private fun BankTotal(
+    label: String,
+    value: String,
+    tone: Color,
+    modifier: Modifier = Modifier,
+    containerColor: Color = Color.Unspecified,
+    borderColor: Color = Color.Unspecified,
+) {
     val cs = MaterialTheme.colorScheme
-    Surface(modifier, shape = RoundedCornerShape(14.dp), color = cs.surfaceContainerLow.copy(alpha = .72f), border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = .6f))) {
+    val bg = if (containerColor != Color.Unspecified) containerColor else cs.surfaceContainerLow.copy(alpha = .72f)
+    val border = if (borderColor != Color.Unspecified) borderColor else cs.outlineVariant.copy(alpha = .6f)
+    Surface(modifier, shape = RoundedCornerShape(14.dp), color = bg, border = BorderStroke(1.dp, border)) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Text(value, style = MaterialTheme.typography.titleLarge, color = tone, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(label, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
