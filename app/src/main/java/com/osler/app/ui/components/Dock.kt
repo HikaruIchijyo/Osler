@@ -52,13 +52,17 @@ fun OslerDock(
     val x = LocalOsler.current
     if (!x.stream) { ClassicDock(selected, onSelect, modifier); return }
     Surface(
-        modifier.navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = DockBottomMargin).height(DockHeight),
+        modifier.navigationBarsPadding().padding(bottom = DockBottomMargin).height(64.dp),
         shape = androidx.compose.foundation.shape.CircleShape,
         color = x.dock,
         border = BorderStroke(1.dp, x.dockBorder),
         shadowElevation = x.dockElevation,
     ) {
-        Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             TopDest.entries.forEach { d -> DockItem(d, d == selected, onSelect) }
         }
     }

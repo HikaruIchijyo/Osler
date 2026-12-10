@@ -224,6 +224,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onFlashcards = { nav.navigate(Routes.DueFlashcards) },
                             onOpenVisualDx = { nav.navigate("visualdx/$it") },
                             onOpenDrugs = { nav.navigate("drugs/$it") },
+                            onOpenLibrary = { nav.navigate("library/$it") },
                             onSearch = { nav.navigate(Routes.Search) },
                             onProgress = { nav.navigate(Routes.Progress) },
                         )

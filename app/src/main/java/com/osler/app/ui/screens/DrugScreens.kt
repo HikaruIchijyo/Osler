@@ -152,10 +152,11 @@ fun DrugMonographScreen(folder: String, docId: Int, onBack: () -> Unit) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val repo = remember { PackRepository(context) }
+    var failed by remember(folder, docId) { mutableStateOf(false) }
     val monograph by produceState<DrugMonograph?>(null, folder, docId) {
         value = withContext(Dispatchers.IO) {
-            val pack = PackCatalog.row(context, folder)?.pack ?: return@withContext null
-            repo.drugMonograph(pack, docId)
+            val pack = PackCatalog.row(context, folder)?.pack ?: run { failed = true; return@withContext null }
+            runCatching { repo.drugMonograph(pack, docId) }.getOrElse { failed = true; null }
         }
     }
     val study = remember { StudyStore(context) }
@@ -173,7 +174,8 @@ fun DrugMonographScreen(folder: String, docId: Int, onBack: () -> Unit) {
         }
         if (m == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp, color = cs.primary)
+                if (failed) Text("This monograph couldn't be opened.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                else CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp, color = cs.primary)
             }
             return@Column
         }

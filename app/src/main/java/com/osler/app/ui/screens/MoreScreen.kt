@@ -2,6 +2,7 @@ package com.osler.app.ui.screens
 
 import androidx.compose.foundation.layout.*
 import com.osler.app.ui.components.OslerIcons as Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Medication
@@ -32,6 +33,7 @@ fun MoreScreen(
     onFlashcards: () -> Unit = {},
     onOpenVisualDx: (String) -> Unit = {},
     onOpenDrugs: (String) -> Unit = {},
+    onOpenLibrary: (String) -> Unit = {},
     onSearch: () -> Unit = {},
     onProgress: () -> Unit = {},
 ) {
@@ -84,10 +86,10 @@ fun MoreScreen(
             otherClinical.forEach { row ->
                 item {
                     NavRow(
-                        Icons.Rounded.Medication, Tone.Blue,
+                        Icons.AutoMirrored.Rounded.MenuBook, Tone.Blue,
                         row.pack.title,
                         "Clinical reference library",
-                        { onOpenDrugs(row.pack.folderName) },
+                        { onOpenLibrary(row.pack.folderName) },
                     )
                 }
             }
