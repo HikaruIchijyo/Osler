@@ -250,9 +250,9 @@ class PackRepository(context: Context) {
             val cols = columns(db, toc).map { it.lowercase() }.toSet()
             val hasParent = "parentid" in cols
             val order = if ("section" in cols) "section, id" else "id"
-            fun readToc(where: String, args: Array<String>?): List<LibraryEntry> {
+            fun readToc(where: String, args: Array<String>?, orderBy: String = order): List<LibraryEntry> {
                 val items = mutableListOf<LibraryEntry>()
-                db.rawQuery("SELECT id, name, docId FROM \"$toc\" $where ORDER BY $order", args).use { c ->
+                db.rawQuery("SELECT id, name, docId FROM \"$toc\" $where ORDER BY $orderBy", args).use { c ->
                     while (c.moveToNext()) {
                         val docId = if (c.isNull(2)) null else c.getInt(2).takeIf { it > 0 }
                         items += LibraryEntry(c.getInt(0), cleanHtml(c.getString(1)), docId, 0)
@@ -266,12 +266,14 @@ class PackRepository(context: Context) {
                 // Fast path for huge flat roots (UpToDate: 28 sections + ~20k leaf articles at root).
                 // Load sections first (small), then articles A-Z, so we avoid loading+sorting one giant list in Kotlin.
                 val sections = readToc(
-                    "WHERE CAST(IFNULL(parentId, 0) AS INTEGER) = 0 AND (docId IS NULL OR docId = 0) ORDER BY $order",
+                    "WHERE CAST(IFNULL(parentId, 0) AS INTEGER) = 0 AND (docId IS NULL OR docId = 0)",
                     null,
+                    order,
                 )
                 val articles = readToc(
-                    "WHERE CAST(IFNULL(parentId, 0) AS INTEGER) = 0 AND docId IS NOT NULL AND docId != 0 ORDER BY name COLLATE NOCASE, id",
+                    "WHERE CAST(IFNULL(parentId, 0) AS INTEGER) = 0 AND docId IS NOT NULL AND docId != 0",
                     null,
+                    "name COLLATE NOCASE, id",
                 )
                 val combined = ArrayList<LibraryEntry>(sections.size + articles.size)
                 combined.addAll(sections)
