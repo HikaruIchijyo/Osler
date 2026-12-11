@@ -59,14 +59,14 @@ fun LibraryHomeScreen(onOpenPack: (CatalogRow) -> Unit, onReview: (Int) -> Unit,
         item {
             if (LocalOsler.current.stream) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CategoryTile("Saved", null, 0) { onReview(1) }
-                    CategoryTile("Highlights", null, 2) { onReview(2) }
-                    CategoryTile("Notes", null, 3) { onReview(3) }
+                    CategoryTile("Saved", null, 0, Icons.Rounded.Bookmark) { onReview(1) }
+                    CategoryTile("Highlights", null, 2, Icons.Rounded.Highlight) { onReview(2) }
+                    CategoryTile("Notes", null, 3, Icons.Rounded.EditNote) { onReview(3) }
                 }
             } else
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 LibTile(Icons.Rounded.Bookmark, "Saved", Modifier.weight(1f)) { onReview(1) }
-                LibTile(Icons.Rounded.EditNote, "Highlights", Modifier.weight(1f)) { onReview(2) }
+                LibTile(Icons.Rounded.Highlight, "Highlights", Modifier.weight(1f)) { onReview(2) }
                 LibTile(Icons.Rounded.EditNote, "Notes", Modifier.weight(1f)) { onReview(3) }
             }
         }
