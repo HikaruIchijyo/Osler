@@ -59,7 +59,7 @@ fun OslerDock(
         shadowElevation = x.dockElevation,
     ) {
         Row(
-            Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            Modifier.then(if (x.glass) Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha = .16f), androidx.compose.ui.graphics.Color.Transparent))) else Modifier).padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -101,7 +101,7 @@ private fun ClassicDock(
         border = BorderStroke(1.dp, x.dockBorder),
         shadowElevation = x.dockElevation,
     ) {
-        Row(Modifier.fillMaxSize().padding(6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxSize().then(if (x.glass) Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha = .16f), androidx.compose.ui.graphics.Color.Transparent))) else Modifier).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
             TopDest.entries.forEach { d ->
                 ClassicDockItem(d, d == selected, onSelect, Modifier.weight(if (d == selected) 1.3f else 1f).fillMaxHeight())
             }

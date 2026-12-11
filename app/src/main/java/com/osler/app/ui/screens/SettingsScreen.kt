@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.osler.app.ui.components.OslerIcons as Icons
@@ -21,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,8 +94,9 @@ fun SettingsScreen(
         }
     }
 
-    val body: LazyListScope.() -> Unit = {
-        item { SectionLabel("Appearance", Modifier.padding(top = 12.dp)) }
+    var page by rememberSaveable { mutableStateOf<String?>(null) }
+    val cats = listOf(
+        SettingsCat("Appearance", "Theme, interface style, glass, accent, icons", OslerIcons.Rounded.Palette, Tone.Violet) {
         item {
             HairlineCard {
                 Segmented(ThemeModeLabels, ThemeModeOptions.indexOf(s.mode)) { onChange(s.copy(mode = ThemeModeOptions[it])) }
@@ -136,7 +139,8 @@ fun SettingsScreen(
             }
         }
 
-        item { SectionLabel("Question bank", Modifier.padding(top = 12.dp)) }
+        },
+        SettingsCat("Question bank", "List style", OslerIcons.Rounded.Checklist, Tone.Teal) {
         item {
             HairlineCard {
                 Text("List style", style = MaterialTheme.typography.labelLarge)
@@ -154,7 +158,8 @@ fun SettingsScreen(
             }
         }
 
-        item { SectionLabel("Reader", Modifier.padding(top = 12.dp)) }
+        },
+        SettingsCat("Reader", "Text size", OslerIcons.Rounded.MenuBook, Tone.Blue) {
         item {
             HairlineCard {
                 Text("Text size", style = MaterialTheme.typography.labelLarge)
@@ -168,7 +173,8 @@ fun SettingsScreen(
             }
         }
 
-        item { SectionLabel("Behaviour", Modifier.padding(top = 12.dp)) }
+        },
+        SettingsCat("Behaviour", "Dynamic colour, haptics, motion", OslerIcons.Rounded.Tune, Tone.Amber) {
         item {
             HairlineCard(padding = 16.dp) {
                 SwitchRow("Dynamic color (Android 12+)", s.dynamicColor) { onChange(s.copy(dynamicColor = it)) }
@@ -177,7 +183,8 @@ fun SettingsScreen(
             }
         }
 
-        item { SectionLabel("Library", Modifier.padding(top = 12.dp)) }
+        },
+        SettingsCat("Library", "Modules and importing packs", OslerIcons.Rounded.Style, Tone.Green) {
         item {
             HairlineCard(padding = 16.dp) {
                 Text(
@@ -190,7 +197,8 @@ fun SettingsScreen(
         item { NavRow(Icons.Rounded.Tune, Tone.Violet, "Modules", "Turn packs on/off or delete them", onModules) }
         item { NavRow(Icons.Rounded.FileDownload, Tone.Teal, "Import resource", "Add a .zip pack, or share one from Telegram", onImport) }
 
-        item { SectionLabel("Study data", Modifier.padding(top = 12.dp)) }
+        },
+        SettingsCat("Study data", "Backup and restore", OslerIcons.Rounded.FileDownload, Tone.Rose) {
         item {
             HairlineCard(padding = 16.dp) {
                 Text(
@@ -218,7 +226,8 @@ fun SettingsScreen(
             }
         }
 
-        item { SectionLabel("About", Modifier.padding(top = 12.dp)) }
+        },
+        SettingsCat("About", "Version, licence and credits", OslerIcons.Rounded.Info, Tone.Teal) {
         item {
             HairlineCard(padding = 18.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -246,8 +255,24 @@ fun SettingsScreen(
                 )
             }
         }
+        },
+    )
+    val current = cats.firstOrNull { it.title == page }
+    BackHandler(enabled = current != null) { page = null }
+    val body: LazyListScope.() -> Unit = {
+        cats.forEach { c -> item { NavRow(c.icon, c.tone, c.title, c.summary, { page = c.title }) } }
     }
-    if (onBack == null) {
+    if (current != null) {
+        Column(Modifier.fillMaxSize()) {
+            BackBar(current.title, { page = null })
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = LocalDockInset.current + 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                content = current.content,
+            )
+        }
+    } else if (onBack == null) {
         TopLevelScreen("Settings", subtitle = "Appearance, modules and study options", content = body)
     } else {
         Column(Modifier.fillMaxSize()) {
@@ -261,3 +286,8 @@ fun SettingsScreen(
         }
     }
 }
+
+private class SettingsCat(
+    val title: String, val summary: String, val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val tone: Tone, val content: LazyListScope.() -> Unit,
+)

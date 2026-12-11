@@ -43,7 +43,8 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
 - Cards/rows: `HairlineCard` (uses `cardBorder()`), never `Surface` with a custom border colour.
 - Menus, dialogs, sheets use the opaque tokens (`surfaceContainer`, `surfaceContainerHigh`).
   Do not use those two for ordinary cards (they will look flat/opaque in glass).
-- Floating bars (dock, start bar) must stay mostly opaque so scrolled text never shows through.
+- Floating bars (dock, start bar) must stay mostly opaque so scrolled text never shows through
+  (glass dock = dock colour at 94% alpha, with a faint `primary` gradient at the top).
 - Cross-platform (KMP/iOS) apps can use https://github.com/Majid460/glasskit for the native
   Liquid Glass tab bar on iOS. Osler is Android-only and uses its own dock.
 
@@ -74,8 +75,10 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
   value `headlineMedium`, interpretation in accent/coral) → muted disclaimer. Disclaimer is the only
   amber text.
 - **Quiz**: stem card → tools row (`FilterPill`-like chips) → options → floating Cancel + Submit pills.
-- **Settings**: grouped `SectionLabel` + `HairlineCard`; 12–14dp between controls; each option has a
-  one-line description in `bodySmall`. New settings must apply to both styles.
+- **Settings**: a `NavRow` category list (`Appearance`, `Question bank`, `Reader`, `Behaviour`,
+  `Library`, `Study data`, `About`); each opens a `BackBar` sub-page of grouped `HairlineCard`s,
+  12–14dp between controls, every option with a one-line `bodySmall` description. System back
+  closes the sub-page. New settings must apply to both styles.
 - **Hero page**: full-bleed glow, round back button (secondary pages), big title, meta, lime CTA.
 
 ## 7. Colour usage checklist

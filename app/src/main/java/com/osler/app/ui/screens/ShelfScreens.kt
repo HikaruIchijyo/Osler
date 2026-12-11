@@ -185,9 +185,9 @@ private fun StreamHome(
             Column(Modifier.padding(top = 8.dp)) {
                 Text("Categories", Modifier.padding(horizontal = 24.dp, vertical = 4.dp), style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
                 LazyRow(contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    item { CategoryTile("Review", if (toRedo == 0) "Nothing to redo" else "${toRedo} to redo", 3, onReview) }
-                    if (cards > 0) item { CategoryTile("Flashcards", "%,d cards".format(cards), 4, onFlashcards) }
-                    itemsIndexed(families) { i, name -> CategoryTile(name, null, i, onQBank) }
+                    item { CategoryTile("Review", if (toRedo == 0) "Nothing to redo" else "${toRedo} to redo", 3, Icons.Rounded.Replay, onReview) }
+                    if (cards > 0) item { CategoryTile("Flashcards", "%,d cards".format(cards), 4, Icons.Rounded.Style, onFlashcards) }
+                    itemsIndexed(families) { i, name -> CategoryTile(name, null, i, Icons.Rounded.Checklist, onQBank) }
                 }
             }
         }
@@ -262,13 +262,14 @@ private fun HomeHero(
 }
 
 @Composable
-internal fun CategoryTile(name: String, meta: String?, tint: Int, onClick: () -> Unit) {
+internal fun CategoryTile(name: String, meta: String?, tint: Int, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val tints = LocalOsler.current.tints
     Column(
-        Modifier.width(140.dp).height(82.dp).clip(MaterialTheme.shapes.large).background(tints.bg(tint)).clickable(onClick = onClick).padding(horizontal = 16.dp),
+        Modifier.width(140.dp).height(if (icon != null) 98.dp else 82.dp).clip(MaterialTheme.shapes.large).background(tints.bg(tint)).clickable(onClick = onClick).padding(horizontal = 16.dp),
         Arrangement.Center,
     ) {
+        if (icon != null) Icon(icon, null, Modifier.padding(bottom = 6.dp).size(22.dp), tint = tints.fg(tint))
         Text(name, style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (meta != null) Text(meta, style = MaterialTheme.typography.bodySmall, color = tints.fg(tint), maxLines = 1)
     }
@@ -280,7 +281,10 @@ private fun PosterCard(row: CatalogRow, i: Int, tints: com.osler.app.ui.theme.Ti
     val slot = (row.pack.folderName.hashCode() and Int.MAX_VALUE) % 6
     Column(Modifier.width(224.dp).clickable(onClick = onClick)) {
         Box(Modifier.fillMaxWidth().height(126.dp).clip(MaterialTheme.shapes.large).background(tints.bg(slot)), Alignment.Center) {
-            Text(row.pack.title.firstOrNull()?.uppercase() ?: "O", style = MaterialTheme.typography.displaySmall.copy(fontSize = 54.sp), color = tints.fg(slot))
+            if (icon == null) Icon(
+                when (row.kind) { PackKind.Library -> Icons.Rounded.MenuBook; PackKind.Flashcards -> Icons.Rounded.Style; else -> Icons.Rounded.Checklist },
+                null, Modifier.size(46.dp), tint = tints.fg(slot),
+            )
             if (icon != null) {
                 AsyncImage(
                     model = icon,

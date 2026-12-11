@@ -193,7 +193,7 @@ fun OslerTheme(settings: AppSettings, content: @Composable () -> Unit) {
     }
     val tones = if (dark) (if (stream) StreamDarkTones else DarkTones) else (if (stream) StreamLightTones else LightTones)
     val extras = OslerExtras(
-        tones, dockColor, dockBorder, if (glass || black || !dark) 0.dp else 10.dp, dark, style, readerSize, glass,
+        tones, if (glass) dockColor.copy(alpha = .94f) else dockColor, dockBorder, if (glass || black || !dark) 0.dp else 10.dp, dark, style, readerSize, glass,
         if (dark) DarkTints else LightTints, stream, settings.packIcons,
     )
     val view = LocalView.current
