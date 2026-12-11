@@ -44,7 +44,7 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
 - Menus, dialogs, sheets use the opaque tokens (`surfaceContainer`, `surfaceContainerHigh`).
   Do not use those two for ordinary cards (they will look flat/opaque in glass).
 - Floating bars (dock, start bar) must stay mostly opaque so scrolled text never shows through
-  (glass dock = dock colour at 94% alpha, with a faint `primary` gradient at the top).
+  (glass dock sits on the translucent glass token, with a faint `primary` gradient at the top).
 - Cross-platform (KMP/iOS) apps can use https://github.com/Majid460/glasskit for the native
   Liquid Glass tab bar on iOS. Osler is Android-only and uses its own dock.
 
