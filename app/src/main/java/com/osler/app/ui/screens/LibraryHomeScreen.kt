@@ -43,7 +43,12 @@ private val CoverTones = listOf(Tone.Teal, Tone.Violet, Tone.Blue, Tone.Rose, To
  * notes. Opening a book goes to its table of contents; a deck goes straight to the cards.
  */
 @Composable
-fun LibraryHomeScreen(onOpenPack: (CatalogRow) -> Unit, onReview: (Int) -> Unit, onImport: () -> Unit) {
+fun LibraryHomeScreen(
+    onOpenPack: (CatalogRow) -> Unit,
+    onReview: (Int) -> Unit,
+    onNotebook: () -> Unit,
+    onImport: () -> Unit,
+) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val rows by produceState<List<CatalogRow>?>(null) { value = withContext(Dispatchers.IO) { PackCatalog.rows(context) } }
@@ -61,13 +66,13 @@ fun LibraryHomeScreen(onOpenPack: (CatalogRow) -> Unit, onReview: (Int) -> Unit,
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     CategoryTile("Saved", null, 0, Icons.Rounded.Bookmark) { onReview(1) }
                     CategoryTile("Highlights", null, 2, Icons.Rounded.Highlight) { onReview(2) }
-                    CategoryTile("Notes", null, 3, Icons.Rounded.EditNote) { onReview(3) }
+                    CategoryTile("Notes", null, 3, Icons.Rounded.EditNote, onNotebook)
                 }
             } else
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 LibTile(Icons.Rounded.Bookmark, "Saved", Modifier.weight(1f)) { onReview(1) }
                 LibTile(Icons.Rounded.Highlight, "Highlights", Modifier.weight(1f)) { onReview(2) }
-                LibTile(Icons.Rounded.EditNote, "Notes", Modifier.weight(1f)) { onReview(3) }
+                LibTile(Icons.Rounded.EditNote, "Notes", Modifier.weight(1f), onNotebook)
             }
         }
         if (books.isEmpty() && decks.isEmpty()) {

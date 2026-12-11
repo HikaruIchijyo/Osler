@@ -29,6 +29,7 @@ object StudyBackup {
             put("qbankStyle", settings.qbankStyle)
             put("iconStyle", settings.iconStyle)
             put("readerTextSize", settings.readerTextSize)
+            put("contentFont", settings.contentFont)
         })
 
         val folders = linkedSetOf<String>()
@@ -59,8 +60,8 @@ object StudyBackup {
                 put("bookmarks", JSONArray(bookmarks))
                 put("notes", JSONObject().apply { notes.forEach { (item, text) -> put(item, text) } })
                 put("highlights", JSONObject().apply {
-                    highlights.groupBy({ it.first }, { it.second }).forEach { (item, sentences) ->
-                        put(item, JSONArray(sentences))
+                    highlights.groupBy({ it.first }, { it.second }).forEach { (item, marks) ->
+                        put(item, JSONArray(marks.map { it.encode() }))
                     }
                 })
                 if (lastDoc != null) {
@@ -85,6 +86,7 @@ object StudyBackup {
             qbankStyle = s.optInt("qbankStyle", current.qbankStyle),
             iconStyle = s.optInt("iconStyle", current.iconStyle),
             readerTextSize = s.optInt("readerTextSize", current.readerTextSize),
+            contentFont = s.optString("contentFont", current.contentFont),
         )
     }
 

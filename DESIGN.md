@@ -16,9 +16,10 @@ Other apps copy the tokens and rules; only names/palette accents may differ.
 | Setting | Values | Notes |
 |---|---|---|
 | Interface style | Stream (default) / Classic | `LocalOsler.current.stream` |
-| Theme | Light / Dark / System / AMOLED | schemes in `ui/theme/Theme.kt` |
-| Glass | on (default) / off | works with every style and theme |
-| Accent | Pandan lime (Stream default), Teal (Classic default), others | `Accents` |
+| Theme | Light / Dark / System / AMOLED | **Classic only.** Stream renders Dark with glass always on; Light is hidden while glass is on |
+| Glass | on / off | **Classic only.** Always on in Stream; glass surfaces are dark-only |
+| Dynamic colour | on / off | Android 12+: accent, containers, tiles and decorative tones come from the wallpaper |
+| Accent | Pandan lime (Stream default), Teal (Classic default), others | `Accents`; hidden while dynamic colour is on |
 
 Every new screen MUST look right in: Classic + Stream, Light + Dark + AMOLED, Glass on + off.
 
@@ -58,6 +59,8 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
 | Primary / secondary action | `PillButton`, Material `Button` with `shape = btnShape()` |
 | Icon button | `RoundIconButton` |
 | Tabs / filters | `Segmented` (2–4 short options), `FilterPill` rows (scrollable, 4+) |
+| Exact-selection highlights | `HighlightableText(text, marks, editing, style, onMarks)` + `data/HighlightMark` |
+| Settings choice row | `Segmented` / `FilterPill`; imported content fonts use a radio row with a delete action |
 | Leading tile | `InitialsChip` (letters), `IconChip` (icon) |
 | Progress | `ProgressRing`, `ProgressHairline` (accent colour) |
 | Navigation row | `NavRow` |
@@ -78,7 +81,17 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
 - **Settings**: a `NavRow` category list (`Appearance`, `Question bank`, `Reader`, `Behaviour`,
   `Library`, `Study data`, `About`); each opens a `BackBar` sub-page of grouped `HairlineCard`s,
   12–14dp between controls, every option with a one-line `bodySmall` description. System back
-  closes the sub-page. New settings must apply to both styles.
+  closes the sub-page. `Appearance` shows the theme (Light/Dark/System/AMOLED) and glass controls
+  only in Classic: Stream is always dark with glass, so it shows a one-line note instead.
+  New settings must apply to both styles.
+- **Notebook** (Library → Notes): `BackBar` → search field (pill) → one `HairlineCard` per pack,
+  a `SectionLabel` per topic, then note rows (`titleMedium` item title, `bodyMedium` note,
+  `bodySmall` pack · topic · `#tag`). Tap opens the item; long-press offers Edit/Delete. Empty
+  state = `IconChip` + title + one-line body. Notes in the reader and quiz use the same
+  `HighlightableText` accent tint.
+- **About**: `HairlineCard` with `BrandMark`, version, a one-line description, then either a
+  "Version x is available" line with *Release notes* / *Later* pills, or a `labelLarge` primary
+  text action to check again.
 - **Hero page**: full-bleed glow, round back button (secondary pages), big title, meta, lime CTA.
 - **Export card** (bank page, after the subject/system lists): `HairlineCard` with `IconChip` +
   title + live count meta, an optional `FilterPill` (*Wrong answers only*), then two `PillButton`s

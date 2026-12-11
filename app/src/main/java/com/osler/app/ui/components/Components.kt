@@ -77,15 +77,26 @@ fun cardBorder(): BorderStroke {
     ) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun HairlineCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
+fun HairlineCard(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    padding: Dp = 16.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val m = modifier.fillMaxWidth()
     val border = cardBorder()
     val color = MaterialTheme.colorScheme.surfaceContainerLow
     val shape = if (LocalOsler.current.stream) MaterialTheme.shapes.large else RoundedCornerShape(20.dp)
-    if (onClick != null) {
+    if (onClick != null || onLongClick != null) {
         val haptic = rememberHaptic()
-        Surface({ haptic(Tick.Select); onClick() }, m, shape = shape, color = color, border = border) { Column(Modifier.padding(padding), content = content) }
+        val pressable = m.combinedClickable(
+            onClick = { haptic(Tick.Select); onClick?.invoke() },
+            onLongClick = onLongClick?.let { action -> { haptic(Tick.Select); action() } },
+        )
+        Surface(pressable, shape = shape, color = color, border = border) { Column(Modifier.padding(padding), content = content) }
     } else Surface(m, shape = shape, color = color, border = border) { Column(Modifier.padding(padding), content = content) }
 }
 
@@ -173,7 +184,7 @@ fun ActionDock(primary: String, onPrimary: () -> Unit, secondary: String? = null
 @Composable
 fun StemSlab(text: String, modifier: Modifier = Modifier) = Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
     color = MaterialTheme.colorScheme.surfaceContainerLow, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-    Text(text, Modifier.padding(20.dp), style = StemStyle)
+    Text(text, Modifier.padding(20.dp), style = stemStyle())
 }
 
 enum class RailState { Default, Selected, Correct, Wrong }

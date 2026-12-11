@@ -1,6 +1,6 @@
 # Osler — feature plan
 
-Updated 2026-12-11 · baseline `main` @ `1485736` (0.1.40) · release 1.0.1 / versionCode 101.
+Updated 2026-12-11 · baseline `main` @ `336b2d9` (1.0.1) · release 1.1.0 / versionCode 110.
 
 Sources: MingMing `v0.14.17` (pulled 2026-12-11) and MedOsArchive `b3e280d`.
 
@@ -56,7 +56,12 @@ its best-looking state instead of Classic Teal. Saved settings still win: anyone
 a style or turned glass off keeps that choice. Changed in `AppSettings` and the `SettingsStore`
 fallbacks; documented in `DESIGN.md` and the README.
 
-## P2 — Notebook
+## P2 — Notebook — SHIPPED (1.1.0)
+
+**Shipped:** `ui/screens/NotebookScreen.kt` groups every note by pack → topic, searches text,
+title, pack, topic and `#tag`, opens the question or article, and edits or deletes on long-press
+with a draft-discard guard. Library → Notes and Review → Notes both lead to it; the Review tab is
+now a card that explains where notes live. Recipe added to `DESIGN.md`.
 
 Notes are already stored per item (`StudyStore.note(pack, item)`) and listed flat in
 `ReviewScreen` ("Notes"). Missing: a real browser.
@@ -70,7 +75,13 @@ Notes are already stored per item (`StudyStore.note(pack, item)`) and listed fla
 - Works in Classic and Stream, Light/Dark/AMOLED, glass on/off; update `DESIGN.md` with the
   note-row recipe.
 
-## P3 — Highlights on the exact selection
+## P3 — Highlights on the exact selection — SHIPPED (1.1.0)
+
+**Shipped:** `data/HighlightMark.kt` stores `(start, end, occurrence)` plus the sentence anchor and
+resolves it against the current text; `ui/components/HighlightableText.kt` is one shared renderer
+for the reader and quiz stems (long-press drag selects, tap marks a word, tap a mark removes it,
+overlaps merge). Existing sentence highlights are read as legacy marks, and the backup stores the
+encoded mark strings in the existing arrays — no schema bump.
 
 Today `StudyStore` stores a highlight as a whole sentence (`Set<String>` of sentences). MingMing
 anchors to the selected occurrence and stores character offsets.
@@ -84,7 +95,12 @@ anchors to the selected occurrence and stores character offsets.
 - Bigger job than P2: touches storage, backup format (`StudyBackup`), reader and quiz renderer.
   Bump the backup schema version and keep backwards-compatible reads.
 
-## P4 — In-app update check
+## P4 — In-app update check — SHIPPED (1.1.0)
+
+**Shipped:** `data/UpdateChecker.kt` reads the public `releases/latest` endpoint, compares the tag
+numerically and returns null on any failure; the About card shows the new version with *Release
+notes* and *Later* (8 h snooze in `SettingsStore`), plus a manual check. `INTERNET` is the only
+permission. No download or install intent.
 
 Osler ships GitHub releases; the app should say when a newer one exists.
 
@@ -94,7 +110,12 @@ Osler ships GitHub releases; the app should say when a newer one exists.
 - No auto-download, no install intent: the user taps the asset on GitHub as today.
 - Fail silently offline — never block the UI on the check.
 
-## P5 — Content font import
+## P5 — Content font import — SHIPPED (1.1.0)
+
+**Shipped:** Settings → Reader → *Content font* imports `.ttf`/`.otf` through the system picker,
+checks the sfnt header, copies into `filesDir/fonts`, lists and deletes imported faces, and applies
+the choice to `readerBody()`, `StemStyle` and `ExplanationStyle` only. The interface keeps its
+bundled fonts. Font names travel in the JSON backup; a missing file falls back to Merriweather.
 
 Reader and quiz content can already pick a bundled family; allow a user font.
 

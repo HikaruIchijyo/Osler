@@ -501,9 +501,9 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
                             Spacer(Modifier.height(8.dp))
                             HighlightableBody(
                                 sec.body, marks, marking,
-                                onToggle = { sentence ->
-                                    study.toggleHighlight(folder, key, sentence)
-                                    marks = study.highlights(folder, key)
+                                onMarks = { next ->
+                                    study.setHighlights(folder, key, next)
+                                    marks = next
                                 },
                             )
                         }
@@ -562,44 +562,15 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
     }
 }
 
-/**
- * Article text with saved sentence highlights. While highlighting is on, a tap marks or unmarks
- * the tapped sentence; marks persist on this device through [StudyStore].
- */
+/** Article text with saved exact-selection highlights, shared with the quiz stem renderer. */
 @Composable
-private fun HighlightableBody(text: String, marked: Set<String>, editing: Boolean, onToggle: (String) -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val parts = remember(text) { Regex("[^.!?]+[.!?]*\\s*").findAll(text).map { it.range to it.value.trim() }.toList() }
-    val tint = cs.primary.copy(alpha = .28f)
-    val styled = remember(text, marked, tint) {
-        buildAnnotatedString {
-            append(text)
-            parts.forEach { (range, sentence) ->
-                if (sentence in marked) addStyle(SpanStyle(background = tint), range.first, range.last + 1)
-            }
-        }
-    }
-    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    Text(
-        styled,
-        style = readerBody(),
-        color = cs.onSurface,
-        onTextLayout = { layout = it },
-        modifier = Modifier.pointerInput(editing, parts) {
-            if (editing) detectTapGestures { pos ->
-                val off = layout?.getOffsetForPosition(pos) ?: return@detectTapGestures
-                parts.firstOrNull { off in it.first }?.let { onToggle(it.second) }
-            }
-        },
-    )
-    if (editing) {
-        Text(
-            "Tap a sentence to highlight it.",
-            Modifier.padding(top = 8.dp),
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.primary,
-        )
-    }
+private fun HighlightableBody(
+    text: String,
+    marks: Set<com.osler.app.data.HighlightMark>,
+    editing: Boolean,
+    onMarks: (Set<com.osler.app.data.HighlightMark>) -> Unit,
+) {
+    HighlightableText(text, marks, editing, style = readerBody(), onMarks = onMarks)
 }
 
 internal data class ReaderSection(val heading: String, val body: String)

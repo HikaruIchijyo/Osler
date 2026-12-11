@@ -32,13 +32,13 @@
 
 - **Your content, not a subscription.** Packs are plain zip files with a SQLite database and an
   optional media folder. Import one or ten; nothing is bundled or uploaded.
-- **No network permission.** The manifest requests no permissions at all. Study data, progress and
-  settings stay in the app's private storage.
+- **No accounts, no tracking.** The only network request is a silent GitHub release check. Study
+  data, progress and settings stay in the app's private storage.
 - **Built for reading.** A calm, editorial layout — Inter for the interface, Merriweather for stems
   and explanations, tabular numerals wherever a number matters.
-- **Two interfaces, four themes, one accent.** *Stream* — the default — is a dense, tactile
-  interface; *Classic* is a quieter reading app. System, Light, Dark and AMOLED Black themes,
-  frosted glass on by default, and a single accent colour across the app.
+- **Two interfaces, one accent.** *Stream* — the default — is a dense, tactile dark-glass
+  interface; *Classic* is a quieter reading app with System, Light, Dark and AMOLED Black themes
+  and optional glass. A single accent colour runs through the app.
 - **Exports you own.** Any bank becomes a printable PDF or an Anki deck, generated on the device.
 
 ## What's inside
@@ -46,7 +46,7 @@
 | | Screen | What it does |
 |---|---|---|
 | 🏠 | **Home** | Continue where you stopped, bank progress, due reviews and shortcuts into the day's work |
-| 📚 | **Library** | Pack shelves, table of contents, search, a full reader with bookmarks, highlights and notes; drug monographs and VisualDX-style image references |
+| 📚 | **Library** | Pack shelves, table of contents, search, a full reader with bookmarks, highlights and notes; a **Notebook** that groups every note by pack and topic; drug monographs and VisualDX-style image references |
 | ✅ | **Q-Bank** | Question banks grouped by family, multi-select subjects and systems, question count, timed sessions, Clinical and Compact layouts, wrong-answer reattempt |
 | 🃏 | **Flashcards** | Flip, shuffle and bookmark card packs; spaced review of questions you miss |
 | 🧮 | **Tools** | 35 offline clinical calculators plus any Lexi-style calculator pack, all searchable and computed on the device |
@@ -54,7 +54,7 @@
 | 📈 | **Progress** | Accuracy, weak spots and the review queue per bank |
 | 🔍 | **Search** | One search across questions, articles and drugs in every installed pack |
 | 🧩 | **Modules** | Switch an installed pack off without deleting it; it disappears from Home, Q-Bank and Library |
-| ⚙️ | **Settings** | Appearance, question-bank style, reader size, haptics, motion, icon style, optional pack icons, JSON backup and restore |
+| ⚙️ | **Settings** | Appearance, question-bank style, reader size and content font, haptics, motion, icon style, optional pack icons, update check, JSON backup and restore |
 
 ### Export a bank
 
@@ -76,7 +76,8 @@ file goes exactly where you choose.
 2. **Drill** a bank: tick the subjects and systems you want, choose how many questions, optionally
    time the session.
 3. **Review** what you missed — reattempt the wrong set or let spaced repetition bring it back.
-4. **Keep** what matters: bookmark questions, highlight sentences in the reader, write notes.
+4. **Keep** what matters: bookmark questions, highlight the exact words you select in the reader and
+   in question stems, write notes, and find them all again in the Notebook.
 5. **Export** a PDF for the train or an Anki deck for your desktop deck.
 
 ## Design
@@ -95,6 +96,7 @@ coral only for attention · never hand-roll a card
 - **Glass** — translucent surfaces over a soft glow, never an opaque white card
 
 Every screen is checked in Classic × Stream, Light × Dark × AMOLED, with glass on and off.
+Stream itself is always dark with glass, so its theme controls stay hidden.
 
 ## Install
 
@@ -106,10 +108,10 @@ no uninstall needed. For automatic update notices, add the repository to
 | | |
 |---|---|
 | Package | `com.osler.app` |
-| Version | 1.0.1 (versionCode 101) |
+| Version | 1.1.0 (versionCode 110) |
 | minSdk | 24 — Android 7.0 |
 | compile / target SDK | 35 |
-| Permissions | none |
+| Permissions | Internet (GitHub release check only) |
 | Language | Kotlin, Jetpack Compose, Material 3 |
 | Modules | single `:app` |
 
@@ -173,20 +175,22 @@ Read [`AGENTS.md`](AGENTS.md) for contribution conventions and [`DESIGN.md`](DES
 changing any UI. The live feature plan is in [`PLAN.md`](PLAN.md).
 
 Osler is built on ideas from [MingMing](https://github.com/Grung-khan/MingMing), Dr. MingMing's
-open medical-resources app (AGPL-3.0), and from
-[MedOsArchive](https://github.com/HikaruIchijyo/MedOsArchive). If you improve a screen or the pack
-format, send it back upstream too.
+open medical-resources app (AGPL-3.0). If you improve a screen or the pack format, a patch or
+issue is welcome.
 
 ## Privacy
 
-- No internet permission, no analytics, no accounts, no ads.
+- One read-only request to GitHub's public releases API, made at launch and from *Settings → About*,
+  to say when a newer version exists. It sends no study data, can be dismissed for 8 hours, and
+  fails silently when offline.
+- No analytics, no accounts, no ads.
 - Packs and study data live in the app's private storage.
 - The only data that leaves the app is what you export yourself: a PDF, an Anki deck or a JSON backup.
 
 ## Roadmap
 
-[`PLAN.md`](PLAN.md) tracks what is next, in order: a Notebook for notes and highlights, highlights
-anchored to the exact selected words, an in-app update check, and content font import.
+[`PLAN.md`](PLAN.md) tracks what is next. The Notebook, exact-selection highlights, the in-app update
+check and content font import shipped in 1.1.0; P6 collects smaller polish items.
 
 ## Changelog
 
@@ -200,7 +204,5 @@ instead of pre-releases.
 [AGPL-3.0](LICENSE).
 
 Bundled fonts (Inter, Merriweather) are licensed under the SIL Open Font License 1.1; notices are in
-`app/src/main/assets/licenses/`. Portions of the UI and the export writers derive from
-[MedOsArchive](https://github.com/HikaruIchijyo/MedOsArchive) (MIT); its notice is retained.
-Interface patterns and pack-format ideas follow
+`app/src/main/assets/licenses/`. Interface patterns and pack-format ideas follow
 [MingMing](https://github.com/Grung-khan/MingMing) (AGPL-3.0).

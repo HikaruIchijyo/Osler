@@ -21,6 +21,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import com.osler.app.ui.theme.StemStyle
+import com.osler.app.ui.theme.stemStyle
 import kotlinx.coroutines.delay
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -228,11 +229,11 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                 }
                 HighlightableStem(
                     question.stem, marks, marking,
-                    style = if (focus) StemStyle.copy(fontSize = 18.sp, lineHeight = 28.sp) else StemStyle,
-                ) { sentence ->
+                    style = if (focus) stemStyle().copy(fontSize = 18.sp, lineHeight = 28.sp) else stemStyle(),
+                ) { next ->
                     if (studyKey.isNotBlank()) {
-                        study.toggleHighlight(session.folder, studyKey, sentence)
-                        marks = study.highlights(session.folder, studyKey)
+                        study.setHighlights(session.folder, studyKey, next)
+                        marks = next
                     }
                 }
                 question.options.forEachIndexed { i, text ->
@@ -469,44 +470,26 @@ private fun ToolChip(icon: androidx.compose.ui.graphics.vector.ImageVector, labe
 }
 
 /**
- * Question stem with sentence-level highlighting. Highlights read in the accent tint; while
- * Highlight is on, tapping a sentence marks or unmarks it. Marks are saved on this device.
+ * Question stem with exact-selection highlighting. Highlights read in the accent tint; while
+ * Highlight is on, long-press and drag to select, tap a word to mark it, or tap a highlight to
+ * remove it. Marks are saved on this device.
  */
 @Composable
 private fun HighlightableStem(
     text: String,
-    marked: Set<String>,
+    marks: Set<com.osler.app.data.HighlightMark>,
     editing: Boolean,
-    style: TextStyle = StemStyle,
-    onToggle: (String) -> Unit,
+    style: TextStyle = stemStyle(),
+    onMarks: (Set<com.osler.app.data.HighlightMark>) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val parts = remember(text) { Regex("[^.!?]+[.!?]*\\s*").findAll(text).map { it.range to it.value.trim() }.toList() }
-    val tint = cs.primary.copy(alpha = .28f)
-    val styled = remember(text, marked, tint) {
-        buildAnnotatedString {
-            append(text)
-            parts.forEach { (range, sentence) ->
-                if (sentence in marked) addStyle(SpanStyle(background = tint), range.first, range.last + 1)
-            }
-        }
-    }
-    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     Surface(
         Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = cs.surfaceContainerLow,
         border = BorderStroke(if (editing) 1.5.dp else 1.dp, if (editing) cs.primary else cs.outlineVariant),
     ) {
         Column(Modifier.padding(20.dp)) {
-            Text(
-                styled, style = style, color = cs.onSurface, onTextLayout = { layout = it },
-                modifier = Modifier.pointerInput(editing, parts) {
-                    if (editing) detectTapGestures { pos ->
-                        val off = layout?.getOffsetForPosition(pos) ?: return@detectTapGestures
-                        parts.firstOrNull { off in it.first }?.let { onToggle(it.second) }
-                    }
-                },
-            )
-            if (editing) Text("Tap a sentence to highlight it.", Modifier.padding(top = 10.dp), style = MaterialTheme.typography.labelSmall, color = cs.primary)
+            HighlightableText(text, marks, editing, style = style, onMarks = onMarks)
         }
     }
 }
+

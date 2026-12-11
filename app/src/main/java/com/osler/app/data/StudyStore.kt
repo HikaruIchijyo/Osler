@@ -46,15 +46,41 @@ class StudyStore(context: Context) {
         prefs.edit().apply { if (text.isBlank()) remove(key) else putString(key, text.trim()) }.apply()
     }
 
-    // ---- Highlights: sentences the learner marked in a question stem or article ----
+    // ---- Highlights: text ranges the learner marked in a stem or article ----
+    // Entries are JSON anchors {"t":text,"s":start,"e":end,"b":before,"a":after}; legacy
+    // entries are plain sentence strings. Anchors pin the exact occurrence so repeated text
+    // is not all highlighted.
     private fun hlKey(pack: String, item: String) = "hl_${pack}_$item"
 
-    fun highlights(pack: String, item: String): Set<String> = prefs.getStringSet(hlKey(pack, item), null) ?: emptySet()
+    fun highlights(pack: String, item: String): Set<HighlightMark> =
+        (prefs.getStringSet(hlKey(pack, item), null) ?: emptySet()).mapNotNull { HighlightMark.decode(it) }.toSet()
 
-    fun toggleHighlight(pack: String, item: String, sentence: String) {
-        val next = highlights(pack, item).toMutableSet()
-        if (!next.remove(sentence)) next += sentence
+    /** Legacy sentence-string view kept for one backup/restore cycle. */
+    fun highlightSentences(pack: String, item: String): Set<String> = highlights(pack, item).map { it.text }.toSet()
+
+    fun toggleHighlight(pack: String, item: String, mark: HighlightMark) {
+        val next = (prefs.getStringSet(hlKey(pack, item), null) ?: emptySet()).toMutableSet()
+        val encoded = mark.encode()
+        // Match by anchor (same range/occurrence) or by legacy plain string of the same text.
+        val existing = next.firstOrNull { raw ->
+            val h = HighlightMark.decode(raw)
+            h != null && (h.sameAnchor(mark) || (h.isLegacy && h.text == mark.text))
+        }
+        if (existing != null) next.remove(existing) else next += encoded
         prefs.edit().apply { if (next.isEmpty()) remove(hlKey(pack, item)) else putStringSet(hlKey(pack, item), next) }.apply()
+    }
+
+    /** Replaces every mark on an item, used by the exact-selection editor. */
+    fun setHighlights(pack: String, item: String, marks: Set<HighlightMark>) {
+        val encoded = marks.mapNotNull { it.encode().takeIf { s -> s.isNotBlank() } }.toSet()
+        prefs.edit().apply {
+            if (encoded.isEmpty()) remove(hlKey(pack, item)) else putStringSet(hlKey(pack, item), encoded)
+        }.apply()
+    }
+
+    /** Convenience for old callers: toggles a plain sentence (legacy anchor). */
+    fun toggleHighlight(pack: String, item: String, sentence: String) {
+        toggleHighlight(pack, item, HighlightMark.legacy(sentence))
     }
 
     /** Writes bookmarks, notes, highlights and the resume point back from a JSON backup. */
@@ -82,7 +108,8 @@ class StudyStore(context: Context) {
         if (bookmarks.isNotEmpty()) edit.putStringSet(marksKey(pack), bookmarks.toSet())
         notes.forEach { (item, text) -> if (text.isNotBlank()) edit.putString(noteKey(pack, item), text) }
         highlights.forEach { (item, sentences) ->
-            if (sentences.isNotEmpty()) edit.putStringSet(hlKey(pack, item), sentences)
+            val marks = sentences.mapNotNull { HighlightMark.decode(it)?.encode() }.toSet()
+            if (marks.isNotEmpty()) edit.putStringSet(hlKey(pack, item), marks)
         }
         if (lastDoc != null) {
             edit.putInt("last_doc_$pack", lastDoc).putString("last_doc_title_$pack", lastDocTitle)
@@ -97,13 +124,15 @@ class StudyStore(context: Context) {
         prefs.edit().putInt("last_doc_$pack", docId).putString("last_doc_title_$pack", title).apply()
     }
 
-    /** Every highlight in a pack as (item key, sentence). */
-    fun allHighlights(pack: String): List<Pair<String, String>> {
+    /** Every highlight in a pack as (item key, mark). */
+    fun allHighlights(pack: String): List<Pair<String, HighlightMark>> {
         val prefix = "hl_${pack}_"
         return prefs.all.entries.flatMap { e ->
             val set = e.value as? Set<*>
             if (set == null || !e.key.startsWith(prefix)) emptyList()
-            else set.filterIsInstance<String>().map { e.key.removePrefix(prefix) to it }
+            else set.filterIsInstance<String>().mapNotNull { raw ->
+                HighlightMark.decode(raw)?.let { e.key.removePrefix(prefix) to it }
+            }
         }.sortedBy { it.first }
     }
 }

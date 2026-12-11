@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.osler.app.ui.theme.AppSettings
@@ -32,6 +33,8 @@ class SettingsStore(context: Context) {
         val uiStyle = intPreferencesKey("ui_style")
         val readerTextSize = intPreferencesKey("reader_text_size")
         val packIcons = booleanPreferencesKey("pack_icons")
+        val contentFont = stringPreferencesKey("content_font")
+        val updateSnooze = longPreferencesKey("update_snooze")
     }
 
     val settings: Flow<AppSettings> = app.settingsDataStore.data
@@ -49,6 +52,8 @@ class SettingsStore(context: Context) {
                 uiStyle = p[Keys.uiStyle] ?: 1,
                 readerTextSize = p[Keys.readerTextSize] ?: 0,
                 packIcons = p[Keys.packIcons] ?: false,
+                contentFont = p[Keys.contentFont] ?: "",
+                updateSnoozeUntil = p[Keys.updateSnooze] ?: 0L,
             )
         }
 
@@ -65,6 +70,8 @@ class SettingsStore(context: Context) {
             p[Keys.uiStyle] = settings.uiStyle
             p[Keys.readerTextSize] = settings.readerTextSize
             p[Keys.packIcons] = settings.packIcons
+            p[Keys.contentFont] = settings.contentFont
+            p[Keys.updateSnooze] = settings.updateSnoozeUntil
         }
     }
 }

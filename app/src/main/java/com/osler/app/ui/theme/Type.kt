@@ -48,6 +48,13 @@ val OslerTypography = Typography(
 val StemStyle = s(16, 24, FontWeight.Normal, family = Serif)
 val ExplanationStyle = s(14, 22, FontWeight.Normal, family = Serif)
 
+/** Content styles, switched to the imported content font when the learner picked one. */
+@androidx.compose.runtime.Composable
+fun stemStyle(): TextStyle = LocalContentFont.current?.let { StemStyle.copy(fontFamily = it) } ?: StemStyle
+
+@androidx.compose.runtime.Composable
+fun explanationStyle(): TextStyle = LocalContentFont.current?.let { ExplanationStyle.copy(fontFamily = it) } ?: ExplanationStyle
+
 /** Stream style: Figtree for UI text, Bricolage Grotesque for big display titles (both OFL). */
 val Figtree: FontFamily = FontFamily(
     Font(R.font.figtree_regular, FontWeight.Normal),

@@ -30,7 +30,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.osler.app.UpdateUiState
+import com.osler.app.data.FontStore
 import com.osler.app.data.StudyBackup
 import com.osler.app.data.Tone
 import com.osler.app.ui.components.*
@@ -52,11 +55,30 @@ fun SettingsScreen(
     onChange: (AppSettings) -> Unit,
     onImport: () -> Unit,
     onModules: () -> Unit,
+    update: UpdateUiState = UpdateUiState(),
+    onCheckUpdate: () -> Unit = {},
+    onSnoozeUpdate: () -> Unit = {},
     onBack: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var backupStatus by remember { mutableStateOf<String?>(null) }
+    var fonts by remember { mutableStateOf(FontStore.list(context)) }
+    var fontStatus by remember { mutableStateOf<String?>(null) }
+
+    val importFont = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val name = withContext(Dispatchers.IO) { FontStore.import(context, uri) }
+            if (name == null) {
+                fontStatus = "That file isn't a .ttf or .otf font."
+            } else {
+                fonts = FontStore.list(context)
+                onChange(s.copy(contentFont = name))
+                fontStatus = "Using $name for article and question text."
+            }
+        }
+    }
 
     val exportBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -95,31 +117,81 @@ fun SettingsScreen(
     }
 
     var page by rememberSaveable { mutableStateOf<String?>(null) }
+    // Stream is one fixed look: dark surfaces with glass always on. The theme and glass controls
+    // belong to Classic, where glass is optional (and dark-only while it is on).
+    val stream = s.uiStyle == 1
+    val darkOnly = s.glass
+    val modeOptions = if (darkOnly) listOf(ThemeMode.Dark, ThemeMode.System, ThemeMode.Black) else ThemeModeOptions
+    val modeLabels = if (darkOnly) listOf("Dark", "System", "AMOLED") else ThemeModeLabels
+    val modeIndex = modeOptions.indexOf(s.mode).let { if (it >= 0) it else 0 }
     val cats = listOf(
-        SettingsCat("Appearance", "Theme, interface style, glass, accent, icons", Icons.Rounded.Palette, Tone.Violet) {
+        SettingsCat("Appearance", "Interface style, theme, accent, icons", Icons.Rounded.Palette, Tone.Violet) {
         item {
             HairlineCard {
-                Segmented(ThemeModeLabels, ThemeModeOptions.indexOf(s.mode)) { onChange(s.copy(mode = ThemeModeOptions[it])) }
-                Spacer(Modifier.height(14.dp))
                 Text("Interface style", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(6.dp))
                 Segmented(listOf("Classic", "Stream"), s.uiStyle) { i ->
                     // Each style has its own default accent: Teal for Classic, Pandan lime for Stream.
                     val accent = when { i == 1 && s.accent == 0 -> 8; i == 0 && s.accent == 8 -> 0; else -> s.accent }
-                    onChange(s.copy(uiStyle = i, accent = accent))
+                    // Entering Classic with glass still on cannot render Light, so normalise it then.
+                    val mode = if (i == 0 && s.glass && s.mode == ThemeMode.Light) ThemeMode.Dark else s.mode
+                    onChange(s.copy(uiStyle = i, accent = accent, mode = mode))
                 }
-                Text("Stream: big hero Home, pill controls, icon-only dock, Figtree and Bricolage type.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(10.dp))
-                SwitchRow("Glass theme", s.glass) { onChange(s.copy(glass = it)) }
-                Text("Frosted translucent cards over a soft glowing background. Works in both styles.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if (stream) "Stream: big hero Home, pill controls, icon-only dock, always dark with glass."
+                    else "Classic: the original layout, with light, dark and AMOLED themes.",
+                    Modifier.padding(top = 6.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!stream) {
+                    Spacer(Modifier.height(14.dp))
+                    Text("Theme", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(6.dp))
+                    Segmented(modeLabels, modeIndex) { onChange(s.copy(mode = modeOptions[it])) }
+                    Text(
+                        if (darkOnly) "Glass is dark-only. AMOLED turns every surface pure black."
+                        else "Light, Dark, follow the system, or AMOLED for pure black.",
+                        Modifier.padding(top = 6.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    SwitchRow("Glass theme", s.glass) {
+                        onChange(s.copy(glass = it, mode = if (it && s.mode == ThemeMode.Light) ThemeMode.Dark else s.mode))
+                    }
+                    Text(
+                        "Frosted translucent cards over a soft glowing background.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Text(
+                        "Stream always uses the dark glass look. Switch to Classic to change the theme or turn glass off.",
+                        Modifier.padding(top = 10.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 SwitchRow("Pack icons", s.packIcons) { onChange(s.copy(packIcons = it)) }
                 Text("Show each pack's icon.png (from the imported zip) on home and shelf cards.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Accent", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.labelLarge)
-                Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(7.dp)) {
-                    Accents.forEachIndexed { i, a ->
-                        val on = i == s.accent; val c = if (LocalOsler.current.isDark) a.darkPrimary else a.lightPrimary
-                        Box(Modifier.size(44.dp).tap(Role.RadioButton) { onChange(s.copy(accent = i)) }, Alignment.Center) {
-                            Box(Modifier.size(32.dp).clip(CircleShape).background(c).then(if (on) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier), Alignment.Center) {
-                                if (on) Icon(Icons.Rounded.Check, a.name, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.background)
+                if (s.dynamicColor) {
+                    Text("Accent", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        "Using your wallpaper colours. Turn off dynamic colour to pick an accent.",
+                        Modifier.padding(top = 2.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Text("Accent", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.labelLarge)
+                    Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(7.dp)) {
+                        Accents.forEachIndexed { i, a ->
+                            val on = i == s.accent; val c = if (LocalOsler.current.isDark) a.darkPrimary else a.lightPrimary
+                            Box(Modifier.size(44.dp).tap(Role.RadioButton) { onChange(s.copy(accent = i)) }, Alignment.Center) {
+                                Box(Modifier.size(32.dp).clip(CircleShape).background(c).then(if (on) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier), Alignment.Center) {
+                                    if (on) Icon(Icons.Rounded.Check, a.name, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.background)
+                                }
                             }
                         }
                     }
@@ -159,7 +231,7 @@ fun SettingsScreen(
         }
 
         },
-        SettingsCat("Reader", "Text size", Icons.Rounded.MenuBook, Tone.Blue) {
+        SettingsCat("Reader", "Text size and content font", Icons.Rounded.MenuBook, Tone.Blue) {
         item {
             HairlineCard {
                 Text("Text size", style = MaterialTheme.typography.labelLarge)
@@ -171,6 +243,53 @@ fun SettingsScreen(
                 )
                 Segmented(ReaderSizeLabels, s.readerTextSize.coerceIn(0, 2)) { onChange(s.copy(readerTextSize = it)) }
             }
+        }
+        item {
+            HairlineCard {
+                Text("Content font", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    "Used for articles, question stems and explanations. The interface keeps its own font.",
+                    Modifier.padding(top = 2.dp, bottom = 4.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FontChoice(
+                    name = "Default (Merriweather)",
+                    selected = s.contentFont.isBlank(),
+                    onClick = { onChange(s.copy(contentFont = "")) },
+                )
+                fonts.forEach { name ->
+                    FontChoice(
+                        name = name.substringBeforeLast('.'),
+                        selected = s.contentFont == name,
+                        onClick = { onChange(s.copy(contentFont = name)) },
+                        onDelete = {
+                            scope.launch {
+                                withContext(Dispatchers.IO) { FontStore.delete(context, name) }
+                                fonts = FontStore.list(context)
+                                if (s.contentFont == name) onChange(s.copy(contentFont = ""))
+                                fontStatus = "Removed ${name.substringBeforeLast('.')}."
+                            }
+                        },
+                    )
+                }
+                Text(
+                    fontStatus ?: "Import a .ttf or .otf file you already have on this phone.",
+                    Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        item {
+            NavRow(Icons.Rounded.Upload, Tone.Blue, "Import font", "Add a .ttf or .otf from this phone", onClick = {
+                importFont.launch(
+                    arrayOf(
+                        "font/ttf", "font/otf", "application/x-font-ttf", "application/x-font-opentype",
+                        "application/octet-stream",
+                    )
+                )
+            })
         }
 
         },
@@ -253,6 +372,45 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                val available = update.available
+                if (available != null) {
+                    Text(
+                        "Version ${available.version} is available.",
+                        Modifier.padding(top = 12.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PillButton("Release notes", onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(available.url))
+                                )
+                            }
+                        }, Modifier.weight(1f), tonal = true, height = 46.dp)
+                        PillButton("Later", onSnoozeUpdate, Modifier.weight(1f), filled = false, height = 46.dp)
+                    }
+                } else {
+                    Text(
+                        when {
+                            update.checking -> "Checking for updates…"
+                            update.checked -> "You're on the latest version."
+                            else -> "Update checks ask GitHub for the latest release. No account, no analytics."
+                        },
+                        Modifier.padding(top = 12.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (!update.checking) {
+                        Text(
+                            "Check for updates",
+                            Modifier.padding(top = 6.dp).heightIn(min = 44.dp).wrapContentHeight()
+                                .tap(Role.Button, onCheckUpdate),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
             }
         }
         },
@@ -291,3 +449,34 @@ private class SettingsCat(
     val title: String, val summary: String, val icon: androidx.compose.ui.graphics.vector.ImageVector,
     val tone: Tone, val content: LazyListScope.() -> Unit,
 )
+
+/** Radio-style row for a content font; imported rows get a delete action. */
+@Composable
+private fun FontChoice(name: String, selected: Boolean, onClick: () -> Unit, onDelete: (() -> Unit)? = null) {
+    val cs = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.weight(1f).heightIn(min = 48.dp).tap(Role.RadioButton, onClick),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(20.dp).clip(CircleShape).border(2.dp, if (selected) cs.primary else cs.outlineVariant, CircleShape),
+                Alignment.Center,
+            ) {
+                if (selected) Box(Modifier.size(10.dp).clip(CircleShape).background(cs.primary))
+            }
+            Text(
+                name,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (onDelete != null) {
+            Box(Modifier.size(44.dp).tap(Role.Button, onDelete), Alignment.Center) {
+                Icon(Icons.Rounded.Delete, "Delete $name", Modifier.size(20.dp), tint = cs.onSurfaceVariant)
+            }
+        }
+    }
+}

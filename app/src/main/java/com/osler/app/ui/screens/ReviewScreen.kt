@@ -29,6 +29,7 @@ import com.osler.app.data.StudyStore
 import com.osler.app.data.Tone
 import com.osler.app.ui.components.*
 import com.osler.app.ui.theme.ExplanationStyle
+import com.osler.app.ui.theme.explanationStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -56,6 +57,7 @@ fun ReviewScreen(
     onBack: () -> Unit,
     onReattempt: (folder: String, questionIds: List<Int>, title: String) -> Unit,
     onOpenDoc: (folder: String, docId: Int) -> Unit,
+    onNotebook: () -> Unit,
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -69,7 +71,7 @@ fun ReviewScreen(
                 incorrect = rows.filter { it.kind == PackKind.QBank }
                     .map { it to progress.incorrect(it.pack.folderName).sorted() }.filter { it.second.isNotEmpty() },
                 bookmarks = rows.flatMap { r -> study.bookmarks(r.pack.folderName).map { r to it } },
-                highlights = rows.flatMap { r -> study.allHighlights(r.pack.folderName).map { Triple(r, it.first, it.second) } },
+                highlights = rows.flatMap { r -> study.allHighlights(r.pack.folderName).map { Triple(r, it.first, it.second.text) } },
                 notes = rows.flatMap { r -> study.notes(r.pack.folderName).map { Triple(r, it.first, it.second) } },
             )
         }
@@ -124,9 +126,30 @@ fun ReviewScreen(
                 else d.highlights.forEach { (row, key, text) ->
                     item(key = "hl-${row.pack.folderName}-$key-${text.hashCode()}") { ReviewRow(row.pack.title, itemLabel(key), text, true) { open(row, key, "Highlighted question") } }
                 }
-                else -> if (d.notes.isEmpty()) item { ReviewEmpty(Icons.Rounded.EditNote, "No notes yet", "Notes you write on questions and articles are collected here.") }
-                else d.notes.forEach { (row, key, text) ->
-                    item(key = "note-${row.pack.folderName}-$key") { ReviewRow(row.pack.title, itemLabel(key), text, false) { open(row, key, "Noted question") } }
+                else -> item {
+                    HairlineCard {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconChip(Icons.Rounded.EditNote, Tone.Violet, size = 42.dp, radius = 14.dp)
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text(
+                                    if (d.notes.isEmpty()) "Nothing written yet" else "${d.notes.size} note${if (d.notes.size == 1) "" else "s"} in the Notebook",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = cs.onSurface,
+                                )
+                                Text(
+                                    "Every note, grouped by pack and topic, searchable and editable in one place.",
+                                    Modifier.padding(top = 2.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        Button(
+                            onNotebook,
+                            Modifier.padding(top = 14.dp),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                        ) { Text("Open Notebook") }
+                    }
                 }
             }
         }
@@ -146,7 +169,7 @@ private fun ReviewRow(pack: String, label: String, text: String?, mark: Boolean,
                 // Highlights read in the accent tint, the same colour used on the question screen.
                 Text(
                     buildAnnotatedString { withStyle(SpanStyle(background = cs.primary.copy(alpha = .28f))) { append(text) } },
-                    Modifier.padding(top = 8.dp), style = ExplanationStyle, color = cs.onSurface, maxLines = 4, overflow = TextOverflow.Ellipsis,
+                    Modifier.padding(top = 8.dp), style = explanationStyle(), color = cs.onSurface, maxLines = 4, overflow = TextOverflow.Ellipsis,
                 )
             } else Text(text, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurface, maxLines = 4, overflow = TextOverflow.Ellipsis)
         }

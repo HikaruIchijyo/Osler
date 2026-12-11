@@ -40,7 +40,8 @@ fun TopLevelScreen(title: String, subtitle: String? = null, eyebrow: String? = n
 @Composable
 fun readerBody(): androidx.compose.ui.text.TextStyle {
     val size = com.osler.app.ui.theme.LocalOsler.current.readerTextSize
-    val base = MaterialTheme.typography.bodyMedium
+    val family = com.osler.app.ui.theme.LocalContentFont.current
+    val base = MaterialTheme.typography.bodyMedium.let { if (family != null) it.copy(fontFamily = family) else it }
     return when (size) {
         2 -> base.copy(fontSize = 18.sp, lineHeight = 27.sp)
         1 -> base.copy(fontSize = 16.sp, lineHeight = 24.sp)

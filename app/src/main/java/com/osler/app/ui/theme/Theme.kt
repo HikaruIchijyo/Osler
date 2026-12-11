@@ -35,12 +35,16 @@ data class AppSettings(
     val iconStyle: Int = 0,
     /** Reader body size: 0 = Standard, 1 = Large, 2 = Largest. */
     val readerTextSize: Int = 0,
-    /** Frosted-glass surfaces over a soft glowing backdrop. On by default. */
+    /** Frosted-glass surfaces over a soft glowing backdrop (Classic choice; Stream always uses it). */
     val glass: Boolean = true,
     /** Interface style: 0 = Classic, 1 = Stream (hero Home, pill controls, icon-only dock, Figtree + Bricolage). Stream is the default. */
     val uiStyle: Int = 1,
     /** Show a pack's own icon.png (from the imported zip) on home/shelf cards. */
     val packIcons: Boolean = false,
+    /** File name of a user font in filesDir/fonts, applied to reader and quiz content only. */
+    val contentFont: String = "",
+    /** Epoch millis until which the "update available" card stays hidden after dismissal. */
+    val updateSnoozeUntil: Long = 0L,
 )
 
 @Immutable
@@ -52,6 +56,8 @@ data class OslerExtras(
 )
 
 val LocalOsler = staticCompositionLocalOf<OslerExtras> { error("OslerTheme missing") }
+/** User content font; null keeps the bundled serif used for stems and explanations. */
+val LocalContentFont = staticCompositionLocalOf<androidx.compose.ui.text.font.FontFamily?> { null }
 val LocalReducedMotion = staticCompositionLocalOf { false }
 val LocalHapticsOn = staticCompositionLocalOf { true }
 val LocalIconStyle = staticCompositionLocalOf { 0 }
@@ -125,6 +131,30 @@ private fun blackScheme(a: Accent) = darkScheme(a).copy(
     surfaceContainerHighest = c(0xFF1B1F21), surfaceVariant = c(0xFF1B1F21), outlineVariant = c(0xFF212628),
 )
 
+/** AMOLED surfaces over wallpaper colours, so Material You also works in the pure-black mode. */
+private fun blackifyDynamic(base: ColorScheme) = base.copy(
+    background = Color.Black, surface = Color.Black, surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = c(0xFF0A0C0D), surfaceContainer = c(0xFF101314), surfaceContainerHigh = c(0xFF101314),
+    surfaceContainerHighest = c(0xFF1B1F21), surfaceVariant = c(0xFF1B1F21), outlineVariant = c(0xFF212628),
+)
+
+/**
+ * Wallpaper-derived tile colours. Category tiles, posters and progress dots use [Tints] instead of
+ * the scheme, so Material You needs its own set or the app would stay on the fixed accent palette.
+ */
+private fun dynamicTints(s: ColorScheme) = Tints(
+    listOf(s.primaryContainer, s.secondaryContainer, s.tertiaryContainer, s.primaryContainer, s.secondaryContainer, s.tertiaryContainer),
+    listOf(s.onPrimaryContainer, s.onSecondaryContainer, s.onTertiaryContainer, s.onPrimaryContainer, s.onSecondaryContainer, s.onTertiaryContainer),
+)
+
+/**
+ * Decorative tones under Material You. Teal/violet/blue/amber follow the wallpaper while the two
+ * semantic tones stay put: green still means correct and coral still means attention.
+ */
+private fun dynamicTones(base: Tones, s: ColorScheme) = base.copy(
+    teal = s.primary, violet = s.tertiary, blue = s.secondary, amber = s.secondary,
+)
+
 /**
  * Glass: cards and chips become translucent panels over the glowing backdrop. Menus and dialogs
  * (surfaceContainer, surfaceContainerHigh) stay opaque so they remain readable.
@@ -158,28 +188,39 @@ fun OslerTheme(settings: AppSettings, content: @Composable () -> Unit) {
     // Keep the icon-style mirror in sync before anything reads an icon during this composition.
     com.osler.app.ui.components.IconStyle.current = settings.iconStyle
     val a = Accents[settings.accent.coerceIn(Accents.indices)]
+    val stream = settings.uiStyle == 1
+    // Stream is one fixed look: dark surfaces with glass always on. Classic keeps the theme choice,
+    // and glass stays dark-only, so Light is never rendered under it.
+    val glass = settings.glass || stream
+    val mode = if (stream) ThemeMode.Dark
+    else if (glass && settings.mode == ThemeMode.Light) ThemeMode.Dark
+    else settings.mode
     val systemDark = isSystemInDarkTheme()
-    val dark = when (settings.mode) {
+    val dark = when (mode) {
         ThemeMode.Light -> false
         ThemeMode.Dark, ThemeMode.Black -> true
-        ThemeMode.System -> systemDark
+        ThemeMode.System -> if (glass) true else systemDark
     }
     // Dynamic color (Material You) from the wallpaper, when the user opted in via Settings.
     val context = LocalContext.current
+    val contentFamily = remember(settings.contentFont) {
+        if (settings.contentFont.isBlank()) null else runCatching {
+            val file = java.io.File(context.filesDir, "fonts/${settings.contentFont}")
+            if (file.isFile) androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(file)) else null
+        }.getOrNull()
+    }
     val dynamic = if (settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else null
-    val stream = settings.uiStyle == 1
     val base = when {
-        settings.mode == ThemeMode.Black -> if (stream) streamBlack(a) else blackScheme(a)
+        mode == ThemeMode.Black -> dynamic?.let(::blackifyDynamic) ?: if (stream) streamBlack(a) else blackScheme(a)
         dark -> dynamic ?: if (stream) streamDark(a) else darkScheme(a)
         else -> dynamic ?: if (stream) streamLight(a) else lightScheme(a)
     }
-    val glass = settings.glass
     val scheme = if (glass) glassify(base, dark) else base
     val style = settings.qbankStyle.coerceIn(0, 2)
     val readerSize = settings.readerTextSize.coerceIn(0, 2)
-    val black = settings.mode == ThemeMode.Black
+    val black = mode == ThemeMode.Black
     val dockColor = when {
         glass -> scheme.surfaceContainerLow
         !dark -> Color.White
@@ -192,10 +233,13 @@ fun OslerTheme(settings: AppSettings, content: @Composable () -> Unit) {
         black -> if (stream) c(0xFF22252A) else c(0xFF212628)
         else -> if (stream) c(0xFF262930) else c(0xFF22333B)
     }
-    val tones = if (dark) (if (stream) StreamDarkTones else DarkTones) else (if (stream) StreamLightTones else LightTones)
+    val tones = dynamic?.let { dynamicTones(if (dark) (if (stream) StreamDarkTones else DarkTones) else (if (stream) StreamLightTones else LightTones), it) }
+        ?: if (dark) (if (stream) StreamDarkTones else DarkTones) else (if (stream) StreamLightTones else LightTones)
+    // Dynamic colour must reach the tile palette too or the change is invisible on the shelf.
+    val tints = if (dynamic != null) dynamicTints(dynamic) else if (dark) DarkTints else LightTints
     val extras = OslerExtras(
         tones, dockColor, dockBorder, if (glass || black || !dark) 0.dp else 10.dp, dark, style, readerSize, glass,
-        if (dark) DarkTints else LightTints, stream, settings.packIcons,
+        tints, stream, settings.packIcons,
     )
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -211,6 +255,7 @@ fun OslerTheme(settings: AppSettings, content: @Composable () -> Unit) {
     }
     CompositionLocalProvider(
         LocalOsler provides extras,
+        LocalContentFont provides contentFamily,
         LocalReducedMotion provides settings.reduceMotion,
         LocalHapticsOn provides settings.haptics,
         LocalIconStyle provides settings.iconStyle,

@@ -30,12 +30,45 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** State of the About card's release check. */
+data class UpdateUiState(val available: com.osler.app.data.UpdateInfo? = null, val checking: Boolean = false, val checked: Boolean = false)
+
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val store = SettingsStore(app)
     val settings = store.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
+
+    private val _update = kotlinx.coroutines.flow.MutableStateFlow(UpdateUiState())
+    val update: kotlinx.coroutines.flow.StateFlow<UpdateUiState> = _update
+
     fun update(f: (AppSettings) -> AppSettings) {
         val next = f(settings.value)
         viewModelScope.launch { store.update(next) }
+    }
+
+    /**
+     * Asks GitHub for the latest release tag. Automatic checks stay silent (offline, rate limit or
+     * a dismissed card all look the same); a manual check reports "up to date" in the About card.
+     */
+    fun checkForUpdates(manual: Boolean = false) {
+        if (_update.value.checking) return
+        if (!manual && settings.value.updateSnoozeUntil > System.currentTimeMillis()) return
+        _update.value = _update.value.copy(checking = true)
+        viewModelScope.launch {
+            val info = withContext(Dispatchers.IO) {
+                com.osler.app.data.UpdateChecker.latest(BuildConfig.VERSION_NAME)
+            }
+            _update.value = UpdateUiState(available = info, checking = false, checked = manual || info != null)
+            // A manual check clears an earlier "Later", so the finding is not hidden straight away.
+            if (manual) store.update(settings.value.copy(updateSnoozeUntil = 0L))
+        }
+    }
+
+    /** "Later" on the About card: hide this version for 8 hours. */
+    fun snoozeUpdate() {
+        _update.value = _update.value.copy(available = null)
+        viewModelScope.launch {
+            store.update(settings.value.copy(updateSnoozeUntil = System.currentTimeMillis() + 8 * 60 * 60 * 1000L))
+        }
     }
 }
 
@@ -54,6 +87,7 @@ private object Routes {
     const val Import = "import"
     const val Modules = "modules"
     const val Review = "review/{tab}"
+    const val Notebook = "notebook"
     const val Settings = "settings"
     const val Progress = "progress"
     const val Search = "search"
@@ -70,6 +104,8 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
         if (top != null) lastTop = top
 
         val context = LocalContext.current
+        // One polite release check at launch: GitHub only, silent when offline or snoozed.
+        LaunchedEffect(Unit) { vm.checkForUpdates() }
         // The catalog is warmed in the background so QBank, the shelf and the reader open fast.
         LaunchedEffect(Unit) { withContext(Dispatchers.IO) { PackCatalog.prewarm(context) } }
         val quiz = remember { QuizSession() }
@@ -135,6 +171,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                         LibraryHomeScreen(
                             onOpenPack = { row -> openPack(row) },
                             onReview = { tab -> nav.navigate("review/$tab") },
+                            onNotebook = { nav.navigate(Routes.Notebook) },
                             onImport = { nav.navigate(Routes.Import) },
                         )
                     }
@@ -235,14 +272,31 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                     }
                     composable(Routes.Review) { entry ->
                         val tab = entry.arguments?.getString("tab")?.toIntOrNull() ?: 0
-                        ReviewScreen(tab, { nav.popBackStack() }, ::startReview) { folder, docId -> nav.navigate("reader/$folder/$docId") }
+                        ReviewScreen(
+                            tab,
+                            { nav.popBackStack() },
+                            ::startReview,
+                            { folder, docId -> nav.navigate("reader/$folder/$docId") },
+                            { nav.navigate(Routes.Notebook) },
+                        )
+                    }
+                    composable(Routes.Notebook) {
+                        NotebookScreen(
+                            onBack = { nav.popBackStack() },
+                            onOpenQuestion = { folder, id, title -> startReview(folder, listOf(id), title) },
+                            onOpenDoc = { folder, docId -> nav.navigate("reader/$folder/$docId") },
+                        )
                     }
                     composable(Routes.Settings) {
+                        val update by vm.update.collectAsState()
                         SettingsScreen(
                             settings,
                             { n -> vm.update { n } },
                             { nav.navigate(Routes.Import) },
                             { nav.navigate(Routes.Modules) },
+                            update = update,
+                            onCheckUpdate = { vm.checkForUpdates(manual = true) },
+                            onSnoozeUpdate = { vm.snoozeUpdate() },
                             onBack = { nav.popBackStack() },
                         )
                     }
