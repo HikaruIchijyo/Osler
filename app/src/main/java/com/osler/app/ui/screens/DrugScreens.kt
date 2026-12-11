@@ -27,6 +27,7 @@ import com.osler.app.data.PackRepository
 import com.osler.app.data.StudyStore
 import com.osler.app.data.Tone
 import com.osler.app.ui.components.*
+import com.osler.app.ui.theme.fade
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -248,7 +249,7 @@ fun DrugMonographScreen(folder: String, docId: Int, onBack: () -> Unit) {
                         }
                         if (isExpanded) {
                             Spacer(Modifier.height(8.dp))
-                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+                            HorizontalDivider(color = cs.outlineVariant.fade(0.45f))
                             Spacer(Modifier.height(8.dp))
                             Text(section.body, style = readerBody(), color = cs.onSurface)
                         }

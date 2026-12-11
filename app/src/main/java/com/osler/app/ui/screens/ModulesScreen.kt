@@ -24,6 +24,7 @@ import com.osler.app.data.PackKind
 import com.osler.app.data.PackStore
 import com.osler.app.data.Tone
 import com.osler.app.ui.components.*
+import com.osler.app.ui.theme.fade
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -159,7 +160,7 @@ private fun ModuleRow(row: CatalogRow, enabled: Boolean, onToggle: () -> Unit, o
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, if (enabled) cs.outlineVariant else cs.outlineVariant.copy(alpha = .5f)),
+        border = BorderStroke(1.dp, if (enabled) cs.outlineVariant else cs.outlineVariant.fade(.5f)),
     ) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconChip(icon, tone, size = 38.dp, radius = 12.dp)

@@ -30,6 +30,7 @@ import com.osler.app.data.PackStore
 import com.osler.app.data.Tone
 import com.osler.app.data.cleanHtml
 import com.osler.app.ui.components.*
+import com.osler.app.ui.theme.fade
 import com.osler.app.ui.theme.LocalDockInset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -855,7 +856,7 @@ private fun FocusGroupCard(
         }
         if (expanded) {
             Spacer(Modifier.height(8.dp))
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            HorizontalDivider(color = cs.outlineVariant.fade(0.5f))
             Spacer(Modifier.height(8.dp))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 // If the group itself is a selectable module, show it first.

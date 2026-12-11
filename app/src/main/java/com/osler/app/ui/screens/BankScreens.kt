@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import com.osler.app.ui.theme.glowBackdrop
+import com.osler.app.ui.theme.fade
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.draw.rotate
@@ -246,7 +247,7 @@ private fun BankFamilyCard(
             AnimatedVisibility(open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                 Column {
                     members.forEach { row ->
-                        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = cs.outlineVariant.copy(alpha = .6f))
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = cs.outlineVariant.fade(.6f))
                         BankMemberRow(row, family, compact, review[row.pack.folderName] ?: 0) { onOpen(row.pack.folderName) }
                     }
                 }
@@ -340,7 +341,7 @@ private fun BankTotals(packs: Int, total: Int, done: Int, correct: Int) {
     val dark = extras.isDark
     val fraction = if (total > 0) done.toFloat() / total else 0f
     val pct = (fraction * 100).toInt()
-    val tileBorder = if (dark) Color.White.copy(alpha = 0.14f) else cs.outlineVariant.copy(alpha = 0.6f)
+    val tileBorder = if (dark) Color.White.copy(alpha = 0.14f) else cs.outlineVariant.fade(0.6f)
     val packsBg = if (dark) Color(0xFF193D3B).copy(alpha = 0.72f) else tones.teal.copy(alpha = 0.10f)
     val questionsBg = if (dark) Color(0xFF292B46).copy(alpha = 0.72f) else tones.violet.copy(alpha = 0.10f)
     val correctBg = if (dark) Color(0xFF302C43).copy(alpha = 0.72f) else tones.green.copy(alpha = 0.10f)
@@ -388,8 +389,8 @@ private fun BankTotal(
     borderColor: Color = Color.Unspecified,
 ) {
     val cs = MaterialTheme.colorScheme
-    val bg = if (containerColor != Color.Unspecified) containerColor else cs.surfaceContainerLow.copy(alpha = .72f)
-    val border = if (borderColor != Color.Unspecified) borderColor else cs.outlineVariant.copy(alpha = .6f)
+    val bg = if (containerColor != Color.Unspecified) containerColor else cs.surfaceContainerLow.fade(.72f)
+    val border = if (borderColor != Color.Unspecified) borderColor else cs.outlineVariant.fade(.6f)
     Surface(modifier, shape = RoundedCornerShape(14.dp), color = bg, border = BorderStroke(1.dp, border)) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Text(value, style = MaterialTheme.typography.titleLarge, color = tone, maxLines = 1, overflow = TextOverflow.Ellipsis)

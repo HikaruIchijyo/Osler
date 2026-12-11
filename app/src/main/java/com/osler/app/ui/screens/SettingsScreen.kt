@@ -97,6 +97,7 @@ fun SettingsScreen(
         item {
             HairlineCard {
                 Segmented(ThemeModeLabels, ThemeModeOptions.indexOf(s.mode)) { onChange(s.copy(mode = ThemeModeOptions[it])) }
+                Spacer(Modifier.height(14.dp))
                 Text("Interface style", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Segmented(listOf("Classic", "Stream"), s.uiStyle) { i ->
                     // Each style has its own default accent: Teal for Classic, Pandan lime for Stream.
@@ -104,6 +105,7 @@ fun SettingsScreen(
                     onChange(s.copy(uiStyle = i, accent = accent))
                 }
                 Text("Stream: big hero Home, pill controls, icon-only dock, Figtree and Bricolage type.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(10.dp))
                 SwitchRow("Glass theme", s.glass) { onChange(s.copy(glass = it)) }
                 Text("Frosted translucent cards over a soft glowing background. Works in both styles.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 SwitchRow("Pack icons", s.packIcons) { onChange(s.copy(packIcons = it)) }

@@ -223,3 +223,9 @@ fun OslerTheme(settings: AppSettings, content: @Composable () -> Unit) {
         )
     }
 }
+
+/**
+ * Scales a colour's existing alpha instead of overwriting it, for glass tokens that are already
+ * translucent. A small floor keeps hairlines and dividers from disappearing entirely on glass.
+ */
+fun Color.fade(f: Float): Color = copy(alpha = (alpha * f).coerceIn(0.05f, 1f))

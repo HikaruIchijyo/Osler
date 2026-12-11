@@ -1,0 +1,92 @@
+# DESIGN.md — shared design language
+
+Read this file BEFORE adding or changing any UI. It is the common design language for all of this
+developer's apps. Osler is the reference implementation (`app/src/main/java/com/osler/app/ui`).
+Other apps copy the tokens and rules; only names/palette accents may differ.
+
+## 1. Principles
+1. **Calm, dense, readable.** Dark-first, big display titles, quiet surfaces, one accent.
+2. **One accent for everything interactive or stateful** (selected, progress, primary action, highlight).
+3. **Identity colour is decoration only.** Per-subject/bank/book colours go on small tiles, dots and
+   covers (`LocalOsler.current.tints`, `tones`), never on bars, buttons or selection.
+4. **Coral = attention.** Wrong answers, "review needed", destructive. No yellow/amber except warnings.
+5. **Never hand-roll a card.** Use the shared components below so Classic, Stream and Glass all work.
+
+## 2. Styles (Settings → Appearance)
+| Setting | Values | Notes |
+|---|---|---|
+| Interface style | Classic / Stream | `LocalOsler.current.stream` |
+| Theme | Light / Dark / System / AMOLED | schemes in `ui/theme/Theme.kt` |
+| Glass | on / off | works with every style and theme |
+| Accent | Teal (Classic default), Pandan lime (Stream default), others | `Accents` |
+
+Every new screen MUST look right in: Classic + Stream, Light + Dark + AMOLED, Glass on + off.
+
+## 3. Tokens (never hard-code colours, sizes or fonts in screens)
+- **Colour**: `MaterialTheme.colorScheme` only. Stream dark = Ink (`#0B0C0F`, text `#F5F1E8`),
+  light = ivory (`#F5F1E8`). Tinted tiles: `LocalOsler.current.tints.bg(i)/fg(i)`.
+  Status tones: `LocalOsler.current.tones` (`rose` = coral in Stream).
+- **Type**: Classic = Inter. Stream = Figtree (UI) + Bricolage Grotesque (display: `displaySmall`,
+  `headlineMedium/Small`, `titleLarge`). Reader/question stems = Merriweather (`StemStyle`).
+  Always use `MaterialTheme.typography.*`, never raw `fontSize` (except decorative initials).
+- **Shape**: use `MaterialTheme.shapes.*` (Stream: 8/12/18/24/32). Buttons: `btnShape()`
+  (pill in Stream). Circles/pills for icon buttons, chips, tabs, dock.
+- **Spacing**: screen side padding 20–24dp; vertical rhythm 10–12dp between cards; card padding 16dp;
+  list row padding 14–16dp; bottom inset = `LocalDockInset.current + 24.dp` on dock screens.
+- **Touch**: min 44dp targets; every icon has a `contentDescription`.
+
+## 4. Glass rules (important)
+Glass = translucent `surfaceContainerLow` / `surfaceContainerHighest` + lit gradient border over a
+glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
+- **Never** `copy(alpha = …)` on `surfaceContainer*` or `outlineVariant` — they are already translucent
+  and the override makes them opaque white. Use `.fade(f)` (multiplies alpha).
+- Cards/rows: `HairlineCard` (uses `cardBorder()`), never `Surface` with a custom border colour.
+- Menus, dialogs, sheets use the opaque tokens (`surfaceContainer`, `surfaceContainerHigh`).
+  Do not use those two for ordinary cards (they will look flat/opaque in glass).
+- Floating bars (dock, start bar) must stay mostly opaque so scrolled text never shows through.
+- Cross-platform (KMP/iOS) apps can use https://github.com/Majid460/glasskit for the native
+  Liquid Glass tab bar on iOS. Osler is Android-only and uses its own dock.
+
+## 5. Components (use these, in `ui/components` and `ui/screens/Common.kt`)
+| Need | Use |
+|---|---|
+| Screen with big title + list | `TopLevelScreen(title, subtitle) { items }` |
+| Secondary screen header | `BackBar(title, onBack, trailing)` (round back + display title in Stream) |
+| Card / list row container | `HairlineCard(onClick)` |
+| Section heading | `SectionLabel` / `SectionHeader` (heading in Stream, boxed label in Classic) |
+| Primary / secondary action | `PillButton`, Material `Button` with `shape = btnShape()` |
+| Icon button | `RoundIconButton` |
+| Tabs / filters | `Segmented` (2–4 short options), `FilterPill` rows (scrollable, 4+) |
+| Leading tile | `InitialsChip` (letters), `IconChip` (icon) |
+| Progress | `ProgressRing`, `ProgressHairline` (accent colour) |
+| Navigation row | `NavRow` |
+| Empty/loading | centered `CircularProgressIndicator` or icon chip + title + body |
+| Bottom nav | `OslerDock` (5 destinations; icon-only lime circle in Stream) |
+| Hero (Home, bank page) | glow backdrop + `displaySmall` title + one lime pill CTA |
+
+## 6. Screen recipes
+- **List screen** (library TOC, drugs, tools): `BackBar`/`TopLevelScreen` → search field (pill) →
+  optional `FilterPill` row → `HairlineCard` rows: `InitialsChip` + title (`titleMedium`) +
+  meta (`bodySmall`, `onSurfaceVariant`) + chevron. Count/heading via `SectionLabel`.
+- **Detail / reader / monograph**: `BackBar` with bookmark trailing; header `HairlineCard`; one
+  `HairlineCard` per section, section title in `primary`, body in reader style.
+- **Calculator**: inputs card (labelled fields, unit suffix) → result card (label `labelSmall`,
+  value `headlineMedium`, interpretation in accent/coral) → muted disclaimer. Disclaimer is the only
+  amber text.
+- **Quiz**: stem card → tools row (`FilterPill`-like chips) → options → floating Cancel + Submit pills.
+- **Settings**: grouped `SectionLabel` + `HairlineCard`; 12–14dp between controls; each option has a
+  one-line description in `bodySmall`. New settings must apply to both styles.
+- **Hero page**: full-bleed glow, round back button (secondary pages), big title, meta, lime CTA.
+
+## 7. Colour usage checklist
+- Selected / progress / CTA → `primary`. Text on it → `onPrimary`.
+- Wrong / review / delete → `LocalOsler.current.tones.rose`.
+- Correct → `primary` tint (not a separate green) in Stream.
+- Highlights → `primary.fade(.28f)` background.
+
+## 8. Adding a feature (checklist)
+1. Reuse a recipe from §6 and components from §5. If none fits, extend a shared component, don't fork.
+2. No hard-coded `Color(0x…)`, `fontSize`, `RoundedCornerShape(n)` in screens (use tokens/`btnShape`).
+3. Check Classic/Stream × Light/Dark/AMOLED × Glass in a screenshot.
+4. Respect `LocalDockInset`, status/navigation bar insets and the IME.
+5. Update this file if you add a component or token.

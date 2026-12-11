@@ -107,11 +107,18 @@ fun ProgressHairline(progress: Float, modifier: Modifier = Modifier, height: Dp 
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
     val cs = MaterialTheme.colorScheme
+    if (LocalOsler.current.stream) {
+        Row(modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Text(text, style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
+            if (action != null) Text(action, Modifier.heightIn(min = 32.dp).tap(onClick = onAction).wrapContentHeight(), style = MaterialTheme.typography.labelLarge, color = cs.primary)
+        }
+        return
+    }
     Surface(
         modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+        border = BorderStroke(1.dp, cs.outlineVariant.fade(0.7f)),
     ) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
@@ -295,7 +302,7 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier, action: String? =
         }
         return
     }
-    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = cs.surfaceContainerLow, border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f))) {
+    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = cs.surfaceContainerLow, border = BorderStroke(1.dp, cs.outlineVariant.fade(0.7f))) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
             HorizontalDivider(Modifier.weight(1f), color = cs.outlineVariant)
