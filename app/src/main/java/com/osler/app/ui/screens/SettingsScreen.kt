@@ -96,7 +96,7 @@ fun SettingsScreen(
 
     var page by rememberSaveable { mutableStateOf<String?>(null) }
     val cats = listOf(
-        SettingsCat("Appearance", "Theme, interface style, glass, accent, icons", OslerIcons.Rounded.Palette, Tone.Violet) {
+        SettingsCat("Appearance", "Theme, interface style, glass, accent, icons", Icons.Rounded.Palette, Tone.Violet) {
         item {
             HairlineCard {
                 Segmented(ThemeModeLabels, ThemeModeOptions.indexOf(s.mode)) { onChange(s.copy(mode = ThemeModeOptions[it])) }
@@ -140,7 +140,7 @@ fun SettingsScreen(
         }
 
         },
-        SettingsCat("Question bank", "List style", OslerIcons.Rounded.Checklist, Tone.Teal) {
+        SettingsCat("Question bank", "List style", Icons.Rounded.Checklist, Tone.Teal) {
         item {
             HairlineCard {
                 Text("List style", style = MaterialTheme.typography.labelLarge)
@@ -159,7 +159,7 @@ fun SettingsScreen(
         }
 
         },
-        SettingsCat("Reader", "Text size", OslerIcons.Rounded.MenuBook, Tone.Blue) {
+        SettingsCat("Reader", "Text size", Icons.Rounded.MenuBook, Tone.Blue) {
         item {
             HairlineCard {
                 Text("Text size", style = MaterialTheme.typography.labelLarge)
@@ -174,7 +174,7 @@ fun SettingsScreen(
         }
 
         },
-        SettingsCat("Behaviour", "Dynamic colour, haptics, motion", OslerIcons.Rounded.Tune, Tone.Amber) {
+        SettingsCat("Behaviour", "Dynamic colour, haptics, motion", Icons.Rounded.Tune, Tone.Amber) {
         item {
             HairlineCard(padding = 16.dp) {
                 SwitchRow("Dynamic color (Android 12+)", s.dynamicColor) { onChange(s.copy(dynamicColor = it)) }
@@ -184,7 +184,7 @@ fun SettingsScreen(
         }
 
         },
-        SettingsCat("Library", "Modules and importing packs", OslerIcons.Rounded.Style, Tone.Green) {
+        SettingsCat("Library", "Modules and importing packs", Icons.Rounded.Style, Tone.Green) {
         item {
             HairlineCard(padding = 16.dp) {
                 Text(
@@ -198,7 +198,7 @@ fun SettingsScreen(
         item { NavRow(Icons.Rounded.FileDownload, Tone.Teal, "Import resource", "Add a .zip pack, or share one from Telegram", onImport) }
 
         },
-        SettingsCat("Study data", "Backup and restore", OslerIcons.Rounded.FileDownload, Tone.Rose) {
+        SettingsCat("Study data", "Backup and restore", Icons.Rounded.FileDownload, Tone.Rose) {
         item {
             HairlineCard(padding = 16.dp) {
                 Text(
@@ -227,7 +227,7 @@ fun SettingsScreen(
         }
 
         },
-        SettingsCat("About", "Version, licence and credits", OslerIcons.Rounded.Info, Tone.Teal) {
+        SettingsCat("About", "Version, licence and credits", Icons.Rounded.Info, Tone.Teal) {
         item {
             HairlineCard(padding = 18.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
