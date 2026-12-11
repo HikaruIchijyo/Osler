@@ -405,7 +405,7 @@ fun SettingsScreen(
                         Text(
                             "Check for updates",
                             Modifier.padding(top = 6.dp).heightIn(min = 44.dp).wrapContentHeight()
-                                .tap(Role.Button, onCheckUpdate),
+                                .tap(Role.Button, onClick = onCheckUpdate),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                         )
@@ -456,7 +456,7 @@ private fun FontChoice(name: String, selected: Boolean, onClick: () -> Unit, onD
     val cs = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.weight(1f).heightIn(min = 48.dp).tap(Role.RadioButton, onClick),
+            Modifier.weight(1f).heightIn(min = 48.dp).tap(Role.RadioButton, onClick = onClick),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -474,7 +474,7 @@ private fun FontChoice(name: String, selected: Boolean, onClick: () -> Unit, onD
             )
         }
         if (onDelete != null) {
-            Box(Modifier.size(44.dp).tap(Role.Button, onDelete), Alignment.Center) {
+            Box(Modifier.size(44.dp).tap(Role.Button, onClick = onDelete), Alignment.Center) {
                 Icon(Icons.Rounded.Delete, "Delete $name", Modifier.size(20.dp), tint = cs.onSurfaceVariant)
             }
         }
