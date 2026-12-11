@@ -1,71 +1,180 @@
 <p align="center">
-  <img src="docs/logo.png" width="128" height="128" alt="Osler logo">
+  <img src="docs/logo.png" width="112" height="112" alt="Osler logo">
 </p>
 
 <h1 align="center">Osler</h1>
 
 <p align="center">
-  A personal, offline-first medical exam-prep app for Android.<br>
-  A calm, editorial reading experience that doesn't look like a flashcard app.
+  <strong>Offline-first medical exam prep for Android.</strong><br>
+  Install your own question banks, libraries and reference packs — then read, drill and review
+  without an account, a sync server or a network connection.
 </p>
 
 <p align="center">
   <a href="https://github.com/HikaruIchijyo/Osler/actions/workflows/build.yml"><img src="https://github.com/HikaruIchijyo/Osler/actions/workflows/build.yml/badge.svg" alt="Build"></a>
   <a href="https://github.com/HikaruIchijyo/Osler/releases"><img src="https://img.shields.io/github/v/release/HikaruIchijyo/Osler?include_prereleases&label=release&color=0F766E" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 7.0+">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-6D4AE0" alt="License: AGPL-3.0"></a>
 </p>
 
-Kotlin · Jetpack Compose · Material 3 · single `:app` module.
+---
+
+## Why Osler
+
+- **Your content, not a subscription.** Packs are plain zip files with a SQLite database and an
+  optional media folder. Import one or ten; nothing is bundled or uploaded.
+- **No network permission.** The manifest requests no permissions at all. Study data, progress and
+  settings stay in the app's private storage.
+- **Built for reading.** A calm, editorial layout — Inter for the interface, Merriweather for stems
+  and explanations, tabular numerals wherever a number matters.
+- **Two interfaces, four themes, one accent.** *Classic* for a quiet reading app, *Stream* for a
+  denser, more tactile one; System, Light, Dark and AMOLED Black; optional glass surfaces.
+- **Exports you own.** Any bank becomes a printable PDF or an Anki deck, generated on the device.
+
+## What's inside
+
+| | Screen | What it does |
+|---|---|---|
+| 🏠 | **Home** | Continue where you stopped, bank progress, due reviews and shortcuts into the day's work |
+| 📚 | **Library** | Pack shelves, table of contents, search, a full reader with bookmarks, highlights and notes; drug monographs and VisualDX-style image references |
+| ✅ | **Q-Bank** | Question banks grouped by family, multi-select subjects and systems, question count, timed sessions, Clinical and Compact layouts, wrong-answer reattempt |
+| 🃏 | **Flashcards** | Flip, shuffle and bookmark card packs; spaced review of questions you miss |
+| 🧮 | **Tools** | 35 offline clinical calculators plus any Lexi-style calculator pack, all searchable and computed on the device |
+| 🎯 | **Review** | Incorrect answers, saved questions, highlights and notes, all in one place |
+| 📈 | **Progress** | Accuracy, weak spots and the review queue per bank |
+| 🔍 | **Search** | One search across questions, articles and drugs in every installed pack |
+| 🧩 | **Modules** | Switch an installed pack off without deleting it; it disappears from Home, Q-Bank and Library |
+| ⚙️ | **Settings** | Appearance, question-bank style, reader size, haptics, motion, icon style, optional pack icons, JSON backup and restore |
+
+### Export a bank
+
+The bank screen exports the current selection — or only the questions you got wrong — in two formats:
+
+- **PDF** — a minimal, dependency-free PDF 1.4 file, Helvetica 11 pt, one A4 page per ~50 lines.
+  Numbered stems, lettered options, the answer and the explanation. Made for printing or reading
+  on a tablet.
+- **Anki deck** — a plain `.txt` file in Anki's interchange format (`Front⇥Back⇥Tags`). Import it
+  with *File › Import*, the **Basic** note type, **Tab** separator and *Allow HTML* checked.
+  Wrong-answer decks carry an extra `wrong` tag.
+
+Both are written through Android's file picker, so the app needs no storage permission and the
+file goes exactly where you choose.
+
+## The study loop
+
+1. **Import** a pack from the app, or share a `.zip` to Osler from Telegram, a browser or a file manager.
+2. **Drill** a bank: tick the subjects and systems you want, choose how many questions, optionally
+   time the session.
+3. **Review** what you missed — reattempt the wrong set or let spaced repetition bring it back.
+4. **Keep** what matters: bookmark questions, highlight sentences in the reader, write notes.
+5. **Export** a PDF for the train or an Anki deck for your desktop deck.
 
 ## Design
 
-The UI follows the **Clinical Editorial** system:
+The interface follows the **Clinical Editorial** system, documented in [`DESIGN.md`](DESIGN.md):
 
-- **Inter** for UI, **Merriweather** for question stems and explanations only
-- Tabular numerals everywhere numbers matter (scores, timers, lab values)
-- Light, Dark, System (follows the phone) and AMOLED Black themes with eight accent families
-- A floating pill dock on the four top-level destinations (Shelf, QBank, Tools, More)
-- Quiet motion: short fades and small slides, all gated by the Reduce motion setting
-- Cards over chrome: hairline borders, soft surfaces, generous line height
-- Release builds are minified and resource-shrunk with R8
+```
+Calm, dense, readable · one accent for everything interactive · identity colour as decoration
+coral only for attention · never hand-roll a card
+```
 
-## Features
+- **Type** — Inter (UI), Figtree + Bricolage Grotesque in Stream, Merriweather for stems and reader text
+- **Colour** — Material 3 tokens only; eight accent families; teal in Classic, pandan lime in Stream
+- **Shape** — hairline borders and soft surfaces; pill buttons in Stream, 16 dp corners in Classic
+- **Motion** — short fades and small slides, all gated by *Reduce motion*
+- **Glass** — translucent surfaces over a soft glow, never an opaque white card
 
-- **Question bank** — packs grouped into families (e.g. FCPS → FCPS Ethics, FCPS Pathology), multi-select subjects and systems with a floating start bar, Clinical and Compact layouts, question bookmarks and private notes
-- **Flashcards** — flip, shuffle, bookmark
-- **Library** — table of contents, search, reader, bookmarks and notes, for article, Lexidocs, UpToDate and VisualDX style packs
-- **Tools** — 35 offline clinical calculators, grouped and searchable; every value is computed on the device
-- **Modules** — switch any installed pack off without deleting it; it disappears from Shelf, QBank and Library
-- **Import** — pick one or several packs in the app, or share/open packs straight from Telegram or a file manager
-- **More** — a hub for Modules, Import and Settings, with room for more screens
-- **Settings** — theme, accent, dynamic colour, haptics, reduce motion, question-bank style
+Every screen is checked in Classic × Stream, Light × Dark × AMOLED, with glass on and off.
 
-## Building
+## Install
 
-Nothing is built locally. Every push to `main` runs GitHub Actions, which:
-
-1. Builds `assembleDebug` and a signed `assembleRelease`
-2. Uploads both APKs as workflow artifacts
-3. Publishes them to a GitHub **pre-release** tagged `v<versionName>`
-
-Grab the APK from the [Releases](https://github.com/HikaruIchijyo/Osler/releases) page. Release APKs are signed with a keystore stored only in GitHub Actions secrets, so each build updates the previous one in place.
+Download the latest **pre-release APK** from [Releases](https://github.com/HikaruIchijyo/Osler/releases)
+and open it. Builds are signed with the same key, so each release updates the previous one in place —
+no uninstall needed. For automatic update notices, add the repository to
+[Obtainium](https://github.com/ImranR98/Obtainium).
 
 | | |
 |---|---|
 | Package | `com.osler.app` |
-| Version | 0.1.17 (versionCode 18) |
-| minSdk | 26 |
-| compileSdk / targetSdk | 35 |
-| JDK | 17 |
+| Version | 0.1.40 (versionCode 41) |
+| minSdk | 24 — Android 7.0 |
+| compile / target SDK | 35 |
+| Permissions | none |
+| Language | Kotlin, Jetpack Compose, Material 3 |
+| Modules | single `:app` |
 
-## Import format
+## Pack format
 
-Osler imports resource packs: a zip containing `manifest.json` plus a `media/` folder, using the `Questions` / `Answers` / `Subjects` / `Systems` schema. The compat layer detects the schema on import and maps it to Osler's own models. Packs are unpacked under `files/packs/<resourceId>/`; nothing is bundled with the app.
+A pack is a zip containing a `manifest.json` and one SQLite database, using the
+`Questions` / `Answers` / `Subjects` / `Systems` schema:
 
-## Status
+```
+manifest.json          title, type, version, primaryDb (the .db file name), icon, …
+<primaryDb>.db         Questions, Answers, Subjects, Systems
+media/                 images referenced by the content (optional)
+```
 
-**Shipped:** the Clinical Editorial UI (Shelf / QBank / Tools / More), Light / Dark / System / AMOLED themes, bundled Inter + Merriweather, persisted settings, R8 release builds, the GitHub Actions pre-release pipeline, the real pack and import layer, question sessions with floating Submit/Cancel controls and results, family grouping, multi-select subjects and systems, batch import, flashcards, the library reader, 35 calculators, module switches, and importing packs from Telegram.
+`type` decides where the pack appears — `qbank` / `quiz` / `mcq`, `flashcards` / `cards`, or
+`library` / `article` / `uptodate` / `lexidocs` / `visualdx` / `notes`. When it is blank the app
+sniffs the database tables instead.
+
+On import the compat layer detects the schema, maps it to Osler's models and unpacks the pack under
+`files/packs/<resourceId>/`. Import is batched — several packs can be queued at once — and nothing
+ever leaves the device.
+
+## Building
+
+Nothing is built locally. Every push to `main` runs **Build & Pre-release** on GitHub Actions:
+
+1. Restores the signing keystore from secrets and builds `assembleDebug` + a signed `assembleRelease`
+2. Minifies and resource-shrinks the release build with R8
+3. Uploads both APKs as workflow artifacts
+4. Publishes them to a GitHub **pre-release** tagged `v<versionName>`
+
+Each change bumps `versionCode` / `versionName` in `app/build.gradle.kts`, so a new APK appears for
+every release. The latest run is on the [Actions](https://github.com/HikaruIchijyo/Osler/actions) page.
+
+## Project layout
+
+```
+app/src/main/java/com/osler/app/
+├── OslerApp.kt              navigation graph, app state, import handling
+├── MainActivity.kt          single activity, edge-to-edge
+├── data/                    packs, progress, SRS, study store, backup, exports
+│   ├── PackRepository.kt    read-only queries over a pack's SQLite database
+│   ├── PackCatalog.kt       installed packs and their question counts
+│   ├── ProgressStore.kt     answered / correct / incorrect + spaced repetition
+│   ├── StudyStore.kt        bookmarks, highlights, notes
+│   ├── StudyBackup.kt       JSON backup and restore
+│   ├── QuestionExport.kt    ASCII/letter/slug formatting shared by the exporters
+│   ├── PdfExport.kt         dependency-free PDF 1.4 writer
+│   ├── AnkiExport.kt        Anki plain-text deck writer
+│   └── Calculators.kt       35 clinical calculators
+└── ui/
+    ├── components/          shared cards, rows, dock, icon set
+    ├── screens/             Home, Library, Q-Bank, Tools, More, Settings, readers…
+    └── theme/               colour schemes, type scale, design tokens
+```
+
+Read [`AGENTS.md`](AGENTS.md) for contribution conventions and [`DESIGN.md`](DESIGN.md) before
+changing any UI. The live feature plan is in [`PLAN.md`](PLAN.md).
+
+## Privacy
+
+- No internet permission, no analytics, no accounts, no ads.
+- Packs and study data live in the app's private storage.
+- The only data that leaves the app is what you export yourself: a PDF, an Anki deck or a JSON backup.
+
+## Roadmap
+
+[`PLAN.md`](PLAN.md) tracks what is next, in order: bank export (shipped), a Notebook for notes and
+highlights, highlights anchored to the exact selected words, an in-app update check, and content
+font import.
 
 ## License
 
-AGPL-3.0. See [LICENSE](LICENSE). Bundled fonts (Inter, Merriweather) are SIL Open Font License 1.1; notices are in `app/src/main/assets/licenses/`. Portions of the UI derive from MedOsArchive (MIT); its notice is retained.
+[AGPL-3.0](LICENSE).
+
+Bundled fonts (Inter, Merriweather) are licensed under the SIL Open Font License 1.1; notices are in
+`app/src/main/assets/licenses/`. Portions of the UI and the export writers derive from
+[MedOsArchive](https://github.com/HikaruIchijyo/MedOsArchive) (MIT); its notice is retained.

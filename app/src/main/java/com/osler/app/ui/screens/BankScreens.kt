@@ -7,6 +7,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import com.osler.app.ui.theme.glowBackdrop
 import com.osler.app.ui.theme.fade
@@ -47,17 +49,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.osler.app.data.AnkiExport
 import com.osler.app.data.CatalogRow
 import com.osler.app.data.PackCatalog
 import com.osler.app.data.PackInfo
+import com.osler.app.data.PdfExport
 import com.osler.app.data.ProgressStore
 import com.osler.app.data.PackRepository
 import com.osler.app.data.PackSystem
+import com.osler.app.data.QuestionExport
 import com.osler.app.data.Tone
 import com.osler.app.data.of
 import com.osler.app.ui.components.*
 import com.osler.app.ui.theme.LocalOsler
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val BankTones = listOf(Tone.Teal, Tone.Violet, Tone.Blue, Tone.Amber, Tone.Green, Tone.Rose)
@@ -477,6 +483,39 @@ fun SubjectsScreen(
         val tone = packTone(d.pack.folderName)
         val fraction = if (d.total > 0) d.done.toFloat() / d.total else 0f
         val wrongIds = remember(d.pack.folderName, d.done) { ProgressStore(context).incorrect(d.pack.folderName).sorted() }
+        val scope = rememberCoroutineScope()
+        var pending by remember(d.pack.folderName) { mutableStateOf<ByteArray?>(null) }
+        var exportStatus by remember(d.pack.folderName) { mutableStateOf<String?>(null) }
+        var wrongOnly by remember(d.pack.folderName) { mutableStateOf(false) }
+
+        val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+            val bytes = pending
+            pending = null
+            if (uri == null || bytes == null) {
+                exportStatus = "Export cancelled."
+            } else scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("no stream")
+                    }.isSuccess
+                }
+                exportStatus = if (ok) "PDF saved." else "Could not write the PDF."
+            }
+        }
+        val ankiLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+            val bytes = pending
+            pending = null
+            if (uri == null || bytes == null) {
+                exportStatus = "Export cancelled."
+            } else scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("no stream")
+                    }.isSuccess
+                }
+                exportStatus = if (ok) "Anki deck saved." else "Could not write the deck."
+            }
+        }
         val selectedSubjects = remember(d.pack.folderName) { mutableStateListOf<Int>() }
         val selectedSystems = remember(d.pack.folderName) { mutableStateListOf<Int>() }
         var timed by remember(d.pack.folderName) { mutableStateOf(false) }
@@ -494,6 +533,42 @@ fun SubjectsScreen(
             }
         }
         val count = wanted.coerceIn(1, maxOf(1, pool))
+
+        // Build the file first (off the main thread), then hand the picker a ready payload.
+        fun startExport(anki: Boolean) {
+            if (pool <= 0 || (wrongOnly && wrongIds.isEmpty())) return
+            scope.launch {
+                exportStatus = "Preparing…"
+                val built = withContext(Dispatchers.IO) {
+                    runCatching {
+                        // Wrong answers are a whole-bank scope of their own: mixing them with the
+                        // subject/system ticks would make the count on the card a lie.
+                        val ids = if (wrongOnly) wrongIds.toSet() else null
+                        val qs = PackRepository(context).questions(
+                            d.pack,
+                            if (wrongOnly) null else pickedSubjects.takeIf { it.isNotEmpty() },
+                            if (wrongOnly) null else pickedSystems.takeIf { it.isNotEmpty() },
+                            0,
+                            ids,
+                        )
+                        if (qs.isEmpty()) error("no questions")
+                        val stamp = QuestionExport.stamp()
+                        if (anki) {
+                            val deck = AnkiExport.build(d.pack.title, qs, stamp, ids)
+                            Triple(deck.fileName, deck.text.toByteArray(), false)
+                        } else {
+                            val doc = PdfExport.build(d.pack.title, qs.size, QuestionExport.blocks(qs), stamp)
+                            Triple(doc.fileName, doc.text.toByteArray(), true)
+                        }
+                    }
+                }
+                built.onSuccess { (name, bytes, isPdf) ->
+                    pending = bytes
+                    exportStatus = null
+                    if (isPdf) pdfLauncher.launch(name) else ankiLauncher.launch(name)
+                }.onFailure { exportStatus = "Nothing to export with these filters." }
+            }
+        }
 
         Box(Modifier.fillMaxSize()) {
             LazyColumn(
@@ -553,6 +628,20 @@ fun SubjectsScreen(
                             BankSelectRow(system.name, countLabel(system.count), BankTones[(i + 3) % BankTones.size], selectedSystems.contains(system.id), px.stagger(i)) { toggle(selectedSystems, system.id) }
                         }
                     }
+                    item {
+                        Box(px.padding(top = 4.dp)) {
+                            ExportCard(
+                                count = if (wrongOnly) wrongIds.size else pool,
+                                wrongOnly = wrongOnly,
+                                wrongCount = wrongIds.size,
+                                filtered = pickedSubjects.isNotEmpty() || pickedSystems.isNotEmpty(),
+                                status = exportStatus,
+                                onWrongOnly = { wrongOnly = it },
+                                onPdf = { startExport(false) },
+                                onAnki = { startExport(true) },
+                            )
+                        }
+                    }
                 } else {
                     item {
                         Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -605,6 +694,51 @@ private fun ReviewCard(count: Int, onClick: () -> Unit, scope: String = "in this
                 )
             }
             Text("Reattempt", style = MaterialTheme.typography.labelLarge, color = rose, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/** Exports the current question pool as a printable PDF or an Anki deck. */
+@Composable
+private fun ExportCard(
+    count: Int,
+    wrongOnly: Boolean,
+    wrongCount: Int,
+    filtered: Boolean,
+    status: String?,
+    onWrongOnly: (Boolean) -> Unit,
+    onPdf: () -> Unit,
+    onAnki: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    HairlineCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IconChip(Icons.Rounded.FileDownload, Tone.Teal, size = 42.dp, radius = 14.dp)
+            Column(Modifier.weight(1f)) {
+                Text("Export questions", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                Text(
+                    when {
+                        wrongOnly -> "%,d wrong answer%s · whole bank".format(wrongCount, if (wrongCount == 1) "" else "s")
+                        filtered -> "%,d question%s · current filters".format(count, if (count == 1) "" else "s")
+                        else -> "%,d question%s · whole bank".format(count, if (count == 1) "" else "s")
+                    },
+                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+                )
+            }
+        }
+        if (wrongCount > 0) Row(Modifier.padding(top = 12.dp)) {
+            FilterPill("Wrong answers only", wrongOnly) { onWrongOnly(!wrongOnly) }
+        }
+        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PillButton("PDF", onPdf, Modifier.weight(1f), height = 46.dp)
+            PillButton("Anki deck", onAnki, Modifier.weight(1f), tonal = true, height = 46.dp)
+        }
+        Text(
+            "PDF to print · Anki .txt imports with File › Import",
+            Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+        )
+        if (status != null) {
+            Text(status, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = cs.primary)
         }
     }
 }

@@ -80,6 +80,11 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
   12–14dp between controls, every option with a one-line `bodySmall` description. System back
   closes the sub-page. New settings must apply to both styles.
 - **Hero page**: full-bleed glow, round back button (secondary pages), big title, meta, lime CTA.
+- **Export card** (bank page, after the subject/system lists): `HairlineCard` with `IconChip` +
+  title + live count meta, an optional `FilterPill` (*Wrong answers only*), then two `PillButton`s
+  side by side (primary PDF, `tonal` Anki), a muted footer hint and an inline status line in
+  `primary`. Never a sheet: scope and count stay visible, and the card disables itself when the
+  filtered pool is empty.
 
 ## 7. Colour usage checklist
 - Selected / progress / CTA → `primary`. Text on it → `onPrimary`.
