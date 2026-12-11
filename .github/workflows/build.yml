@@ -1,4 +1,4 @@
-name: Build & Pre-release
+name: Build & Release
 
 on:
   push:
@@ -59,6 +59,24 @@ jobs:
           VERSION=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts | head -1)
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          # Release notes come from the matching section of CHANGELOG.md.
+          awk -v v="$VERSION" '
+            index($0, "## [" v "]") == 1 { found = 1; next }
+            found && (/^## \[/ || /^### Earlier builds/ || /^\[[^]]*\]: /) { exit }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            printf 'See the commit history for this build.\n' > release-notes.md
+          fi
+          {
+            cat release-notes.md
+            printf '\n---\n\n**Install:** download `osler-%s.apk` below and open it on your phone. ' "$VERSION"
+            printf 'Signed with the same key as earlier builds, so it updates in place. '
+            printf '`osler-%s-debug.apk` is only for debugging.\n' "$VERSION"
+          } > release-notes-final.md
+          mv release-notes-final.md release-notes.md
+          echo "--- release notes for $VERSION ---"
+          cat release-notes.md
 
       - name: Stage APK artifacts
         run: |
@@ -75,7 +93,7 @@ jobs:
           path: dist/*.apk
           retention-days: 90
 
-      - name: Publish GitHub pre-release
+      - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.v.outputs.tag }}
@@ -83,10 +101,10 @@ jobs:
         run: |
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" dist/*.apk --clobber
+            gh release edit "$TAG" --title "Osler $VERSION" --notes-file release-notes.md
           else
             gh release create "$TAG" dist/*.apk \
               --title "Osler $VERSION" \
-              --prerelease \
-              --generate-notes \
+              --notes-file release-notes.md \
               --target "$GITHUB_SHA"
           fi

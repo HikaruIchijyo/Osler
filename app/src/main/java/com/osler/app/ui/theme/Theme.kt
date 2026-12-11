@@ -24,7 +24,8 @@ enum class ThemeMode { Light, Dark, System, Black }
 
 data class AppSettings(
     val mode: ThemeMode = ThemeMode.System,
-    val accent: Int = 0,
+    /** Default is Pandan lime, the Stream accent. */
+    val accent: Int = 8,
     val dynamicColor: Boolean = false, // opt-in only
     val haptics: Boolean = true,
     val reduceMotion: Boolean = false,
@@ -34,10 +35,10 @@ data class AppSettings(
     val iconStyle: Int = 0,
     /** Reader body size: 0 = Standard, 1 = Large, 2 = Largest. */
     val readerTextSize: Int = 0,
-    /** Frosted-glass surfaces over a soft glowing backdrop. */
-    val glass: Boolean = false,
-    /** Interface style: 0 = Classic, 1 = Stream (hero Home, pill controls, icon-only dock, Figtree + Bricolage). */
-    val uiStyle: Int = 0,
+    /** Frosted-glass surfaces over a soft glowing backdrop. On by default. */
+    val glass: Boolean = true,
+    /** Interface style: 0 = Classic, 1 = Stream (hero Home, pill controls, icon-only dock, Figtree + Bricolage). Stream is the default. */
+    val uiStyle: Int = 1,
     /** Show a pack's own icon.png (from the imported zip) on home/shelf cards. */
     val packIcons: Boolean = false,
 )

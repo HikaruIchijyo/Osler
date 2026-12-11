@@ -1,6 +1,6 @@
 # Osler — feature plan
 
-Updated 2026-12-11 · baseline `main` @ `8f14a12` (0.1.39) · next release 0.1.40 / versionCode 41.
+Updated 2026-12-11 · baseline `main` @ `1485736` (0.1.40) · release 1.0.0 / versionCode 100.
 
 Sources: MingMing `v0.14.17` (pulled 2026-12-11) and MedOsArchive `b3e280d`.
 
@@ -14,7 +14,7 @@ Sources: MingMing `v0.14.17` (pulled 2026-12-11) and MedOsArchive `b3e280d`.
   on the bank screen, timed sessions, per-pack progress and SRS, resume point in readers, JSON
   backup/restore, Classic + Stream with Light/Dark/AMOLED and glass.
 
-## P1 — QBank export: PDF + Anki — SHIPPED (0.1.40)
+## P1 — QBank export: PDF + Anki — SHIPPED (1.0.0)
 
 **Why it mattered:** nothing in Osler exports a bank, so a bank couldn't be read offline, printed or
 studied outside the app. Ported MedOsArchive's two dependency-free writers.
@@ -49,6 +49,13 @@ studied outside the app. Ported MedOsArchive's two dependency-free writers.
   questions.
 - The status line is inline text; a snackbar/toast with the saved file name is nicer but not needed.
 
+## P0 — Defaults: Stream + glass (1.0.0)
+
+Fresh installs now start in Stream with glass on and the Pandan lime accent, so the app opens in
+its best-looking state instead of Classic Teal. Saved settings still win: anyone who already chose
+a style or turned glass off keeps that choice. Changed in `AppSettings` and the `SettingsStore`
+fallbacks; documented in `DESIGN.md` and the README.
+
 ## P2 — Notebook
 
 Notes are already stored per item (`StudyStore.note(pack, item)`) and listed flat in
@@ -79,10 +86,10 @@ anchors to the selected occurrence and stores character offsets.
 
 ## P4 — In-app update check
 
-Osler ships GitHub pre-releases; the app should say when a newer one exists.
+Osler ships GitHub releases; the app should say when a newer one exists.
 
 - On launch (and from About), read `releases` of the repo, compare `tag_name` with `BuildConfig.VERSION_NAME`,
-  show a one-line card in Settings → About: *0.1.41 is available* + *Open* (pre-release page).
+  show a one-line card in Settings → About: *1.0.1 is available* + *Open* (release page).
 - Snooze for 8 h after dismissal, stored in `SettingsStore`.
 - No auto-download, no install intent: the user taps the asset on GitHub as today.
 - Fail silently offline — never block the UI on the check.
@@ -106,6 +113,6 @@ Reader and quiz content can already pick a bundled family; allow a user font.
 
 ## Release rule
 
-Every push to `main` bumps `versionCode`/`versionName` (`app/build.gradle.kts`); CI "Build &
-Pre-release" publishes `osler-<version>.apk`. Same version = clobbered APK, so never push two
-changes under one version.
+Every push to `main` bumps `versionCode`/`versionName` (`app/build.gradle.kts`) and adds a
+`CHANGELOG.md` section; CI "Build & Release" publishes `osler-<version>.apk` with those notes.
+Same version = clobbered APK, so never push two changes under one version.

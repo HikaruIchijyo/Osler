@@ -12,9 +12,18 @@
 
 <p align="center">
   <a href="https://github.com/HikaruIchijyo/Osler/actions/workflows/build.yml"><img src="https://github.com/HikaruIchijyo/Osler/actions/workflows/build.yml/badge.svg" alt="Build"></a>
-  <a href="https://github.com/HikaruIchijyo/Osler/releases"><img src="https://img.shields.io/github/v/release/HikaruIchijyo/Osler?include_prereleases&label=release&color=0F766E" alt="Latest release"></a>
+  <a href="https://github.com/HikaruIchijyo/Osler/releases"><img src="https://img.shields.io/github/v/release/HikaruIchijyo/Osler?label=release&color=0F766E" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 7.0+">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-6D4AE0" alt="License: AGPL-3.0"></a>
+</p>
+
+<p align="center">
+  <a href="#whats-inside">What's inside</a> ·
+  <a href="#export-a-bank">Export</a> ·
+  <a href="#design">Design</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#building">Building</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
 </p>
 
 ---
@@ -27,8 +36,9 @@
   settings stay in the app's private storage.
 - **Built for reading.** A calm, editorial layout — Inter for the interface, Merriweather for stems
   and explanations, tabular numerals wherever a number matters.
-- **Two interfaces, four themes, one accent.** *Classic* for a quiet reading app, *Stream* for a
-  denser, more tactile one; System, Light, Dark and AMOLED Black; optional glass surfaces.
+- **Two interfaces, four themes, one accent.** *Stream* — the default — is a dense, tactile
+  interface; *Classic* is a quieter reading app. System, Light, Dark and AMOLED Black themes,
+  frosted glass on by default, and a single accent colour across the app.
 - **Exports you own.** Any bank becomes a printable PDF or an Anki deck, generated on the device.
 
 ## What's inside
@@ -79,7 +89,7 @@ coral only for attention · never hand-roll a card
 ```
 
 - **Type** — Inter (UI), Figtree + Bricolage Grotesque in Stream, Merriweather for stems and reader text
-- **Colour** — Material 3 tokens only; eight accent families; teal in Classic, pandan lime in Stream
+- **Colour** — Material 3 tokens only; nine accent families; pandan lime in Stream, teal in Classic
 - **Shape** — hairline borders and soft surfaces; pill buttons in Stream, 16 dp corners in Classic
 - **Motion** — short fades and small slides, all gated by *Reduce motion*
 - **Glass** — translucent surfaces over a soft glow, never an opaque white card
@@ -88,7 +98,7 @@ Every screen is checked in Classic × Stream, Light × Dark × AMOLED, with glas
 
 ## Install
 
-Download the latest **pre-release APK** from [Releases](https://github.com/HikaruIchijyo/Osler/releases)
+Download the latest **APK** from [Releases](https://github.com/HikaruIchijyo/Osler/releases)
 and open it. Builds are signed with the same key, so each release updates the previous one in place —
 no uninstall needed. For automatic update notices, add the repository to
 [Obtainium](https://github.com/ImranR98/Obtainium).
@@ -96,7 +106,7 @@ no uninstall needed. For automatic update notices, add the repository to
 | | |
 |---|---|
 | Package | `com.osler.app` |
-| Version | 0.1.40 (versionCode 41) |
+| Version | 1.0.0 (versionCode 100) |
 | minSdk | 24 — Android 7.0 |
 | compile / target SDK | 35 |
 | Permissions | none |
@@ -124,12 +134,13 @@ ever leaves the device.
 
 ## Building
 
-Nothing is built locally. Every push to `main` runs **Build & Pre-release** on GitHub Actions:
+Nothing is built locally. Every push to `main` runs **Build & Release** on GitHub Actions:
 
 1. Restores the signing keystore from secrets and builds `assembleDebug` + a signed `assembleRelease`
 2. Minifies and resource-shrinks the release build with R8
 3. Uploads both APKs as workflow artifacts
-4. Publishes them to a GitHub **pre-release** tagged `v<versionName>`
+4. Publishes them as a GitHub release tagged `v<versionName>`, with notes taken from the matching
+   section of [`CHANGELOG.md`](CHANGELOG.md)
 
 Each change bumps `versionCode` / `versionName` in `app/build.gradle.kts`, so a new APK appears for
 every release. The latest run is on the [Actions](https://github.com/HikaruIchijyo/Osler/actions) page.
@@ -167,9 +178,15 @@ changing any UI. The live feature plan is in [`PLAN.md`](PLAN.md).
 
 ## Roadmap
 
-[`PLAN.md`](PLAN.md) tracks what is next, in order: bank export (shipped), a Notebook for notes and
-highlights, highlights anchored to the exact selected words, an in-app update check, and content
-font import.
+[`PLAN.md`](PLAN.md) tracks what is next, in order: a Notebook for notes and highlights, highlights
+anchored to the exact selected words, an in-app update check, and content font import.
+
+## Changelog
+
+Every release is listed in [`CHANGELOG.md`](CHANGELOG.md), and the same notes appear on the
+[releases page](https://github.com/HikaruIchijyo/Osler/releases). **1.0.0** adds PDF and Anki bank
+export, makes Stream with glass the default look, and publishes full releases from the changelog
+instead of pre-releases.
 
 ## License
 

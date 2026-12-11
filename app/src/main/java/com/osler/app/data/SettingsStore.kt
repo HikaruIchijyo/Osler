@@ -39,14 +39,14 @@ class SettingsStore(context: Context) {
         .map { p ->
             AppSettings(
                 mode = runCatching { ThemeMode.valueOf(p[Keys.mode] ?: "") }.getOrDefault(ThemeMode.System),
-                accent = p[Keys.accent] ?: 0,
+                accent = p[Keys.accent] ?: 8,
                 dynamicColor = p[Keys.dynamicColor] ?: false,
                 haptics = p[Keys.haptics] ?: true,
                 reduceMotion = p[Keys.reduceMotion] ?: false,
                 qbankStyle = p[Keys.qbankStyle] ?: 0,
                 iconStyle = p[Keys.iconStyle] ?: 0,
-                glass = p[Keys.glass] ?: false,
-                uiStyle = p[Keys.uiStyle] ?: 0,
+                glass = p[Keys.glass] ?: true,
+                uiStyle = p[Keys.uiStyle] ?: 1,
                 readerTextSize = p[Keys.readerTextSize] ?: 0,
                 packIcons = p[Keys.packIcons] ?: false,
             )

@@ -15,10 +15,10 @@ Other apps copy the tokens and rules; only names/palette accents may differ.
 ## 2. Styles (Settings → Appearance)
 | Setting | Values | Notes |
 |---|---|---|
-| Interface style | Classic / Stream | `LocalOsler.current.stream` |
+| Interface style | Stream (default) / Classic | `LocalOsler.current.stream` |
 | Theme | Light / Dark / System / AMOLED | schemes in `ui/theme/Theme.kt` |
-| Glass | on / off | works with every style and theme |
-| Accent | Teal (Classic default), Pandan lime (Stream default), others | `Accents` |
+| Glass | on (default) / off | works with every style and theme |
+| Accent | Pandan lime (Stream default), Teal (Classic default), others | `Accents` |
 
 Every new screen MUST look right in: Classic + Stream, Light + Dark + AMOLED, Glass on + off.
 
