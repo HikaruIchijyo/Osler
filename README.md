@@ -106,7 +106,7 @@ no uninstall needed. For automatic update notices, add the repository to
 | | |
 |---|---|
 | Package | `com.osler.app` |
-| Version | 1.0.0 (versionCode 100) |
+| Version | 1.0.1 (versionCode 101) |
 | minSdk | 24 — Android 7.0 |
 | compile / target SDK | 35 |
 | Permissions | none |
@@ -167,8 +167,15 @@ app/src/main/java/com/osler/app/
     └── theme/               colour schemes, type scale, design tokens
 ```
 
+## Contributing
+
 Read [`AGENTS.md`](AGENTS.md) for contribution conventions and [`DESIGN.md`](DESIGN.md) before
 changing any UI. The live feature plan is in [`PLAN.md`](PLAN.md).
+
+Osler is built on ideas from [MingMing](https://github.com/Grung-khan/MingMing), Dr. MingMing's
+open medical-resources app (AGPL-3.0), and from
+[MedOsArchive](https://github.com/HikaruIchijyo/MedOsArchive). If you improve a screen or the pack
+format, send it back upstream too.
 
 ## Privacy
 
@@ -195,3 +202,5 @@ instead of pre-releases.
 Bundled fonts (Inter, Merriweather) are licensed under the SIL Open Font License 1.1; notices are in
 `app/src/main/assets/licenses/`. Portions of the UI and the export writers derive from
 [MedOsArchive](https://github.com/HikaruIchijyo/MedOsArchive) (MIT); its notice is retained.
+Interface patterns and pack-format ideas follow
+[MingMing](https://github.com/Grung-khan/MingMing) (AGPL-3.0).

@@ -3,6 +3,16 @@
 Notable changes to Osler, newest first. Versions follow [Semantic Versioning](https://semver.org/);
 the format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.1] — 2026-12-11
+
+### Changed
+
+- **README.** Added a *Contributing* section that credits [MingMing](https://github.com/Grung-khan/MingMing)
+  and [MedOsArchive](https://github.com/HikaruIchijyo/MedOsArchive) with links, and repeated the
+  MingMing credit under *License*.
+
+No app changes; the APK is identical to 1.0.0.
+
 ## [1.0.0] — 2026-12-11
 
 First stable release. Osler is an offline-first study app for Android: import your own question
