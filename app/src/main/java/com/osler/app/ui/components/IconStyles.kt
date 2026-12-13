@@ -58,7 +58,7 @@ private fun ImageVector.Builder.rebuildAsStroke(group: VectorGroup, width: Float
             is VectorGroup -> {
                 addGroup(
                     name = node.name,
-                    rotation = node.rotation,
+                    rotate = node.rotation,
                     pivotX = node.pivotX,
                     pivotY = node.pivotY,
                     scaleX = node.scaleX,
