@@ -6,6 +6,15 @@
 -repackageclasses 'com.osler.app'
 -optimizationpasses 5
 
+# Debug logging: the calls stay in the source but vanish from the release APK.
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+    public static int w(...);
+    public static int e(...);
+}
+
 # kotlinx.serialization: generated serializers are looked up by reflection.
 -keepattributes *Annotation*, InnerClasses
 -dontnote kotlinx.serialization.**

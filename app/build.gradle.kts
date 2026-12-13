@@ -20,7 +20,7 @@ android {
         applicationId = "com.osler.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 121
+        versionCode = 122
         versionName = "1.2.0"
         resourceConfigurations += listOf("en")
     }
