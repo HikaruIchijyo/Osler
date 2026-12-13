@@ -6,6 +6,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.graphics.vector.VectorGroup
+import androidx.compose.ui.graphics.vector.VectorPath
 import androidx.compose.ui.unit.dp
 import java.util.concurrent.ConcurrentHashMap
 
@@ -41,18 +43,45 @@ internal fun baton(src: ImageVector, width: Float = 2f): ImageVector = batonCach
         viewportHeight = src.viewportHeight,
         autoMirror = src.autoMirror,
     )
-    src.paths.forEachIndexed { i, p ->
-        b.addPath(
-            pathData = p.pathData,
-            name = "${src.name}-baton-$i",
-            fill = null,
-            stroke = SolidColor(Color.Black),
-            strokeLineWidth = width,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round,
-        )
-    }
+    b.rebuildAsStroke(src.root, width, "${src.name}-baton")
     b.build()
+}
+
+/**
+ * Copies [group] into the builder with every fill turned into the same round stroke, keeping the
+ * group transforms and clip so rotated/scaled icons stay put. Material's icons reach their shapes
+ * through `ImageVector.root` (there is no flat path list), so this walks the tree.
+ */
+private fun ImageVector.Builder.rebuildAsStroke(group: VectorGroup, width: Float, prefix: String) {
+    group.forEachIndexed { i, node ->
+        when (node) {
+            is VectorGroup -> {
+                addGroup(
+                    name = node.name,
+                    rotation = node.rotation,
+                    pivotX = node.pivotX,
+                    pivotY = node.pivotY,
+                    scaleX = node.scaleX,
+                    scaleY = node.scaleY,
+                    translationX = node.translationX,
+                    translationY = node.translationY,
+                    clipPathData = node.clipPathData,
+                )
+                rebuildAsStroke(node, width, "$prefix-$i")
+                clearGroup()
+            }
+            is VectorPath -> addPath(
+                pathData = node.pathData,
+                pathFillType = node.pathFillType,
+                name = "$prefix-$i",
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = width,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            )
+        }
+    }
 }
 
 private val glyphCache = ConcurrentHashMap<String, ImageVector>()
