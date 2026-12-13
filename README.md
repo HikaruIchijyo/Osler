@@ -39,6 +39,9 @@
 - **Two interfaces, one accent.** *Stream* — the default — is a dense, tactile dark-glass
   interface; *Classic* is a quieter reading app with System, Light, Dark and AMOLED Black themes
   and optional glass. A single accent colour runs through the app.
+- **A bar you arrange.** Settings › Navigation picks which screens sit in the bottom bar, in what
+  order, and whether it floats at the bottom, at the top or not at all. Home always stays; Search
+  and Clinical can be pinned too.
 - **Exports you own.** Any bank becomes a printable PDF or an Anki deck, generated on the device.
 
 ## What's inside
@@ -50,11 +53,13 @@
 | ✅ | **Q-Bank** | Question banks grouped by family, multi-select subjects and systems, question count, timed sessions, Clinical and Compact layouts, wrong-answer reattempt |
 | 🃏 | **Flashcards** | Flip, shuffle and bookmark card packs; spaced review of questions you miss |
 | 🧮 | **Tools** | 35 offline clinical calculators plus any Lexi-style calculator pack, all searchable and computed on the device |
+| 🩺 | **Clinical** | Every installed clinical module in one grid: VisualDx, drug references and reference libraries |
+| 🎓 | **Study** | Search, progress, review, flashcards and the notebook, gathered on one screen |
 | 🎯 | **Review** | Incorrect answers, saved questions, highlights and notes, all in one place |
 | 📈 | **Progress** | Accuracy, weak spots and the review queue per bank |
 | 🔍 | **Search** | One search across questions, articles and drugs in every installed pack |
 | 🧩 | **Modules** | Switch an installed pack off without deleting it; it disappears from Home, Q-Bank and Library |
-| ⚙️ | **Settings** | Appearance, question-bank style, reader size and content font, haptics, motion, icon style, optional pack icons, update check, JSON backup and restore |
+| ⚙️ | **Settings** | Appearance, the bottom bar's items and position, question-bank style, reader size and content font, haptics, motion, icon style, optional pack icons, update check, JSON backup and restore |
 
 ### Export a bank
 

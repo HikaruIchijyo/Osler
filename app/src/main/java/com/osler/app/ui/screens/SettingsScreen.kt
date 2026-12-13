@@ -212,6 +212,63 @@ fun SettingsScreen(
         }
 
         },
+        SettingsCat("Navigation", "Bottom bar items and position", Icons.Rounded.Tune, Tone.Blue) {
+        item {
+            HairlineCard {
+                Text("Position", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    when (s.dockPosition) {
+                        1 -> "The bar floats at the top of the screen."
+                        2 -> "The bar is hidden; Home is still the first screen you land on."
+                        else -> "The bar floats at the bottom of the screen."
+                    },
+                    Modifier.padding(top = 2.dp, bottom = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Segmented(listOf("Bottom", "Top", "Hidden"), s.dockPosition.coerceIn(0, 2)) { onChange(s.copy(dockPosition = it)) }
+            }
+        }
+        val bar = dockDests(s.dockRoutes)
+        val setBar: (List<TopDest>) -> Unit = { next -> onChange(s.copy(dockRoutes = next.map { it.route })) }
+        item {
+            HairlineCard {
+                Text("Items", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    "${bar.size} of $MaxDock slots used. Home always stays in the bar, and it needs at least $MinDock screens.",
+                    Modifier.padding(top = 2.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        bar.forEachIndexed { index, dest ->
+            item(key = "nav-in-" + dest.route) {
+                DockRow(
+                    dest = dest,
+                    index = index,
+                    last = bar.lastIndex,
+                    canRemove = dest != TopDest.Shelf && bar.size > MinDock,
+                    onMove = { from, to -> setBar(bar.toMutableList().also { it.add(to, it.removeAt(from)) }) },
+                    onRemove = { setBar(bar - dest) },
+                )
+            }
+        }
+        val rest = TopDest.entries.filter { it !in bar }
+        if (rest.isNotEmpty()) {
+            item(key = "nav-more-title") { SectionLabel("Add a screen", Modifier.padding(top = 12.dp)) }
+            rest.forEach { dest ->
+                item(key = "nav-out-" + dest.route) {
+                    DockAddRow(dest, enabled = bar.size < MaxDock) { setBar(bar + dest) }
+                }
+            }
+        }
+        item(key = "nav-reset") {
+            NavRow(Icons.Rounded.Replay, Tone.Rose, "Reset the bar", "Home, Library, Q-Bank, Tools and More") {
+                onChange(s.copy(dockRoutes = DockDefault, dockPosition = 0))
+            }
+        }
+        },
         SettingsCat("Question bank", "List style", Icons.Rounded.Checklist, Tone.Teal) {
         item {
             HairlineCard {
@@ -476,6 +533,59 @@ private fun FontChoice(name: String, selected: Boolean, onClick: () -> Unit, onD
         if (onDelete != null) {
             Box(Modifier.size(44.dp).tap(Role.Button, onClick = onDelete), Alignment.Center) {
                 Icon(Icons.Rounded.Delete, "Delete $name", Modifier.size(20.dp), tint = cs.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** One bar slot in Settings › Navigation: reorder with the arrows, remove anything but Home. */
+@Composable
+private fun DockRow(
+    dest: TopDest,
+    index: Int,
+    last: Int,
+    canRemove: Boolean,
+    onMove: (Int, Int) -> Unit,
+    onRemove: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    HairlineCard(padding = 12.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            IconChip(dest.dockIcon(), dest.dockTone, size = 40.dp)
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                Text(dest.label, style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 1)
+                Text(
+                    if (dest == TopDest.Shelf) "Always in the bar" else "Slot ${index + 1}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            IconButton({ onMove(index, index - 1) }, enabled = index > 0, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Rounded.ExpandLess, "Move ${dest.label} up", Modifier.size(20.dp))
+            }
+            IconButton({ onMove(index, index + 1) }, enabled = index < last, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Rounded.ExpandMore, "Move ${dest.label} down", Modifier.size(20.dp))
+            }
+            if (canRemove) IconButton(onRemove, Modifier.size(36.dp)) {
+                Icon(Icons.Rounded.Close, "Remove ${dest.label} from the bar", Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+/** A destination that is not in the bar yet; the add button is off while the bar is full. */
+@Composable
+private fun DockAddRow(dest: TopDest, enabled: Boolean, onAdd: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    HairlineCard(padding = 12.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            IconChip(dest.dockIcon(), dest.dockTone, size = 40.dp)
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                Text(dest.label, style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 1)
+                Text("Not in the bar", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            }
+            IconButton(onAdd, enabled = enabled, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Rounded.Add, "Add ${dest.label} to the bar", Modifier.size(20.dp))
             }
         }
     }

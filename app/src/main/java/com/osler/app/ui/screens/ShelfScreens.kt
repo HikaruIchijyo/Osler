@@ -157,9 +157,16 @@ private fun StreamHome(
     val families = remember(banks) { banks.map { familyOf(it.pack) }.distinct() }
     val tints = LocalOsler.current.tints
 
+    val dockInset = LocalDockInset.current
+    val dockAtTop = com.osler.app.ui.theme.LocalDockTop.current
+
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = LocalDockInset.current + 24.dp),
+        // A bar at the top pushes the hero down; at the bottom (or hidden) it only needs end padding.
+        contentPadding = PaddingValues(
+            top = if (dockAtTop) dockInset else 0.dp,
+            bottom = if (dockAtTop) 24.dp else dockInset + 24.dp,
+        ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {

@@ -45,6 +45,10 @@ data class AppSettings(
     val contentFont: String = "",
     /** Epoch millis until which the "update available" card stays hidden after dismissal. */
     val updateSnoozeUntil: Long = 0L,
+    /** Routes in the bottom bar, in order. Unknown routes are ignored; see [com.osler.app.ui.components.DockDefault]. */
+    val dockRoutes: List<String> = com.osler.app.ui.components.DockDefault,
+    /** 0 = bottom, 1 = top, 2 = hidden. */
+    val dockPosition: Int = 0,
 )
 
 @Immutable
@@ -63,6 +67,8 @@ val LocalHapticsOn = staticCompositionLocalOf { true }
 val LocalIconStyle = staticCompositionLocalOf { 0 }
 /** Bottom content padding = dock height + gesture inset on top-level screens, 0 on secondary screens. */
 val LocalDockInset = compositionLocalOf { 0.dp }
+/** True while the dock sits at the top edge; top-level screens then pad the top instead of the bottom. */
+val LocalDockTop = compositionLocalOf { false }
 
 val StreamShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(18.dp),
