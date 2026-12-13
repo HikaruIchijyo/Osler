@@ -3,6 +3,38 @@
 Notable changes to Osler, newest first. Versions follow [Semantic Versioning](https://semver.org/);
 the format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.0] — 2026-12-13
+
+### Added
+
+- **Clinical hub.** More → Clinical opens its own screen with every installed clinical module
+  (VisualDx, drug references, libraries) as a two-column grid instead of a long list, and the dock
+  stays visible. It can also be pinned in the bar like any other screen.
+- **Study hub.** More → Study (formerly the study rows on More) is now a screen of its own with
+  Search, Progress, Review, Flashcards and the Notebook as tiles.
+- **Two more icon styles.** Settings › Appearance now offers **Line** and **Glyph** beside the five
+  existing families. Line is the single 2 dp round stroke used in Baton, drawn over the current
+  silhouette so every Osler icon keeps one weight; Glyph is the thin typographic mark set from
+  Sleeve (`‹ ✓ ✕ + −` on a 24 pt grid), falling back to Line where it has no mark.
+- **Editable dock.** Settings › Navigation chooses which screens sit in the bar, in what order, and
+  whether it floats at the bottom, at the top, or stays hidden. Home is always included and the bar
+  takes two to five screens; Search and Clinical can be pinned too.
+
+### Changed
+
+- **More is now a hub.** It keeps tiles for Clinical, Study, packs and settings, and the long
+  clinical and study lists live on their own screens.
+- **Smaller, fully minified build.** The release APK goes through R8 full mode with resource
+  shrinking, plus access widening, repackaging, the Play dependency block removed and debug
+  logging stripped, so it stays around 3 MB even with the new hubs. Feature branches also publish
+  a `v1.2.0-pre` pre-release for trying work before it lands on `main`.
+
+### Fixed
+
+- **Back returns to the tab you came from.** Opening Clinical (or Study, or a pinned Search) from
+  More and swiping back lands on More again instead of jumping straight to Home. Switching to a tab
+  that is already in the history rewinds to it with its scroll position intact.
+
 ## [1.1.1] — 2026-12-11
 
 ### Changed

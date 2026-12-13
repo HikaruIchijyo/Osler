@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.osler.app.data.Tone
@@ -383,3 +384,54 @@ fun BrandMark(modifier: Modifier = Modifier, size: Dp = 32.dp) {
 /** Buttons are full pills in the Stream style and keep their own corner radius in Classic. */
 @Composable
 fun btnShape(classic: Dp = 16.dp): Shape = if (LocalOsler.current.stream) CircleShape else RoundedCornerShape(classic)
+
+// ---------- Hub grid ----------
+/** One tile in a hub grid. [key] is the caller's own identifier for the destination. */
+data class HubEntry(
+    val key: String,
+    val title: String,
+    val meta: String,
+    val icon: ImageVector,
+    val tone: Tone,
+)
+
+/**
+ * Two-column grid of hub tiles, following the MedOS More sheet recipe: two per row, an empty
+ * spacer keeps the last odd tile half-width instead of stretching it.
+ */
+@Composable
+fun HubGrid(entries: List<HubEntry>, modifier: Modifier = Modifier, onOpen: (HubEntry) -> Unit) {
+    // Chunk once per list, not per composition: a scroll must not re-lay out every row.
+    val rows = remember(entries) { entries.chunked(2) }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        rows.forEach { pair ->
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { e -> HubTile(e, Modifier.weight(1f).fillMaxHeight(), onOpen) }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+fun HubTile(entry: HubEntry, modifier: Modifier = Modifier, onOpen: (HubEntry) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    HairlineCard(modifier, onClick = { onOpen(entry) }, padding = 14.dp) {
+        IconChip(entry.icon, entry.tone, size = 38.dp)
+        Text(
+            entry.title,
+            Modifier.padding(top = 10.dp),
+            style = MaterialTheme.typography.titleMedium,
+            color = cs.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            entry.meta,
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}

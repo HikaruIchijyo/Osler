@@ -35,6 +35,10 @@ Every new screen MUST look right in: Classic + Stream, Light + Dark + AMOLED, Gl
 - **Spacing**: screen side padding 20–24dp; vertical rhythm 10–12dp between cards; card padding 16dp;
   list row padding 14–16dp; bottom inset = `LocalDockInset.current + 24.dp` on dock screens.
 - **Touch**: min 44dp targets; every icon has a `contentDescription`.
+- **Icons**: `OslerIcons` resolves the family from Settings › Appearance. Rounded/Outlined/Filled/Sharp
+  are Material, Lucide is the 24 pt line set under `ui/icons`, Line is Baton's single 2 dp round
+  stroke drawn over the current silhouette, Glyph is Sleeve's thin `‹ ✓ ✕ + −` vocabulary. All
+  families share the 24 pt grid and optical size, so layout never shifts with the style.
 
 ## 4. Glass rules (important)
 Glass = translucent `surfaceContainerLow` / `surfaceContainerHighest` + lit gradient border over a
@@ -58,14 +62,16 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
 | Section heading | `SectionLabel` / `SectionHeader` (heading in Stream, boxed label in Classic) |
 | Primary / secondary action | `PillButton`, Material `Button` with `shape = btnShape()` |
 | Icon button | `RoundIconButton` |
+| Icons | `OslerIcons` — style from Settings › Appearance: Rounded, Outlined, Filled, Sharp, Lucide, Line, Glyph |
 | Tabs / filters | `Segmented` (2–4 short options), `FilterPill` rows (scrollable, 4+) |
 | Exact-selection highlights | `HighlightableText(text, marks, editing, style, onMarks)` + `data/HighlightMark` |
 | Settings choice row | `Segmented` / `FilterPill`; imported content fonts use a radio row with a delete action |
 | Leading tile | `InitialsChip` (letters), `IconChip` (icon) |
 | Progress | `ProgressRing`, `ProgressHairline` (accent colour) |
 | Navigation row | `NavRow` |
+| Hub tiles (Clinical, Study, More) | `HubGrid(entries) { HubTile }` — two per row, last odd tile stays half-width |
 | Empty/loading | centered `CircularProgressIndicator` or icon chip + title + body |
-| Bottom nav | `OslerDock` (5 destinations; icon-only lime circle in Stream) |
+| Bottom nav | `OslerDock` (2–5 destinations; contents and edge from Settings › Navigation; icon-only lime circle in Stream) |
 | Hero (Home, bank page) | glow backdrop + `displaySmall` title + one lime pill CTA |
 
 ## 6. Screen recipes
@@ -78,12 +84,19 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
   value `headlineMedium`, interpretation in accent/coral) → muted disclaimer. Disclaimer is the only
   amber text.
 - **Quiz**: stem card → tools row (`FilterPill`-like chips) → options → floating Cancel + Submit pills.
-- **Settings**: a `NavRow` category list (`Appearance`, `Question bank`, `Reader`, `Behaviour`,
-  `Library`, `Study data`, `About`); each opens a `BackBar` sub-page of grouped `HairlineCard`s,
-  12–14dp between controls, every option with a one-line `bodySmall` description. System back
-  closes the sub-page. `Appearance` shows the theme (Light/Dark/System/AMOLED) and glass controls
-  only in Classic: Stream is always dark with glass, so it shows a one-line note instead.
+- **Settings**: a `NavRow` category list (`Appearance`, `Navigation`, `Question bank`, `Reader`,
+  `Behaviour`, `Library`, `Study data`, `About`); each opens a `BackBar` sub-page of grouped
+  `HairlineCard`s, 12–14dp between controls, every option with a one-line `bodySmall` description.
+  System back closes the sub-page. `Appearance` shows the theme (Light/Dark/System/AMOLED) and
+  glass controls only in Classic: Stream is always dark with glass, so it shows a one-line note
+  instead. `Navigation` holds the dock position `Segmented` and one `DockRow` per slot (move up /
+  down, remove) plus a `DockAddRow` per unused screen; Home is locked and the bar needs 2–5 items.
   New settings must apply to both styles.
+- **Hub screen** (Clinical, Study, More): `TopLevelScreen` → `SectionLabel` per group → `HubGrid` of
+  `HubEntry` tiles (`IconChip` + title + one-line meta). Two per row; an odd last tile stays
+  half-width. These are root destinations, so the dock stays visible, and every hub screen keeps a
+  tile on More so it stays reachable when unpinned. Dock taps are history: opening Clinical from
+  More and swiping back returns to More, not to Home.
 - **Notebook** (Library → Notes): `BackBar` → search field (pill) → one `HairlineCard` per pack,
   a `SectionLabel` per topic, then note rows (`titleMedium` item title, `bodyMedium` note,
   `bodySmall` pack · topic · `#tag`). Tap opens the item; long-press offers Edit/Delete. Empty
@@ -109,5 +122,7 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
 1. Reuse a recipe from §6 and components from §5. If none fits, extend a shared component, don't fork.
 2. No hard-coded `Color(0x…)`, `fontSize`, `RoundedCornerShape(n)` in screens (use tokens/`btnShape`).
 3. Check Classic/Stream × Light/Dark/AMOLED × Glass in a screenshot.
-4. Respect `LocalDockInset`, status/navigation bar insets and the IME.
+4. Respect `LocalDockInset` and `LocalDockTop`, status/navigation bar insets and the IME. A bar at
+   the top pads the top of `TopLevelScreen`; a hidden bar (inset 0) leaves both system bars to the
+   screen.
 5. Update this file if you add a component or token.

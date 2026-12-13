@@ -30,6 +30,10 @@ object StudyBackup {
             put("iconStyle", settings.iconStyle)
             put("readerTextSize", settings.readerTextSize)
             put("contentFont", settings.contentFont)
+            put("uiStyle", settings.uiStyle)
+            put("glass", settings.glass)
+            put("dockRoutes", org.json.JSONArray(settings.dockRoutes))
+            put("dockPosition", settings.dockPosition)
         })
 
         val folders = linkedSetOf<String>()
@@ -87,6 +91,12 @@ object StudyBackup {
             iconStyle = s.optInt("iconStyle", current.iconStyle),
             readerTextSize = s.optInt("readerTextSize", current.readerTextSize),
             contentFont = s.optString("contentFont", current.contentFont),
+            uiStyle = s.optInt("uiStyle", current.uiStyle),
+            glass = s.optBoolean("glass", current.glass),
+            dockRoutes = s.optJSONArray("dockRoutes")?.let { arr ->
+                (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
+            }?.takeIf { it.isNotEmpty() } ?: current.dockRoutes,
+            dockPosition = s.optInt("dockPosition", current.dockPosition),
         )
     }
 

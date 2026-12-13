@@ -15,12 +15,34 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.osler.app.ui.components.RoundIconButton
 import com.osler.app.ui.theme.LocalDockInset
+import com.osler.app.ui.theme.LocalDockTop
 
-/** Primary-screen scaffold: statusbar padding, 24dp margins, bottom padding = dock height + gesture inset. */
+/**
+ * Primary-screen scaffold: statusbar padding, 24dp margins, dock padding on whichever edge the
+ * bar sits (bottom by default, top when the user moves it there).
+ */
 @Composable
 fun TopLevelScreen(title: String, subtitle: String? = null, eyebrow: String? = null, top: (@Composable () -> Unit)? = null, trailing: @Composable () -> Unit = {}, content: LazyListScope.() -> Unit) {
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 24.dp, bottom = LocalDockInset.current + 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val dockAtTop = LocalDockTop.current
+    val dockInset = LocalDockInset.current
+    val hasDock = dockInset > 0.dp
+    // With the bar at the bottom the inset already covers the gesture area; hidden or top bars
+    // need the navigation-bar padding themselves.
+    val edge = when {
+        dockAtTop -> Modifier.navigationBarsPadding()
+        hasDock -> Modifier.statusBarsPadding()
+        else -> Modifier.statusBarsPadding().navigationBarsPadding()
+    }
+    LazyColumn(
+        Modifier.fillMaxSize().then(edge),
+        contentPadding = PaddingValues(
+            start = 24.dp,
+            end = 24.dp,
+            top = (if (dockAtTop) dockInset else 0.dp) + 24.dp,
+            bottom = (if (dockAtTop) 0.dp else dockInset) + 24.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         if (top != null) item { top() }
         item {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Top) {

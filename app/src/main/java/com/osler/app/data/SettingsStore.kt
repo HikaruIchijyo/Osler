@@ -35,6 +35,8 @@ class SettingsStore(context: Context) {
         val packIcons = booleanPreferencesKey("pack_icons")
         val contentFont = stringPreferencesKey("content_font")
         val updateSnooze = longPreferencesKey("update_snooze")
+        val dockRoutes = stringPreferencesKey("dock_routes")
+        val dockPosition = intPreferencesKey("dock_position")
     }
 
     val settings: Flow<AppSettings> = app.settingsDataStore.data
@@ -54,6 +56,8 @@ class SettingsStore(context: Context) {
                 packIcons = p[Keys.packIcons] ?: false,
                 contentFont = p[Keys.contentFont] ?: "",
                 updateSnoozeUntil = p[Keys.updateSnooze] ?: 0L,
+                dockRoutes = p[Keys.dockRoutes]?.split(",")?.filter { it.isNotBlank() } ?: com.osler.app.ui.components.DockDefault,
+                dockPosition = p[Keys.dockPosition] ?: 0,
             )
         }
 
@@ -72,6 +76,8 @@ class SettingsStore(context: Context) {
             p[Keys.packIcons] = settings.packIcons
             p[Keys.contentFont] = settings.contentFont
             p[Keys.updateSnooze] = settings.updateSnoozeUntil
+            p[Keys.dockRoutes] = settings.dockRoutes.joinToString(",")
+            p[Keys.dockPosition] = settings.dockPosition
         }
     }
 }

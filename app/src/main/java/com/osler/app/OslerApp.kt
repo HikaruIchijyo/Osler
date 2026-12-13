@@ -102,6 +102,10 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
         val top = TopDest.entries.firstOrNull { it.route == route }
         var lastTop by remember { mutableStateOf(TopDest.Shelf) }
         if (top != null) lastTop = top
+        // Bar contents and edge come from Settings › Navigation; unknown saved routes are dropped.
+        val dockItems = settings.dockDests()
+        val dockAtTop = settings.dockPosition == 1
+        val dockHidden = settings.dockPosition == 2
 
         val context = LocalContext.current
         // One polite release check at launch: GitHub only, silent when offline or snoozed.
@@ -122,7 +126,12 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
             }
         }
 
-        val dockInset = DockHeight + DockBottomMargin + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        // The bar's inset depends on which edge it sits: status bar height at the top, gesture inset
+        // at the bottom. Hidden bar -> callers see 0 and pad the system bars themselves.
+        val barSystemInset = if (settings.dockPosition == 1)
+            WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val dockInset = DockHeight + DockBottomMargin + barSystemInset
         val ms = if (settings.reduceMotion) 140 else 240
         fun openPack(row: com.osler.app.data.CatalogRow) {
             when (row.kind) {
@@ -131,7 +140,16 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                 else -> nav.navigate("bank/${row.pack.folderName}")
             }
         }
-        fun go(d: TopDest) = nav.navigate(d.route) { popUpTo(nav.graph.startDestinationId) { saveState = true }; launchSingleTop = true; restoreState = true }
+        // Dock taps keep the tab you came from underneath (or rewind to it when it is already in the
+        // history), so back from More → Clinical lands on More instead of jumping to Home.
+        fun go(d: TopDest) {
+            if (nav.popBackStack(d.route, inclusive = false, saveState = true)) return
+            nav.navigate(d.route) {
+                popUpTo(lastTop.route) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
 
         // Starts a session from an explicit list of question ids (reattempt incorrect, saved, noted).
         fun startReview(folder: String, ids: List<Int>, title: String) {
@@ -151,7 +169,10 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
 
         Box(Modifier.fillMaxSize().oslerGround()) {
             // Dock inset is applied only while a top-level destination is showing; secondary screens get 0.
-            CompositionLocalProvider(LocalDockInset provides if (top != null) dockInset else androidx.compose.ui.unit.Dp(0f)) {
+            CompositionLocalProvider(
+                LocalDockInset provides if (top != null && !dockHidden) dockInset else androidx.compose.ui.unit.Dp(0f),
+                LocalDockTop provides (dockAtTop && !dockHidden),
+            ) {
                 NavHost(nav, TopDest.Shelf.route, Modifier.fillMaxSize(),
                     enterTransition = { fadeIn(tween(ms)) + if (settings.reduceMotion) EnterTransition.None else slideInHorizontally(tween(ms)) { it / 12 } },
                     exitTransition = { fadeOut(tween(180)) },
@@ -254,16 +275,27 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                     composable(TopDest.Tools.route) { ToolsScreen { nav.navigate("calc/$it") } }
                     composable(TopDest.More.route) {
                         MoreScreen(
+                            onClinical = { go(TopDest.Clinical) },
+                            onStudy = { go(TopDest.Study) },
                             onSettings = { nav.navigate(Routes.Settings) },
                             onModules = { nav.navigate(Routes.Modules) },
                             onImport = { nav.navigate(Routes.Import) },
-                            onReview = { nav.navigate("review/0") },
-                            onFlashcards = { nav.navigate(Routes.DueFlashcards) },
+                        )
+                    }
+                    composable(TopDest.Clinical.route) {
+                        ClinicalScreen(
                             onOpenVisualDx = { nav.navigate("visualdx/$it") },
                             onOpenDrugs = { nav.navigate("drugs/$it") },
                             onOpenLibrary = { nav.navigate("library/$it") },
-                            onSearch = { nav.navigate(Routes.Search) },
+                        )
+                    }
+                    composable(TopDest.Study.route) {
+                        StudyScreen(
+                            onSearch = { go(TopDest.Search) },
                             onProgress = { nav.navigate(Routes.Progress) },
+                            onReview = { nav.navigate("review/0") },
+                            onFlashcards = { nav.navigate(Routes.DueFlashcards) },
+                            onNotebook = { nav.navigate(Routes.Notebook) },
                         )
                     }
                     composable(Routes.VisualDx) { entry ->
@@ -308,11 +340,14 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                         )
                     }
                     composable(Routes.Search) {
+                        // Pinned in the bar, Search is a root destination (no back bar, dock stays);
+                        // opened from a hub tile while unpinned it keeps its back bar.
                         SearchScreen(
                             onBack = { nav.popBackStack() },
                             onOpenQuestion = { folder, id, title -> startReview(folder, listOf(id), title) },
                             onOpenArticle = { folder, id -> nav.navigate("reader/$folder/$id") },
                             onOpenDrug = { folder, id -> nav.navigate("drug/$folder/$id") },
+                            root = TopDest.Search in dockItems,
                         )
                     }
                     composable(Routes.Quiz) {
@@ -339,9 +374,13 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                     }
                 }
             }
-            AnimatedVisibility(top != null, Modifier.align(Alignment.BottomCenter),
-                enter = slideInVertically(tween(ms)) { it } + fadeIn(tween(ms)), exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(180))) {
-                OslerDock(lastTop, onSelect = ::go)
+            AnimatedVisibility(
+                top != null && !dockHidden,
+                Modifier.align(if (dockAtTop) Alignment.TopCenter else Alignment.BottomCenter),
+                enter = (if (dockAtTop) slideInVertically(tween(ms)) { -it } else slideInVertically(tween(ms)) { it }) + fadeIn(tween(ms)),
+                exit = (if (dockAtTop) slideOutVertically(tween(180)) { -it } else slideOutVertically(tween(180)) { it }) + fadeOut(tween(180)),
+            ) {
+                OslerDock(dockItems, lastTop, onSelect = ::go, atTop = dockAtTop)
             }
         }
     }

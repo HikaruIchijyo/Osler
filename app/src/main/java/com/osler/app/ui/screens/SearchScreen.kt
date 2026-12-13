@@ -47,6 +47,7 @@ fun SearchScreen(
     onOpenQuestion: (String, Int, String) -> Unit,
     onOpenArticle: (String, Int) -> Unit,
     onOpenDrug: (String, Int) -> Unit,
+    root: Boolean = false,
 ) {
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
@@ -101,11 +102,29 @@ fun SearchScreen(
         searching = false
     }
 
-    Column(Modifier.fillMaxSize()) {
-        BackBar("Search", onBack)
+    val dockAtTop = com.osler.app.ui.theme.LocalDockTop.current
+    val dockInset = com.osler.app.ui.theme.LocalDockInset.current
+    val hasDock = dockInset > 0.dp
+    // A bar at the top overlays the screen, so the content starts below it (the header adds the
+    // status-bar padding itself). A bar at the bottom is handled by the list's content padding,
+    // which lets results scroll under the glass; a hidden bar leaves the gesture inset to us.
+    val barPad = if (hasDock && dockAtTop) Modifier.padding(top = DockHeight + DockBottomMargin) else Modifier
+    val gesturePad = if (!hasDock || dockAtTop) Modifier.navigationBarsPadding() else Modifier
+    Column(Modifier.fillMaxSize().then(barPad).then(gesturePad)) {
+        if (root) {
+            Text(
+                "Search",
+                Modifier.statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 4.dp),
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        } else BackBar("Search", onBack)
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 28.dp),
+            contentPadding = PaddingValues(
+                start = 20.dp, end = 20.dp, top = 4.dp,
+                bottom = (if (hasDock && !dockAtTop) dockInset else 0.dp) + 28.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
