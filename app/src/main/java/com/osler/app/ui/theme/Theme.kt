@@ -192,7 +192,8 @@ fun Modifier.oslerGround(): Modifier {
 @Composable
 fun OslerTheme(settings: AppSettings, content: @Composable () -> Unit) {
     // Keep the icon-style mirror in sync before anything reads an icon during this composition.
-    com.osler.app.ui.components.IconStyle.current = settings.iconStyle
+    com.osler.app.ui.components.IconStyle.current =
+        settings.iconStyle.coerceIn(0, com.osler.app.ui.components.IconStyle.COUNT - 1)
     val a = Accents[settings.accent.coerceIn(Accents.indices)]
     val stream = settings.uiStyle == 1
     // Stream is one fixed look: dark surfaces with glass always on. Classic keeps the theme choice,

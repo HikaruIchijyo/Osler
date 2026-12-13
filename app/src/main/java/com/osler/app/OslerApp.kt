@@ -140,7 +140,16 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                 else -> nav.navigate("bank/${row.pack.folderName}")
             }
         }
-        fun go(d: TopDest) = nav.navigate(d.route) { popUpTo(nav.graph.startDestinationId) { saveState = true }; launchSingleTop = true; restoreState = true }
+        // Dock taps keep the tab you came from underneath (or rewind to it when it is already in the
+        // history), so back from More → Clinical lands on More instead of jumping to Home.
+        fun go(d: TopDest) {
+            if (nav.popBackStack(d.route, inclusive = false, saveState = true)) return
+            nav.navigate(d.route) {
+                popUpTo(lastTop.route) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
 
         // Starts a session from an explicit list of question ids (reattempt incorrect, saved, noted).
         fun startReview(folder: String, ids: List<Int>, title: String) {

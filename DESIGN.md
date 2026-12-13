@@ -35,6 +35,10 @@ Every new screen MUST look right in: Classic + Stream, Light + Dark + AMOLED, Gl
 - **Spacing**: screen side padding 20–24dp; vertical rhythm 10–12dp between cards; card padding 16dp;
   list row padding 14–16dp; bottom inset = `LocalDockInset.current + 24.dp` on dock screens.
 - **Touch**: min 44dp targets; every icon has a `contentDescription`.
+- **Icons**: `OslerIcons` resolves the family from Settings › Appearance. Rounded/Outlined/Filled/Sharp
+  are Material, Lucide is the 24 pt line set under `ui/icons`, Line is Baton's single 2 dp round
+  stroke drawn over the current silhouette, Glyph is Sleeve's thin `‹ ✓ ✕ + −` vocabulary. All
+  families share the 24 pt grid and optical size, so layout never shifts with the style.
 
 ## 4. Glass rules (important)
 Glass = translucent `surfaceContainerLow` / `surfaceContainerHighest` + lit gradient border over a
@@ -58,6 +62,7 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
 | Section heading | `SectionLabel` / `SectionHeader` (heading in Stream, boxed label in Classic) |
 | Primary / secondary action | `PillButton`, Material `Button` with `shape = btnShape()` |
 | Icon button | `RoundIconButton` |
+| Icons | `OslerIcons` — style from Settings › Appearance: Rounded, Outlined, Filled, Sharp, Lucide, Line, Glyph |
 | Tabs / filters | `Segmented` (2–4 short options), `FilterPill` rows (scrollable, 4+) |
 | Exact-selection highlights | `HighlightableText(text, marks, editing, style, onMarks)` + `data/HighlightMark` |
 | Settings choice row | `Segmented` / `FilterPill`; imported content fonts use a radio row with a delete action |
@@ -90,7 +95,8 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
 - **Hub screen** (Clinical, Study, More): `TopLevelScreen` → `SectionLabel` per group → `HubGrid` of
   `HubEntry` tiles (`IconChip` + title + one-line meta). Two per row; an odd last tile stays
   half-width. These are root destinations, so the dock stays visible, and every hub screen keeps a
-  tile on More so it stays reachable when unpinned.
+  tile on More so it stays reachable when unpinned. Dock taps are history: opening Clinical from
+  More and swiping back returns to More, not to Home.
 - **Notebook** (Library → Notes): `BackBar` → search field (pill) → one `HairlineCard` per pack,
   a `SectionLabel` per topic, then note rows (`titleMedium` item title, `bodyMedium` note,
   `bodySmall` pack · topic · `#tag`). Tap opens the item; long-press offers Edit/Delete. Empty

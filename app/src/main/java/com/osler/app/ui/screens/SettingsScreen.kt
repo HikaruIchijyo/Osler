@@ -47,7 +47,7 @@ private val ThemeModeOptions = listOf(ThemeMode.Light, ThemeMode.Dark, ThemeMode
 private val ThemeModeLabels = listOf("Light", "Dark", "System", "AMOLED")
 private val BankStyleLabels = listOf("Clinical", "Compact", "Focus")
 private val ReaderSizeLabels = listOf("Standard", "Large", "Largest")
-private val IconStyleLabels = listOf("Rounded", "Outlined", "Filled", "Sharp", "Lucide")
+private val IconStyleLabels = listOf("Rounded", "Outlined", "Filled", "Sharp", "Lucide", "Line", "Glyph")
 
 @Composable
 fun SettingsScreen(
@@ -197,13 +197,13 @@ fun SettingsScreen(
                     }
                 }
                 Text("Icons", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.labelLarge)
-                Text("Choose icon style used across Osler.", Modifier.padding(top = 2.dp, bottom = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Choose icon style used across Osler. Line follows Baton's single 2 dp stroke; Glyph follows Sleeve's thin typographic marks.", Modifier.padding(top = 2.dp, bottom = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     IconStyleLabels.chunked(3).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             row.forEach { label ->
                                 val i = IconStyleLabels.indexOf(label)
-                                FilterPill(label, s.iconStyle.coerceIn(0, 4) == i) { onChange(s.copy(iconStyle = i)) }
+                                FilterPill(label, s.iconStyle.coerceIn(0, IconStyleLabels.size - 1) == i) { onChange(s.copy(iconStyle = i)) }
                             }
                         }
                     }
