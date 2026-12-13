@@ -264,9 +264,10 @@ fun SettingsScreen(
             }
         }
         item(key = "nav-reset") {
-            NavRow(Icons.Rounded.Replay, Tone.Rose, "Reset the bar", "Home, Library, Q-Bank, Tools and More") {
-                onChange(s.copy(dockRoutes = DockDefault, dockPosition = 0))
-            }
+            NavRow(
+                Icons.Rounded.Replay, Tone.Rose, "Reset the bar", "Home, Library, Q-Bank, Tools and More",
+                onClick = { onChange(s.copy(dockRoutes = DockDefault, dockPosition = 0)) },
+            )
         }
         },
         SettingsCat("Question bank", "List style", Icons.Rounded.Checklist, Tone.Teal) {
