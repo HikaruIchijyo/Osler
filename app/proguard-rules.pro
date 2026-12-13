@@ -1,5 +1,11 @@
 # Osler release rules (R8 full mode).
 
+# Aggressive shrinking: let R8 widen access and repackage the app's own classes, which
+# unlocks inlining and removes the original package layout from the APK.
+-allowaccessmodification
+-repackageclasses 'com.osler.app'
+-optimizationpasses 5
+
 # kotlinx.serialization: generated serializers are looked up by reflection.
 -keepattributes *Annotation*, InnerClasses
 -dontnote kotlinx.serialization.**

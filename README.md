@@ -149,6 +149,10 @@ Nothing is built locally. Every push to `main` runs **Build & Release** on GitHu
 4. Publishes them as a GitHub release tagged `v<versionName>`, with notes taken from the matching
    section of [`CHANGELOG.md`](CHANGELOG.md)
 
+Pushes to a `feature/**` branch run the same build and publish a **pre-release** tagged
+`v<versionName>-pre` instead, so a branch can be tried on a phone before it lands on `main`.
+Draft builds are signed with the same key, so they update in place like a release.
+
 Each change bumps `versionCode` / `versionName` in `app/build.gradle.kts`, so a new APK appears for
 every release. The latest run is on the [Actions](https://github.com/HikaruIchijyo/Osler/actions) page.
 

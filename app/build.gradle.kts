@@ -20,7 +20,7 @@ android {
         applicationId = "com.osler.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 120
+        versionCode = 121
         versionName = "1.2.0"
         resourceConfigurations += listOf("en")
     }
@@ -66,6 +66,12 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+    }
+
+    // Drop Play dependency metadata from the APK; it is only needed for Play uploads.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
 }
 

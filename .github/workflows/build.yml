@@ -93,6 +93,31 @@ jobs:
           path: dist/*.apk
           retention-days: 90
 
+      - name: Publish pre-release (feature branches)
+        # Feature branches publish a pre-release tagged v<version>-pre, never the final tag.
+        if: startsWith(github.ref, 'refs/heads/feature/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.v.outputs.version }}
+          PRE_TAG: ${{ steps.v.outputs.tag }}-pre
+        run: |
+          {
+            echo "> Pre-release build from \`${GITHUB_REF_NAME}\` at \`${GITHUB_SHA:0:7}\`."
+            echo "> The final ${VERSION} release ships from \`main\`."
+            echo
+            cat release-notes.md
+          } > release-notes-pre.md
+          if gh release view "$PRE_TAG" > /dev/null 2>&1; then
+            gh release upload "$PRE_TAG" dist/*.apk --clobber
+            gh release edit "$PRE_TAG" --title "Osler $VERSION pre-release" --notes-file release-notes-pre.md --prerelease
+          else
+            gh release create "$PRE_TAG" dist/*.apk \
+              --title "Osler $VERSION pre-release" \
+              --notes-file release-notes-pre.md \
+              --prerelease \
+              --target "$GITHUB_SHA"
+          fi
+
       - name: Publish GitHub release
         # Feature-branch builds only verify the build; releases come from main (and tags).
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')

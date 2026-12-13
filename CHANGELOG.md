@@ -20,6 +20,10 @@ the format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **More is now a hub.** It keeps tiles for Clinical, Study, packs and settings, and the long
   clinical and study lists live on their own screens.
+- **Smaller, fully minified build.** The release APK now goes through R8's full optimisation —
+  access widening, repackaging and resource shrinking — and drops the Play dependency block, so
+  the download is several megabytes lighter than 1.1.1. Feature branches also publish a
+  `v1.2.0-pre` pre-release for trying work before it lands on `main`.
 
 ## [1.1.1] — 2026-12-11
 
