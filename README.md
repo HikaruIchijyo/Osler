@@ -139,6 +139,15 @@ On import the compat layer detects the schema, maps it to Osler's models and unp
 `files/packs/<resourceId>/`. Import is batched — several packs can be queued at once — and nothing
 ever leaves the device.
 
+Full pack builder docs: [`docs/README.md`](docs/README.md)
+
+- [Question bank schema](docs/schema-qbank.md)
+- [Flashcard schema](docs/schema-flashcard.md)
+- [Article library schema](docs/schema-article.md)
+- [Lexi-Drugs schema](docs/schema-lexidocs.md)
+- [VisualDX schema](docs/schema-visualdx.md)
+- [Calculator schema](docs/schema-calculator.md)
+
 ## Building
 
 Nothing is built locally. Every push to `main` runs **Build & Release** on GitHub Actions:
