@@ -1,6 +1,7 @@
 package com.osler.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -24,6 +25,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
@@ -84,6 +86,22 @@ fun LibraryScreen(folder: String, onBack: () -> Unit, onOpenDoc: (Int) -> Unit) 
         if (row != null) withContext(Dispatchers.IO) {
             lastDoc = study.lastDoc(folder)
             lastTitle = study.lastDocTitle(folder)
+        }
+    }
+    // Warm the reader cache for "Continue reading" so opening it feels instant.
+    LaunchedEffect(folder, lastDoc) {
+        val id = lastDoc?.takeIf { it > 0 } ?: return@LaunchedEffect
+        val key = "$folder#$id"
+        if (ReaderCache.get(key) != null) return@LaunchedEffect
+        withContext(Dispatchers.IO) {
+            try {
+                val pack = PackStore(context).find(folder) ?: return@withContext
+                val doc = PackRepository(context).libraryDoc(pack, id)
+                val sections = parseReaderSections(doc.body)
+                ReaderCache.put(key, ReaderState.Ready(doc, sections))
+            } catch (_: Throwable) {
+                // Prefetch is best-effort; the reader will show its own error state if needed.
+            }
         }
     }
 
@@ -328,50 +346,81 @@ private sealed interface ReaderState {
     data class Ready(val doc: LibraryDoc, val sections: List<ReaderSection>) : ReaderState
 }
 
+private object ReaderCache {
+    private val max = 6
+    private val map = object : LinkedHashMap<String, ReaderState.Ready>(max, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ReaderState.Ready>?): Boolean = size > max
+    }
+    @Synchronized fun get(key: String): ReaderState.Ready? = map[key]
+    @Synchronized fun put(key: String, value: ReaderState.Ready) { map[key] = value }
+}
+
 /** One article, with a bookmark and a private note. */
 @Composable
 fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
+    val cacheKey = "$folder#$docId"
     var attempt by remember(folder, docId) { mutableIntStateOf(0) }
-    val state by produceState<ReaderState>(ReaderState.Loading, folder, docId, attempt) {
-        value = ReaderState.Loading
-        value = withContext(Dispatchers.IO) {
-            val started = android.os.SystemClock.elapsedRealtime()
-            Log.i("OslerPack", "reader $folder#$docId start")
-            try {
-                val result = kotlinx.coroutines.withTimeoutOrNull(20000L) {
-                    val pack = PackStore(context).find(folder)
-                        ?: return@withTimeoutOrNull ReaderState.Failed("This library isn't installed on this device any more.")
-                    val doc = PackRepository(context).libraryDoc(pack, docId)
-                    // Reading a 100 000-character monograph and splitting it into sections on the main
-                    // thread froze the reader on a spinner; both run here, off the UI thread.
-                    val sections = parseReaderSections(doc.body)
-                    Log.i(
-                        "OslerPack",
-                        "reader ${pack.folderName}#$docId opened in " +
-                            "${android.os.SystemClock.elapsedRealtime() - started} ms " +
-                            "(${doc.body.length} chars, ${sections.size} sections)",
-                    )
-                    ReaderState.Ready(doc, sections)
+    val cached = remember(folder, docId) { ReaderCache.get(cacheKey) }
+    val state by produceState<ReaderState>(cached ?: ReaderState.Loading, folder, docId, attempt) {
+        val existing = ReaderCache.get(cacheKey)
+        if (existing != null && attempt == 0) {
+            value = existing
+        } else {
+            value = existing ?: ReaderState.Loading
+            val loaded = withContext(Dispatchers.IO) {
+                val started = android.os.SystemClock.elapsedRealtime()
+                Log.i("OslerPack", "reader $folder#$docId start")
+                try {
+                    val result = kotlinx.coroutines.withTimeoutOrNull(20000L) {
+                        val pack = PackStore(context).find(folder)
+                            ?: return@withTimeoutOrNull ReaderState.Failed("This library isn't installed on this device any more.")
+                        val doc = PackRepository(context).libraryDoc(pack, docId)
+                        // Reading a 100 000-character monograph and splitting it into sections on the main
+                        // thread froze the reader on a spinner; both run here, off the UI thread.
+                        // Progressive pass: show the first slice quickly, then finish full parse.
+                        if (doc.body.length > 12000) {
+                            val preview = parseReaderSections(doc.body.take(12000))
+                            if (preview.isNotEmpty()) {
+                                withContext(Dispatchers.Main) {
+                                    val current = value
+                                    if (current !is ReaderState.Ready) value = ReaderState.Ready(doc, preview)
+                                }
+                            }
+                        }
+                        val sections = parseReaderSections(doc.body)
+                        Log.i(
+                            "OslerPack",
+                            "reader ${pack.folderName}#$docId opened in " +
+                                "${android.os.SystemClock.elapsedRealtime() - started} ms " +
+                                "(${doc.body.length} chars, ${sections.size} sections)",
+                        )
+                        ReaderState.Ready(doc, sections)
+                    }
+                    result ?: run {
+                        Log.w("OslerPack", "reader $folder#$docId timed out after ${android.os.SystemClock.elapsedRealtime() - started} ms")
+                        ReaderState.Failed("This article took too long to open. Try again.")
+                    }
+                } catch (t: Throwable) {
+                    if (t is kotlinx.coroutines.CancellationException) throw t
+                    Log.w("OslerPack", "reader $folder#$docId failed: ${t.message}", t)
+                    ReaderState.Failed(t.message?.takeIf { it.isNotBlank() } ?: "The article couldn't be read.")
                 }
-                result ?: run {
-                    Log.w("OslerPack", "reader $folder#$docId timed out after ${android.os.SystemClock.elapsedRealtime() - started} ms")
-                    ReaderState.Failed("This article took too long to open. Try again.")
-                }
-            } catch (t: Throwable) {
-                if (t is kotlinx.coroutines.CancellationException) throw t
-                Log.w("OslerPack", "reader $folder#$docId failed: ${t.message}", t)
-                ReaderState.Failed(t.message?.takeIf { it.isNotBlank() } ?: "The article couldn't be read.")
             }
+            if (loaded is ReaderState.Ready) ReaderCache.put(cacheKey, loaded)
+            value = loaded
         }
     }
     val ready = state as? ReaderState.Ready
     var slow by remember(folder, docId, attempt) { mutableStateOf(false) }
-    LaunchedEffect(state) {
+    LaunchedEffect(state, folder, docId, attempt) {
         if (state is ReaderState.Loading) {
-            delay(6000)
+            slow = false
+            delay(2500)
             slow = true
+        } else {
+            slow = false
         }
     }
     val study = remember { StudyStore(context) }
@@ -409,31 +458,24 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
             }
         }
         if (ready == null) {
-            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                when (val s = state) {
-                    is ReaderState.Failed -> HairlineCard {
-                        Text("This article can't be opened", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
-                        Text(
-                            s.reason,
-                            Modifier.padding(top = 8.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
-                        )
-                        TextButton({ attempt++ }, Modifier.padding(top = 4.dp)) { Text("Try again") }
-                        TextButton(onBack) { Text("Go back") }
-                    }
-                    else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp, color = cs.primary)
-                        Text(
-                            if (slow) "Still reading this article…" else "Reading article…",
-                            Modifier.padding(top = 14.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
-                        )
-                        if (slow) {
+            when (val s = state) {
+                is ReaderState.Failed -> {
+                    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                        HairlineCard {
+                            Text("This article can't be opened", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                            Text(
+                                s.reason,
+                                Modifier.padding(top = 8.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurfaceVariant,
+                            )
                             TextButton({ attempt++ }, Modifier.padding(top = 4.dp)) { Text("Try again") }
+                            TextButton(onBack) { Text("Go back") }
                         }
                     }
+                }
+                else -> {
+                    ReaderSkeleton(slow = slow, onRetry = { attempt++ })
                 }
             }
             return@Column
@@ -571,6 +613,48 @@ private fun HighlightableBody(
     onMarks: (Set<com.osler.app.data.HighlightMark>) -> Unit,
 ) {
     HighlightableText(text, marks, editing, style = readerBody(), onMarks = onMarks)
+}
+
+@Composable
+private fun ReaderSkeleton(slow: Boolean, onRetry: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            HairlineCard {
+                Box(Modifier.fillMaxWidth(0.72f).height(22.dp).clip(RoundedCornerShape(8.dp)).background(cs.surfaceContainerHighest))
+                Box(Modifier.padding(top = 10.dp).fillMaxWidth(0.36f).height(12.dp).clip(RoundedCornerShape(6.dp)).background(cs.surfaceContainerHighest))
+            }
+        }
+        items(4) { i ->
+            HairlineCard {
+                Box(Modifier.fillMaxWidth(if (i % 2 == 0) 0.52f else 0.42f).height(14.dp).clip(RoundedCornerShape(6.dp)).background(cs.surfaceContainerHighest))
+                Spacer(Modifier.height(12.dp))
+                Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(cs.surfaceContainerHigh))
+                Box(Modifier.padding(top = 8.dp).fillMaxWidth(0.92f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(cs.surfaceContainerHigh))
+                Box(Modifier.padding(top = 8.dp).fillMaxWidth(0.84f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(cs.surfaceContainerHigh))
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = cs.primary)
+                Text(
+                    if (slow) "Still reading this article…" else "Loading article…",
+                    Modifier.padding(start = 10.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            if (slow) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TextButton(onClick = onRetry) { Text("Try again") }
+                }
+            }
+        }
+    }
 }
 
 internal data class ReaderSection(val heading: String, val body: String)

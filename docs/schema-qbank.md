@@ -52,6 +52,7 @@ like an empty bank rather than a compile-time error.
 | `subId` | INTEGER | Subject id, matching `Subjects.id`. Put one integer here; do not store a comma-separated list. |
 | `sysId` | INTEGER | System id, matching `Systems.id`. Put one integer here. |
 | `title` | TEXT | Short title shown with search hits and carried on `PackQuestion`. May be empty, but the column must exist. |
+| `refs` | TEXT | Optional. Explicit question links: a comma/space-separated list of question ids. Ignored when the column is missing. |
 
 ### `Answers` — required for options
 
@@ -189,12 +190,14 @@ and `<img>` tags do not survive the cleaning. See
 
 ## Tables and columns Osler does not read
 
-The current reader selects only the columns listed above. Additional
-MingMing qbank columns such as `parentQId`, `questionType`, `flags`, `logs`,
-`Tests`, `Refs`, `Search`, and attachment/image columns are ignored by this
-reader. Keeping them in a shared database is harmless. Do not rely on linked
-question sets, custom flag pools, or separate search tables being honoured
-by Osler.
+The current reader selects the columns listed above plus the optional
+`refs` column. Additional MingMing qbank columns such as `parentQId`,
+`questionType`, `flags`, `logs`, `Tests`, `Search`, and attachment/image
+columns are ignored by this reader. Keeping them in a shared database is
+harmless. Do not rely on linked question sets, custom flag pools, or
+separate search tables being honoured by Osler. The `refs` values are shown
+as "Related" links in an answer review; Osler also matches questions by
+subject/system and shared stem tokens, capped at three links.
 
 ## Minimum viable database
 

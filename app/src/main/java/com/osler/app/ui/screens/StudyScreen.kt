@@ -17,6 +17,7 @@ fun StudyScreen(
     onReview: () -> Unit = {},
     onFlashcards: () -> Unit = {},
     onNotebook: () -> Unit = {},
+    onExamPlan: () -> Unit = {},
 ) {
     val entries = listOf(
         HubEntry("search", "Search", "Questions, articles and drugs", Icons.Rounded.Search, Tone.Blue),
@@ -24,6 +25,7 @@ fun StudyScreen(
         HubEntry("review", "Review", "Incorrect, saved, highlights and notes", Icons.Rounded.Replay, Tone.Rose),
         HubEntry("flashcards", "Flashcards", "Spaced review of questions you got wrong", Icons.Rounded.Style, Tone.Violet),
         HubEntry("notebook", "Notebook", "Your notes and highlights", Icons.Rounded.EditNote, Tone.Amber),
+        HubEntry("examplan", "Exam plan", "Countdown, pace and target questions", Icons.Rounded.Schedule, Tone.Blue),
     )
     TopLevelScreen("Study", subtitle = "Practice, track and review") {
         item {
@@ -34,6 +36,7 @@ fun StudyScreen(
                     "review" -> onReview()
                     "flashcards" -> onFlashcards()
                     "notebook" -> onNotebook()
+                    "examplan" -> onExamPlan()
                 }
             }
         }

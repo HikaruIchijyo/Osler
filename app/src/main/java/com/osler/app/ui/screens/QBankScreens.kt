@@ -22,7 +22,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import com.osler.app.ui.theme.StemStyle
 import com.osler.app.ui.theme.stemStyle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,7 +38,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import com.osler.app.data.PackQuestion
 import com.osler.app.data.ProgressStore
+import com.osler.app.data.StudyInsights
 import com.osler.app.data.StudyStore
+import com.osler.app.data.SettingsStore
+import com.osler.app.data.QuestionLinks
+import com.osler.app.data.PackRepository
+import com.osler.app.data.PackStore
 import com.osler.app.data.Tone
 import com.osler.app.ui.components.*
 import com.osler.app.ui.theme.LocalOsler
@@ -128,9 +137,12 @@ class QuizSession {
 
 /** Question screen (secondary, no dock). Renders a real question from the installed pack. */
 @Composable
-fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Unit) {
+fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Unit, onOpenQuestion: (String, Int, String) -> Unit = { _, _, _ -> }) {
     val context = LocalContext.current
     val progress = remember { ProgressStore(context) }
+    val settingsStore = remember { SettingsStore(context) }
+    val settings by settingsStore.settings.collectAsState()
+    val scope = rememberCoroutineScope()
     val study = remember { StudyStore(context) }
     val cs = MaterialTheme.colorScheme
     val tones = LocalOsler.current.tones
@@ -265,6 +277,7 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                         )
                     }
                 }
+                if (revealed) QuestionReferences(question, session.folder, onOpenQuestion)
                 if (editingNote && !focus) {
                     HairlineCard(Modifier.padding(top = 4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -324,6 +337,29 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                 val right = session.submit()
                 if (!alreadyAnswered && session.chosen != null) {
                     progress.record(session.folder, question.id, right, session.chosen)
+                    // QOTD bookkeeping: answering today's Question of the Day updates its streak/state.
+                    val today = StudyInsights.todayEpochDay()
+                    if (question.id > 0 &&
+                        settings.qotdDateEpochDay == today &&
+                        settings.qotdQuestionId == question.id &&
+                        settings.qotdPack == session.folder
+                    ) {
+                        scope.launch {
+                            val latest = settingsStore.settings.first()
+                            if (latest.qotdDateEpochDay == today &&
+                                latest.qotdQuestionId == question.id &&
+                                latest.qotdPack == session.folder
+                            ) {
+                                settingsStore.update(
+                                    latest.copy(
+                                        qotdStreak = StudyInsights.qotdStreakAfterAnswer(latest, today, right),
+                                        qotdLastAnsweredEpochDay = today,
+                                        qotdLastCorrect = right,
+                                    )
+                                )
+                            }
+                        }
+                    }
                 }
             },
             onNext = { if (!session.advance()) onFinish() },
@@ -493,3 +529,38 @@ private fun HighlightableStem(
     }
 }
 
+
+/** Answer-review links: explicit refs plus a local heuristic, capped at three. */
+@Composable
+private fun QuestionReferences(
+    question: PackQuestion,
+    folder: String,
+    onOpenQuestion: (String, Int, String) -> Unit,
+) {
+    val context = LocalContext.current
+    val links by produceState(initialValue = emptyList<QuestionLinks.Related>(), key1 = question.id, key2 = folder) {
+        value = withContext(Dispatchers.IO) {
+            if (folder.isBlank()) return@withContext emptyList()
+            val p = PackStore(context).find(folder) ?: return@withContext emptyList()
+            val repo = PackRepository(context)
+            val pool = repo.questions(p)
+            val explicit = repo.questionRefs(p)
+            QuestionLinks.related(question, pool, explicit)
+        }
+    }
+    if (links.isEmpty()) return
+    HairlineCard(Modifier.padding(top = 4.dp)) {
+        Text("Related", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(4.dp))
+        links.forEach { l ->
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 44.dp).tap(onClick = { onOpenQuestion(folder, l.id, l.label) }).padding(horizontal = 8.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(l.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}

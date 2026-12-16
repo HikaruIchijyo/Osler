@@ -48,15 +48,15 @@
 
 | | Screen | What it does |
 |---|---|---|
-| 🏠 | **Home** | Continue where you stopped, bank progress, due reviews and shortcuts into the day's work |
+| 🏠 | **Home** | Continue where you stopped, bank progress, due reviews and shortcuts into the day's work, the Question of the Day and the exam plan |
 | 📚 | **Library** | Pack shelves, table of contents, search, a full reader with bookmarks, highlights and notes; a **Notebook** that groups every note by pack and topic; drug monographs and VisualDX-style image references |
 | ✅ | **Q-Bank** | Question banks grouped by family, multi-select subjects and systems, question count, timed sessions, Clinical and Compact layouts, wrong-answer reattempt |
 | 🃏 | **Flashcards** | Flip, shuffle and bookmark card packs; spaced review of questions you miss |
 | 🧮 | **Tools** | 35 offline clinical calculators plus any Lexi-style calculator pack, all searchable and computed on the device |
 | 🩺 | **Clinical** | Every installed clinical module in one grid: VisualDx, drug references and reference libraries |
-| 🎓 | **Study** | Search, progress, review, flashcards and the notebook, gathered on one screen |
+| 🎓 | **Study** | Search, progress, review, flashcards, the notebook and the Exam plan, gathered on one screen |
 | 🎯 | **Review** | Incorrect answers, saved questions, highlights and notes, all in one place |
-| 📈 | **Progress** | Accuracy, weak spots and the review queue per bank |
+| 📈 | **Progress** | Accuracy, weak spots, the comeback queue and the exam plan per bank |
 | 🔍 | **Search** | One search across questions, articles and drugs in every installed pack |
 | 🧩 | **Modules** | Switch an installed pack off without deleting it; it disappears from Home, Q-Bank and Library |
 | ⚙️ | **Settings** | Appearance, the bottom bar's items and position, question-bank style, reader size and content font, haptics, motion, icon style, optional pack icons, update check, JSON backup and restore |

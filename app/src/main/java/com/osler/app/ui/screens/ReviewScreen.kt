@@ -69,7 +69,7 @@ fun ReviewScreen(
             val study = StudyStore(context)
             ReviewData(
                 incorrect = rows.filter { it.kind == PackKind.QBank }
-                    .map { it to progress.incorrect(it.pack.folderName).sorted() }.filter { it.second.isNotEmpty() },
+                    .map { it to progress.activeIncorrect(it.pack.folderName).sorted() }.filter { it.second.isNotEmpty() },
                 bookmarks = rows.flatMap { r -> study.bookmarks(r.pack.folderName).map { r to it } },
                 highlights = rows.flatMap { r -> study.allHighlights(r.pack.folderName).map { Triple(r, it.first, it.second.text) } },
                 notes = rows.flatMap { r -> study.notes(r.pack.folderName).map { Triple(r, it.first, it.second) } },

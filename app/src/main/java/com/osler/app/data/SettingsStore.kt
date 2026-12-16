@@ -37,6 +37,15 @@ class SettingsStore(context: Context) {
         val updateSnooze = longPreferencesKey("update_snooze")
         val dockRoutes = stringPreferencesKey("dock_routes")
         val dockPosition = intPreferencesKey("dock_position")
+        val examName = stringPreferencesKey("exam_name")
+        val examDateEpochDay = longPreferencesKey("exam_date_epoch_day")
+        val examQuestionsTarget = intPreferencesKey("exam_questions_target")
+        val qotdDateEpochDay = longPreferencesKey("qotd_date_epoch_day")
+        val qotdPack = stringPreferencesKey("qotd_pack")
+        val qotdQuestionId = intPreferencesKey("qotd_question_id")
+        val qotdStreak = intPreferencesKey("qotd_streak")
+        val qotdLastAnsweredEpochDay = longPreferencesKey("qotd_last_answered_epoch_day")
+        val qotdLastCorrect = booleanPreferencesKey("qotd_last_correct")
     }
 
     val settings: Flow<AppSettings> = app.settingsDataStore.data
@@ -58,6 +67,15 @@ class SettingsStore(context: Context) {
                 updateSnoozeUntil = p[Keys.updateSnooze] ?: 0L,
                 dockRoutes = p[Keys.dockRoutes]?.split(",")?.filter { it.isNotBlank() } ?: com.osler.app.ui.components.DockDefault,
                 dockPosition = p[Keys.dockPosition] ?: 0,
+                examName = p[Keys.examName] ?: "",
+                examDateEpochDay = p[Keys.examDateEpochDay] ?: -1L,
+                examQuestionsTarget = (p[Keys.examQuestionsTarget] ?: 0).coerceAtLeast(0),
+                qotdDateEpochDay = p[Keys.qotdDateEpochDay] ?: -1L,
+                qotdPack = p[Keys.qotdPack] ?: "",
+                qotdQuestionId = p[Keys.qotdQuestionId] ?: -1,
+                qotdStreak = (p[Keys.qotdStreak] ?: 0).coerceAtLeast(0),
+                qotdLastAnsweredEpochDay = p[Keys.qotdLastAnsweredEpochDay] ?: -1L,
+                qotdLastCorrect = p[Keys.qotdLastCorrect] ?: false,
             )
         }
 
@@ -78,6 +96,15 @@ class SettingsStore(context: Context) {
             p[Keys.updateSnooze] = settings.updateSnoozeUntil
             p[Keys.dockRoutes] = settings.dockRoutes.joinToString(",")
             p[Keys.dockPosition] = settings.dockPosition
+            p[Keys.examName] = settings.examName
+            p[Keys.examDateEpochDay] = settings.examDateEpochDay
+            p[Keys.examQuestionsTarget] = settings.examQuestionsTarget.coerceAtLeast(0)
+            p[Keys.qotdDateEpochDay] = settings.qotdDateEpochDay
+            p[Keys.qotdPack] = settings.qotdPack
+            p[Keys.qotdQuestionId] = settings.qotdQuestionId
+            p[Keys.qotdStreak] = settings.qotdStreak.coerceAtLeast(0)
+            p[Keys.qotdLastAnsweredEpochDay] = settings.qotdLastAnsweredEpochDay
+            p[Keys.qotdLastCorrect] = settings.qotdLastCorrect
         }
     }
 }

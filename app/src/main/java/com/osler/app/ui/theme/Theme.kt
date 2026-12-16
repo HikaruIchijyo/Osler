@@ -49,6 +49,17 @@ data class AppSettings(
     val dockRoutes: List<String> = com.osler.app.ui.components.DockDefault,
     /** 0 = bottom, 1 = top, 2 = hidden. */
     val dockPosition: Int = 0,
+    /** Exam plan (local only): label, target date as epoch day, and question target. */
+    val examName: String = "",
+    val examDateEpochDay: Long = -1L,
+    val examQuestionsTarget: Int = 0,
+    /** Question of the Day local state (deterministic per local day; streak counts answered days). */
+    val qotdDateEpochDay: Long = -1L,
+    val qotdPack: String = "",
+    val qotdQuestionId: Int = -1,
+    val qotdStreak: Int = 0,
+    val qotdLastAnsweredEpochDay: Long = -1L,
+    val qotdLastCorrect: Boolean = false,
 )
 
 @Immutable

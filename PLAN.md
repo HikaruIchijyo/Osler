@@ -132,6 +132,25 @@ Reader and quiz content can already pick a bundled family; allow a user font.
 - Settings: collapsible cards with a count badge, matching the compact Preferences redesign.
 - Note the export formats and the notebook in `README.md` / `DESIGN.md` when they ship.
 
+## Local study loop — SHIPPED (unreleased)
+
+Five offline, TheHouseJob-inspired study features, all local-first (no login, cloud or sync):
+
+- **Question of the Day** — deterministic per local day (`StudyInsights.questionOfDay`), shown on
+  Home in both layouts. Tapping records the selection and starts a one-question session; the
+  submit hook updates the QOTD streak and last-answer/correctness in `AppSettings`.
+- **Exam plan** — Study → Exam plan sets name, date (`yyyy-MM-dd`) and target question count;
+  Progress shows the live countdown, remaining and pace via `StudyInsights.examPlan`.
+- **Weakest subjects** — `ProgressStore.weakestSubjects` ranks subjects with at least two
+  answers by accuracy; Progress lists them per pack.
+- **Comeback loop** — wrong answers that are not mastered form the comeback queue
+  (`activeIncorrect` / `comebackDueIds`); the Progress screen lists them and offers Suspend
+  (mark mastered) / Resume (unmark) through `ProgressStore.setMastered`.
+- **Answer review links** — the pack `Questions` table may carry an optional `refs` column
+  (comma/space-separated question ids); `PackRepository.questionRefs` reads it and
+  `QuestionLinks.related` adds explicit refs first, then a local heuristic (same subject/system
+  or two shared stem tokens), capped at three. Tapping a link reopens that question.
+
 ## Release rule
 
 Every push to `main` bumps `versionCode`/`versionName` (`app/build.gradle.kts`) and adds a

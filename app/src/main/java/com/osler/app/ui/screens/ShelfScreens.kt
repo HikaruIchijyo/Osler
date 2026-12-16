@@ -66,6 +66,7 @@ fun ShelfScreen(
     onReview: () -> Unit,
     onFlashcards: () -> Unit,
     onQBank: () -> Unit = {},
+    onQotd: (String, List<Int>, String) -> Unit = { _, _, _ -> },
 ) {
     val context = LocalContext.current
     // The catalog is cached after the first scan, so returning home never re-measures every pack.
@@ -77,7 +78,7 @@ fun ShelfScreen(
             HomeData(
                 rows = rows,
                 last = progress.last(),
-                toRedo = rows.filter { it.kind == PackKind.QBank }.sumOf { progress.incorrect(it.pack.folderName).size },
+                toRedo = rows.filter { it.kind == PackKind.QBank }.sumOf { progress.activeIncorrect(it.pack.folderName).size },
                 icons = rows.associate { it.pack.folderName to store.iconFile(it.pack) },
             )
         }
@@ -107,7 +108,7 @@ fun ShelfScreen(
     if (LocalOsler.current.stream) {
         StreamHome(
             rows, banks, resume, data.last, data.toRedo, answered, total, correct, cards, greeting, today,
-            onOpenPack, onImport, onResume, onReview, onFlashcards, onQBank, iconOf,
+            onOpenPack, onImport, onResume, onReview, onFlashcards, onQBank, onQotd, iconOf,
         )
         return
     }
@@ -133,6 +134,7 @@ fun ShelfScreen(
                 HomeTile(Icons.Rounded.Style, "Flashcards", if (cards == 0) "No decks yet" else "%,d cards".format(cards), Modifier.weight(1f), onFlashcards)
             }
         }
+        item { QotdCard(onStart = onQotd) }
         item { SectionHeader("Continue", Modifier.padding(top = 8.dp)) }
         items2(rows.sortedByDescending { it.done }.take(4)) { i, p ->
             ShelfCard(p, iconOf(p), Modifier.stagger(i + 3)) { onOpenPack(p) }
@@ -146,7 +148,7 @@ private fun StreamHome(
     rows: List<CatalogRow>, banks: List<CatalogRow>, resume: CatalogRow?, last: String?, toRedo: Int,
     answered: Int, total: Int, correct: Int, cards: Int, greeting: String, today: String,
     onOpenPack: (CatalogRow) -> Unit, onImport: () -> Unit, onResume: (String) -> Unit,
-    onReview: () -> Unit, onFlashcards: () -> Unit, onQBank: () -> Unit,
+    onReview: () -> Unit, onFlashcards: () -> Unit, onQBank: () -> Unit, onQotd: (String, List<Int>, String) -> Unit,
     iconOf: (CatalogRow) -> File?,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -154,7 +156,9 @@ private fun StreamHome(
     val heroBanks = remember(banks, last) { (listOfNotNull(resume) + banks.filter { it !== resume }.sortedByDescending { it.done }).take(3) }
     var heroIdx by rememberSaveable { mutableIntStateOf(0) }
     val current = heroBanks.getOrNull(heroIdx.coerceIn(0, (heroBanks.size - 1).coerceAtLeast(0)))
-    val families = remember(banks) { banks.map { familyOf(it.pack) }.distinct() }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val metaStore = remember { com.osler.app.data.PackMetaStore(context) }
+    val families = remember(banks) { banks.map { familyOf(it.pack, metaStore.get(it.pack.folderName)) }.distinct() }
     val tints = LocalOsler.current.tints
 
     val dockInset = LocalDockInset.current
@@ -198,6 +202,7 @@ private fun StreamHome(
                 }
             }
         }
+        item { QotdCard(onStart = onQotd) }
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Text("Continue", style = MaterialTheme.typography.titleLarge, color = cs.onSurface)

@@ -19,7 +19,11 @@ import androidx.compose.ui.unit.dp
 import com.osler.app.data.CatalogRow
 import com.osler.app.data.PackCatalog
 import com.osler.app.data.PackKind
+import com.osler.app.data.PackRepository
+import com.osler.app.data.PackStore
 import com.osler.app.data.ProgressStore
+import com.osler.app.data.SettingsStore
+import com.osler.app.data.StudyInsights
 import com.osler.app.data.Tone
 import com.osler.app.data.of
 import com.osler.app.ui.components.*
@@ -33,6 +37,11 @@ private data class PackProgress(
     val correct: Int,
     val incorrect: Int,
     val due: Int,
+    val weakest: List<ProgressStore.SubjectStat>,
+    val comeback: List<Int>,
+    val comebackDue: Int,
+    val masteredWrong: List<Int>,
+    val labels: Map<Int, String>,
 )
 
 /**
@@ -43,22 +52,47 @@ private data class PackProgress(
 @Composable
 fun ProgressScreen(onBack: () -> Unit, onOpenBank: (String) -> Unit) {
     val context = LocalContext.current
+    val settingsStore = remember { SettingsStore(context) }
+    val settings by settingsStore.settings.collectAsState()
+    val progressStore = remember { ProgressStore(context) }
     var loading by remember { mutableStateOf(true) }
     var packs by remember { mutableStateOf<List<PackProgress>>(emptyList()) }
+    var reloadToken by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(reloadToken) {
         packs = withContext(Dispatchers.IO) {
             val progress = ProgressStore(context)
             PackCatalog.rows(context)
                 .filter { it.kind == PackKind.QBank || it.kind == PackKind.Flashcards }
                 .map { row ->
                     val folder = row.pack.folderName
+                    val answered = progress.answeredCount(folder)
+                    val pack = PackStore(context).find(folder)
+                    val questions = if (row.kind == PackKind.QBank && answered > 0) {
+                        (pack?.let { PackRepository(context).questions(it) } ?: emptyList())
+                    } else {
+                        emptyList()
+                    }
+                    val labels = questions.mapNotNull { q -> q.id to (q.title.ifBlank { q.stem }) }.toMap()
+                    val activeIncorrect = progress.activeIncorrect(folder)
                     PackProgress(
                         row = row,
-                        answered = progress.answeredCount(folder),
+                        answered = answered,
                         correct = progress.correctCount(folder),
-                        incorrect = progress.incorrect(folder).size,
+                        incorrect = activeIncorrect.size,
                         due = progress.dueIds(folder).size,
+                        weakest = if (answered > 0) progress.weakestSubjects(
+                            folder,
+                            questions,
+                            5,
+                            row.subjects.associate { it.id to it.name },
+                        ) else emptyList(),
+                        comeback = activeIncorrect.sorted(),
+                        comebackDue = progress.comebackDueCount(folder),
+                        masteredWrong = progress.incorrect(folder)
+                            .filter { progress.schedule(folder, it)?.mastered == true }
+                            .sorted(),
+                        labels = labels,
                     )
                 }
                 .filter { it.answered > 0 }
@@ -72,6 +106,7 @@ fun ProgressScreen(onBack: () -> Unit, onOpenBank: (String) -> Unit) {
     val incorrect = packs.sumOf { it.incorrect }
     val due = packs.sumOf { it.due }
     val accuracy = if (answered == 0) 0 else (correct * 100f / answered).toInt()
+    val examPlan = StudyInsights.examPlan(settings, answered)
 
     Column(Modifier.fillMaxSize()) {
         BackBar("Progress", onBack)
@@ -94,6 +129,25 @@ fun ProgressScreen(onBack: () -> Unit, onOpenBank: (String) -> Unit) {
                 }
             }
 
+            examPlan?.let { plan ->
+                item {
+                    HairlineCard {
+                        Text(plan.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                        Text(
+                            StudyInsights.countdownLabel(plan.daysLeft),
+                            Modifier.padding(top = 2.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            "${plan.answered} of ${plan.targetQuestions} · ${plan.remaining} remaining",
+                            Modifier.padding(top = 2.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
             if (loading) {
                 item { HairlineCard { Text("Reading your progress…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
             } else if (packs.isEmpty()) {
@@ -138,6 +192,106 @@ fun ProgressScreen(onBack: () -> Unit, onOpenBank: (String) -> Unit) {
                         Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceBetween) {
                             Text("${p.incorrect} to review", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("${p.due} due now", style = MaterialTheme.typography.labelSmall, color = if (p.due > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                if (packs.any { it.weakest.isNotEmpty() }) {
+                    item { SectionLabel("Weakest subjects", Modifier.padding(top = 8.dp)) }
+                    packs.forEach { p ->
+                        if (p.weakest.isNotEmpty()) {
+                            item(key = "weak-${p.row.pack.folderName}") {
+                                HairlineCard {
+                                    Text(p.row.pack.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                                    p.weakest.forEach { st ->
+                                        Text(
+                                            "  ${st.name} — ${st.accuracy}% correct · ${st.missed} missed",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (packs.any { it.comeback.isNotEmpty() || it.comebackDue > 0 }) {
+                    item { SectionLabel("Comeback", Modifier.padding(top = 8.dp)) }
+                    packs.forEach { p ->
+                        if (p.comeback.isNotEmpty() || p.comebackDue > 0) {
+                            item(key = "comeback-${p.row.pack.folderName}") {
+                                HairlineCard {
+                                    Text(
+                                        "${p.comeback.size} to redo · ${p.comebackDue} due now",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    p.comeback.forEach { id ->
+                                        val label = p.labels[id]
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(top = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Text(
+                                                "Question $id — ${label ?: "unknown"}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            Text(
+                                                "Suspend",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier
+                                                    .heightIn(min = 32.dp)
+                                                    .tap(onClick = {
+                                                        progressStore.setMastered(p.row.pack.folderName, id, true)
+                                                        reloadToken++
+                                                    }),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (packs.any { it.masteredWrong.isNotEmpty() }) {
+                    item { SectionLabel("Suspended", Modifier.padding(top = 8.dp)) }
+                    packs.forEach { p ->
+                        if (p.masteredWrong.isNotEmpty()) {
+                            item(key = "suspended-${p.row.pack.folderName}") {
+                                HairlineCard {
+                                    Text(p.row.pack.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                                p.masteredWrong.forEach { id ->
+                                    val label = p.labels[id]
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(top = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            "Question $id — ${label ?: "unknown"}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Text(
+                                            "Resume",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier
+                                                .heightIn(min = 32.dp)
+                                                .tap(onClick = {
+                                                    progressStore.setMastered(p.row.pack.folderName, id, false)
+                                                    reloadToken++
+                                                }),
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

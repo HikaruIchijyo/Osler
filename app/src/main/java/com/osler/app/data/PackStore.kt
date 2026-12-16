@@ -24,10 +24,30 @@ data class PackInfo(
     val folderName: String,
     val installedAt: String,
     val dbName: String = "",
-)
+    val publisher: String = "",
+    val source: String = "",
+    val description: String = "",
+    val tags: List<String> = emptyList(),
+) {
+    /** Best-effort origin label so two same-family packs can be told apart. */
+    fun sourceLabel(): String {
+        publisher.takeIf { it.isNotBlank() }?.let { return it }
+        source.takeIf { it.isNotBlank() }?.let { raw ->
+            val host = runCatching { java.net.URI(raw).host }.getOrNull()?.removePrefix("www.")
+            return host?.takeIf { it.isNotBlank() } ?: raw
+        }
+        tags.firstOrNull { it.startsWith("source:", ignoreCase = true) }?.substringAfter(':')?.takeIf { it.isNotBlank() }?.let { return it }
+        tags.firstOrNull { it.isNotBlank() && !it.equals(id, true) && !it.equals(title, true) }?.let { return it }
+        return ""
+    }
+}
 
 /** Thrown by [PackStore.importZip] when the pack is already on this device and replacing wasn't requested. */
 class AlreadyInstalledException(val pack: PackInfo) : Exception("${pack.title} is already installed")
+
+/** Thrown when another pack with the same family/group exists (different id). */
+class SameFamilyException(val incoming: PackInfo, val existing: List<PackInfo>) :
+    Exception("A pack in the same group is already installed")
 
 data class ImportProgress(
     val phase: String = "",
@@ -96,6 +116,7 @@ class PackStore(context: Context) {
                 ?: obj["files"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull }
                     ?.firstOrNull { it.endsWith(".db", ignoreCase = true) }
                 ?: ""
+            val tags = obj["tags"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull?.takeIf(String::isNotBlank) } ?: emptyList()
             PackInfo(
                 id = str("id", "resourceId") ?: dir.name,
                 title = str("title", "displayName", "name") ?: dir.name,
@@ -104,6 +125,10 @@ class PackStore(context: Context) {
                 folderName = dir.name,
                 installedAt = str("installed_at", "installedAt", "packagedAt") ?: "",
                 dbName = dbName,
+                publisher = str("publisher", "author", "creator") ?: "",
+                source = str("source", "url", "origin") ?: "",
+                description = str("description", "subtitle") ?: "",
+                tags = tags,
             )
         }.getOrNull()
     }
@@ -119,13 +144,15 @@ class PackStore(context: Context) {
      * Installs a pack from a zip stream. Handles zips whose entry names use Windows separators
      * (`folder\manifest.json`) and archives that wrap everything in one top-level folder.
      * Returns the installed pack, or throws with a message for the import screen. When the pack id is
-     * already installed it throws [AlreadyInstalledException] unless [replace] is true.
+     * already installed it throws [AlreadyInstalledException] unless [replace] or [installAsSeparateCopy] is true.
      */
     fun importZip(
         input: InputStream,
         replace: Boolean = false,
         totalBytes: Long = -1L,
         onProgress: (ImportProgress) -> Unit = {},
+        installAsSeparateCopy: Boolean = false,
+        allowSameFamily: Boolean = false,
     ): PackInfo {
         root.mkdirs()
         val started = System.currentTimeMillis()
@@ -190,38 +217,121 @@ class PackStore(context: Context) {
 
             val source = findManifestDir(temp) ?: error("No manifest.json found — is this an Osler pack?")
             val draft = parse(source) ?: error("The pack's manifest.json couldn't be read")
-            val folder = sanitize(draft.id)
-            if (folder.isBlank()) error("The pack has no id")
+            val baseFolder = sanitize(draft.id)
+            if (baseFolder.isBlank()) error("The pack has no id")
             emit("Checking pack", count, bytes, line = "Found ${draft.title} (${draft.type.ifBlank { "pack" }})")
 
-            val target = File(root, folder)
-            if (target.exists()) {
-                // Same pack id already installed: say so instead of silently overwriting it.
-                if (!replace) parse(target)?.let { throw AlreadyInstalledException(it) }
-                emit("Replacing old copy", count, bytes, line = "Replacing existing install")
-                target.deleteRecursively()
+            val idTarget = File(root, baseFolder)
+            val existingSameId = if (idTarget.exists()) parse(idTarget) else null
+            val targetFolder = when {
+                existingSameId != null && installAsSeparateCopy -> uniqueFolder(baseFolder)
+                else -> baseFolder
             }
-            emit("Installing", count, bytes, line = "Moving into library…")
-            // The archive was extracted next to the library, so a rename is instant; a copy of a
-            // 3 GB UpToDate pack used to double the disk use and the wait.
-            if (!source.renameTo(target)) copyTree(source, target)
+            val target = File(root, targetFolder)
 
-            val installed = parse(target) ?: error("The pack couldn't be installed")
-            val kind = installed.type.lowercase()
-            val needsDb = kind in setOf("qbank", "q-bank", "quiz", "mcq", "flashcard", "flashcards", "cards") || kind.isBlank()
-            val dbFile = databaseFile(installed)
-            if (needsDb && dbFile == null) {
-                target.deleteRecursively()
-                error("The pack is missing its database file")
+            if (existingSameId != null && !replace && !installAsSeparateCopy) {
+                throw AlreadyInstalledException(existingSameId)
             }
-            dbFile?.let { file ->
-                emit("Checking pack", count, bytes, line = "Preparing the database…")
-                normalizeDatabase(file)
+
+            if (!allowSameFamily && existingSameId == null) {
+                val sameFamily = installedPacks().filter { p ->
+                    p.folderName != targetFolder &&
+                        p.type.equals(draft.type, ignoreCase = true) &&
+                        familyKey(p.title, p.id) == familyKey(draft.title, draft.id)
+                }
+                if (sameFamily.isNotEmpty()) throw SameFamilyException(draft.copy(folderName = targetFolder), sameFamily)
             }
-            PackCache.clear()
-            val secs = (System.currentTimeMillis() - started) / 1000.0
-            emit("Done", count, bytes, line = "Installed in ${"%.1f".format(Locale.US, secs)}s")
-            return installed
+
+            // Validate the staged pack before touching an existing install.
+            validateStagedPack(draft, source)
+            if (installAsSeparateCopy) {
+                emit("Installing separate copy", count, bytes, line = "Installing as a separate copy (${target.name})")
+            }
+
+            if (target.exists() && replace) {
+                val backup = File(root, ".backup-$baseFolder-${System.currentTimeMillis()}")
+                emit("Replacing old copy", count, bytes, line = "Backing up existing install")
+                if (!target.renameTo(backup)) {
+                    val backupTmp = File(root, ".backup-tmp-$baseFolder-${System.currentTimeMillis()}")
+                    runCatching { backupTmp.deleteRecursively() }
+                    runCatching { backup.deleteRecursively() }
+                    try {
+                        copyTree(target, backupTmp)
+                        val backupManifest = File(backupTmp, "manifest.json")
+                        if (!backupManifest.isFile) error("Backup verification failed")
+                        if (!backupTmp.renameTo(backup)) {
+                            copyTree(backupTmp, backup)
+                            backupTmp.deleteRecursively()
+                        } else {
+                            backupTmp.deleteRecursively()
+                        }
+                        val verified = File(backup, "manifest.json").isFile
+                        if (!verified) error("Backup verification failed")
+                    } catch (e: Exception) {
+                        runCatching { backupTmp.deleteRecursively() }
+                        runCatching { if (!backup.exists() || !File(backup, "manifest.json").isFile) backup.deleteRecursively() }
+                        emit("Error", count, bytes, line = "Could not back up the existing pack: ${e.message ?: "backup failed"}")
+                        throw IllegalStateException("Could not safely back up the existing pack; original was left untouched.", e)
+                    }
+                    // Only delete the original after a verified backup exists.
+                    if (!target.deleteRecursively()) {
+                        emit("Error", count, bytes, line = "Could not remove the existing pack after backup")
+                        throw IllegalStateException("Could not remove the existing pack after backup; original was left untouched.")
+                    }
+                }
+                try {
+                    emit("Installing", count, bytes, line = "Installing verified pack…")
+                    installStaged(source, target)
+                    val installed = parse(target) ?: error("The pack couldn't be installed")
+                    postInstallNormalize(installed, target, count, bytes, ::emit)
+                    if (!backup.deleteRecursively()) {
+                        // Non-fatal: the new pack is installed and verified.
+                        Log.w("OslerPack", "Could not delete backup ${backup.name}")
+                    }
+                    PackCache.clear()
+                    val secs = (System.currentTimeMillis() - started) / 1000.0
+                    emit("Done", count, bytes, line = "Installed in ${"%.1f".format(Locale.US, secs)}s")
+                    return installed
+                } catch (e: Exception) {
+                    runCatching { target.deleteRecursively() }
+                    var restored = false
+                    if (backup.exists()) {
+                        restored = backup.renameTo(target)
+                        if (!restored) {
+                            restored = runCatching {
+                                copyTree(backup, target)
+                                File(target, "manifest.json").isFile
+                            }.getOrDefault(false)
+                        }
+                    }
+                    if (restored) {
+                        runCatching { backup.deleteRecursively() }
+                        emit("Error", count, bytes, line = "Import failed; restored the previous pack: ${e.message ?: "import failed"}")
+                        throw e
+                    } else {
+                        emit("Error", count, bytes, line = "Import failed and the previous pack could not be restored automatically. Backup kept at ${backup.name}.")
+                        throw IllegalStateException("Import failed and the previous pack could not be restored automatically. Backup kept at ${backup.name}.", e)
+                    }
+                }
+            } else {
+                if (target.exists()) {
+                    // Separate-copy name collision is extremely unlikely, but be safe.
+                    target.deleteRecursively()
+                }
+                emit("Installing", count, bytes, line = "Moving into library…")
+                installStaged(source, target)
+                val installed = parse(target) ?: error("The pack couldn't be installed")
+                try {
+                    postInstallNormalize(installed, target, count, bytes, ::emit)
+                } catch (e: Exception) {
+                    runCatching { target.deleteRecursively() }
+                    throw e
+                }
+                PackCache.clear()
+                val secs = (System.currentTimeMillis() - started) / 1000.0
+                emit("Done", count, bytes, line = "Installed in ${"%.1f".format(Locale.US, secs)}s")
+                return installed
+            }
         } finally {
             temp.deleteRecursively()
         }
@@ -235,13 +345,75 @@ class PackStore(context: Context) {
     }
 
     private fun copyTree(from: File, to: File) {
-        if (from.isDirectory) {
-            to.mkdirs()
-            from.listFiles().orEmpty().forEach { copyTree(it, File(to, it.name)) }
-        } else {
-            to.parentFile?.mkdirs()
-            from.copyTo(to, overwrite = true)
+        val rootPath = root.canonicalPath + File.separator
+        fun safeCopy(src: File, dst: File) {
+            val dstPath = dst.canonicalPath
+            if (dstPath != root.canonicalPath && !dstPath.startsWith(rootPath)) {
+                error("Refusing to write outside packs dir")
+            }
+            if (src.isDirectory) {
+                if (!dst.mkdirs() && !dst.isDirectory) error("Could not create ${dst.name}")
+                src.listFiles().orEmpty().forEach { child -> safeCopy(child, File(dst, child.name)) }
+            } else {
+                dst.parentFile?.mkdirs()
+                src.copyTo(dst, overwrite = true)
+            }
         }
+        safeCopy(from, to)
+    }
+
+    private fun installStaged(source: File, target: File) {
+        if (!source.renameTo(target)) copyTree(source, target)
+    }
+
+    private fun validateStagedPack(draft: PackInfo, source: File) {
+        val kind = draft.type.lowercase()
+        val needsDb = kind in setOf("qbank", "q-bank", "quiz", "mcq", "flashcard", "flashcards", "cards") || kind.isBlank()
+        if (needsDb) {
+            val hasDb = source.listFiles().orEmpty().any {
+                it.isFile && (it.name.endsWith(".db", true) || it.name.endsWith(".sqlite", true))
+            } || draft.dbName.isNotBlank() && File(source, draft.dbName).isFile
+            if (!hasDb) error("The pack is missing its database file")
+        }
+    }
+
+    private fun postInstallNormalize(
+        installed: PackInfo,
+        target: File,
+        count: Int,
+        bytes: Long,
+        emit: (String, Int, Long, String, String?) -> Unit,
+    ) {
+        val kind = installed.type.lowercase()
+        val needsDb = kind in setOf("qbank", "q-bank", "quiz", "mcq", "flashcard", "flashcards", "cards") || kind.isBlank()
+        val dbFile = databaseFile(installed)
+        if (needsDb && dbFile == null) {
+            runCatching { target.deleteRecursively() }
+            error("The pack is missing its database file")
+        }
+        dbFile?.let { file ->
+            emit("Checking pack", count, bytes, "", "Preparing the database…")
+            normalizeDatabase(file)
+        }
+    }
+
+    /** Stable key for "same parent/group" detection (title acronym, else normalized title/id). */
+    private fun familyKey(title: String, id: String): String {
+        val t = title.trim().ifBlank { id }
+        val first = t.split(Regex("[\\s_:\\-–—]+")).firstOrNull { it.isNotBlank() } ?: t
+        val acronym = first.length in 2..6 && first.all { it.isUpperCase() || it.isDigit() }
+        val key = if (acronym) first.uppercase(Locale.ROOT) else t.lowercase(Locale.ROOT)
+        return key.trim()
+    }
+
+    private fun uniqueFolder(base: String): String {
+        var n = 2
+        var candidate = "${base}__${System.currentTimeMillis().toString(36)}"
+        while (File(root, candidate).exists()) {
+            candidate = "${base}__${System.currentTimeMillis().toString(36)}_$n"
+            n++
+        }
+        return candidate
     }
 
     /**

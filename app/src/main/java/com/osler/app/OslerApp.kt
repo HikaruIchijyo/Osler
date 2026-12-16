@@ -91,6 +91,7 @@ private object Routes {
     const val Settings = "settings"
     const val Progress = "progress"
     const val Search = "search"
+    const val ExamPlan = "examplan"
 }
 
 @Composable
@@ -186,6 +187,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onReview = { nav.navigate("review/0") },
                             onFlashcards = { nav.navigate(Routes.DueFlashcards) },
                             onQBank = { go(TopDest.QBank) },
+                            onQotd = { folder, ids, title -> startReview(folder, ids, title) },
                         )
                     }
                     composable(TopDest.Library.route) {
@@ -296,6 +298,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onReview = { nav.navigate("review/0") },
                             onFlashcards = { nav.navigate(Routes.DueFlashcards) },
                             onNotebook = { nav.navigate(Routes.Notebook) },
+                            onExamPlan = { nav.navigate(Routes.ExamPlan) },
                         )
                     }
                     composable(Routes.VisualDx) { entry ->
@@ -339,6 +342,9 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onOpenBank = { folder -> nav.navigate("bank/$folder") },
                         )
                     }
+                    composable(Routes.ExamPlan) {
+                        ExamPlanScreen { nav.popBackStack() }
+                    }
                     composable(Routes.Search) {
                         // Pinned in the bar, Search is a root destination (no back bar, dock stays);
                         // opened from a hub tile while unpinned it keeps its back bar.
@@ -351,9 +357,12 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                         )
                     }
                     composable(Routes.Quiz) {
-                        QuestionScreen(quiz, { nav.popBackStack() }) {
-                            nav.navigate(Routes.Results) { popUpTo(Routes.Quiz) { inclusive = true } }
-                        }
+                        QuestionScreen(
+                            quiz,
+                            onBack = { nav.popBackStack() },
+                            onFinish = { nav.navigate(Routes.Results) { popUpTo(Routes.Quiz) { inclusive = true } } },
+                            onOpenQuestion = { folder, id, title -> startReview(folder, listOf(id), title) },
+                        )
                     }
                     composable(Routes.Results) {
                         ResultsScreen(quiz, { nav.popBackStack() }, { go(TopDest.QBank) })

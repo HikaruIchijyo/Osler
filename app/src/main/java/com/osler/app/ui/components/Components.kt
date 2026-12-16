@@ -49,18 +49,18 @@ fun Modifier.tap(role: Role = Role.Button, tick: Tick = Tick.Select, onClick: ()
     return this.clickable(role = role) { haptic(tick); onClick() }
 }
 
-/** List entry stagger: 40ms per index, 240ms. Skipped entirely when Reduce motion is on. */
+/** List entry stagger for the first screenful only. Skipped for Reduce motion and for
+ *  deep/off-screen items so fast scrolling never waits for rows to "land" one by one. */
 @Composable
 fun Modifier.stagger(index: Int): Modifier {
     val reduced = LocalReducedMotion.current
-    var shown by remember { mutableStateOf(reduced) }
-    LaunchedEffect(reduced) {
-        if (reduced) { shown = true } else { delay(index * 40L); shown = true }
-    }
-    val a by animateFloatAsState(if (shown || reduced) 1f else 0f, tween(if (reduced) 0 else 240), label = "stagger")
+    if (reduced || index > 8) return this
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(index * 30L); shown = true }
+    val a by animateFloatAsState(if (shown) 1f else 0f, tween(160), label = "stagger")
     return graphicsLayer {
-        alpha = if (reduced) 1f else a
-        if (!reduced) translationY = (1 - a) * 12.dp.toPx()
+        alpha = a
+        translationY = (1 - a) * 8.dp.toPx()
     }
 }
 

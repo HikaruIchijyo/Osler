@@ -194,6 +194,26 @@ class PackRepository(context: Context) {
     } ?: emptyList()
 
     /**
+     * Explicit question links stored in the optional `refs` column of `Questions`: a
+     * comma/space-separated list of question ids. Returns an empty map when the column is
+     * missing or the database can't be opened.
+     */
+    fun questionRefs(pack: PackInfo): Map<Int, List<Int>> = withDb(pack) { db ->
+        val cols = runCatching { columns(db, "Questions") }.getOrDefault(emptyList())
+        if ("refs" !in cols.map { it.lowercase() }) return@withDb emptyMap()
+        val out = HashMap<Int, List<Int>>()
+        db.rawQuery("SELECT id, refs FROM \"Questions\" WHERE refs IS NOT NULL AND trim(refs) != ''", null).use { c ->
+            while (c.moveToNext()) {
+                val id = c.getInt(0)
+                val raw = c.getString(1).orEmpty()
+                val refs = raw.split(Regex("[,\\s]+")).mapNotNull { it.toIntOrNull() }.filter { it > 0 }
+                if (refs.isNotEmpty()) out[id] = refs
+            }
+        }
+        out
+    } ?: emptyMap()
+
+    /**
      * Cards in a flashcard pack. A flashcard database uses the question-bank layout (front =
      * `question`, back = `explanation`), so the same rows are read without touching `Answers`.
      */

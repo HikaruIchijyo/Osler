@@ -89,7 +89,7 @@ fun QBankScreen(
         withContext(Dispatchers.IO) {
             val banks = PackCatalog.rows(context).filter { it.kind.isBank }
             val progress = ProgressStore(context)
-            review = banks.associate { it.pack.folderName to progress.incorrect(it.pack.folderName).size }
+            review = banks.associate { it.pack.folderName to progress.activeIncorrect(it.pack.folderName).size }
             rows = banks
         }
     }
@@ -135,7 +135,8 @@ fun QBankScreen(
         } else {
             // One card per pack family (FCPS → FCPS Ethics, FCPS Systemic Pathology), so related
             // packs stay grouped instead of scattering down the list.
-            val families = filtered.groupBy { familyOf(it.pack) }.toList()
+            val metaStore = remember { com.osler.app.data.PackMetaStore(context) }
+            val families = filtered.groupBy { familyOf(it.pack, metaStore.get(it.pack.folderName)) }.toList()
             item {
                 val allOpen = families.all { it.first in expanded }
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -168,7 +169,9 @@ fun QBankScreen(
 }
 
 /** Leading acronym of a pack title ("FCPS Ethics" → "FCPS"), or the whole title when there isn't one. */
-internal fun familyOf(pack: PackInfo): String {
+internal fun familyOf(pack: PackInfo, meta: com.osler.app.data.PackMeta? = null): String {
+    val override = meta?.group?.takeIf { it.isNotBlank() }
+    if (override != null) return override
     val title = pack.title.trim().ifBlank { pack.id }
     val first = title.split(Regex("[\\s_:\\-–—]+")).firstOrNull { it.isNotBlank() } ?: return title
     val acronym = first.length in 2..6 && first.all { it.isUpperCase() || it.isDigit() }
@@ -176,8 +179,8 @@ internal fun familyOf(pack: PackInfo): String {
 }
 
 /** Pack title with the family prefix removed, so a child row reads "Ethics" inside the FCPS card. */
-private fun memberTitle(pack: PackInfo, family: String): String {
-    val title = pack.title.trim()
+private fun memberTitle(pack: PackInfo, family: String, meta: com.osler.app.data.PackMeta? = null): String {
+    val title = (meta?.displayName?.takeIf { it.isNotBlank() } ?: pack.title).trim()
     if (title.length <= family.length || !title.startsWith(family, ignoreCase = true)) return title
     return title.substring(family.length).trimStart(' ', '_', '-', '–', '—', ':').ifBlank { title }
 }
@@ -267,15 +270,30 @@ private fun BankMemberRow(row: CatalogRow, family: String, compact: Boolean, toR
     val cs = MaterialTheme.colorScheme
     val accent = LocalOsler.current.tones.of(packTone(row.pack.folderName))
     val fraction = if (row.total <= 0) 0f else (row.done.toFloat() / row.total).coerceIn(0f, 1f)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val meta = remember(row.pack.folderName) { com.osler.app.data.PackMetaStore(context).get(row.pack.folderName) }
+    val source = row.pack.displaySource(meta)
+    val display = memberTitle(row.pack, family, meta)
+    val showSource = source.isNotBlank() && !display.equals(source, ignoreCase = true)
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clickable(onClick = onClick)) {
         Column(Modifier.weight(1f).padding(horizontal = 14.dp, vertical = if (compact) 10.dp else 13.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(9.dp).clip(CircleShape).background(accent))
-                Text(
-                    memberTitle(row.pack, family),
-                    Modifier.weight(1f).padding(horizontal = 10.dp),
-                    style = MaterialTheme.typography.titleSmall, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
+                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                    Text(
+                        display,
+                        style = MaterialTheme.typography.titleSmall, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (showSource || row.pack.version.isNotBlank()) {
+                        Text(
+                            listOfNotNull(source.takeIf { showSource }, row.pack.version.takeIf { it.isNotBlank() }?.let { "v$it" }).joinToString(" · "),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
                 Text(
                     if (row.total <= 0) "No questions yet" else "${row.done} / ${"%,d".format(row.total)}",
                     style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant,
@@ -473,20 +491,25 @@ fun SubjectsScreen(
     val px = if (stream) Modifier.padding(horizontal = 20.dp) else Modifier
     Column(Modifier.fillMaxSize()) {
         val d = row
-        if (!stream || d == null) BackBar(d?.pack?.title ?: "Bank", onBack)
+        val metaStore = remember { com.osler.app.data.PackMetaStore(context) }
+        var meta by remember(d?.pack?.folderName) { mutableStateOf(d?.pack?.folderName?.let { metaStore.get(it) } ?: com.osler.app.data.PackMeta()) }
+        val shownTitle = d?.pack?.let { com.osler.app.data.displayTitle(it, meta) } ?: "Bank"
+        if (!stream || d == null) BackBar(shownTitle, onBack)
         if (d == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp, color = cs.primary)
             }
             return@Column
         }
+        LaunchedEffect(d.pack.folderName) { meta = metaStore.get(d.pack.folderName) }
         val tone = packTone(d.pack.folderName)
         val fraction = if (d.total > 0) d.done.toFloat() / d.total else 0f
-        val wrongIds = remember(d.pack.folderName, d.done) { ProgressStore(context).incorrect(d.pack.folderName).sorted() }
+        val wrongIds = remember(d.pack.folderName, d.done) { ProgressStore(context).activeIncorrect(d.pack.folderName).sorted() }
         val scope = rememberCoroutineScope()
         var pending by remember(d.pack.folderName) { mutableStateOf<ByteArray?>(null) }
         var exportStatus by remember(d.pack.folderName) { mutableStateOf<String?>(null) }
         var wrongOnly by remember(d.pack.folderName) { mutableStateOf(false) }
+        var showOrganize by remember(d.pack.folderName) { mutableStateOf(false) }
 
         val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
             val bytes = pending
@@ -579,7 +602,7 @@ fun SubjectsScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (stream) {
-                    item { StreamBankHero(d.pack.title, "${familyOf(d.pack)} · ${countLabel(d.total)}", onBack) }
+                    item { StreamBankHero(com.osler.app.data.displayTitle(d.pack, meta), "${familyOf(d.pack, meta)} · ${countLabel(d.total)}", onBack) }
                     if (d.total > 0) item {
                         Box(px) {
                             StreamStartControls(
@@ -592,9 +615,38 @@ fun SubjectsScreen(
                             )
                         }
                     }
-                } else item { PackHero(d, tone, fraction) }
+                } else item { PackHero(d, tone, fraction, meta) }
+                item {
+                    Box(px) {
+                        BankIdentityCard(
+                            pack = d.pack,
+                            meta = meta,
+                            onEdit = { showOrganize = !showOrganize },
+                        )
+                    }
+                }
+                if (showOrganize) {
+                    item {
+                        Box(px) {
+                            BankOrganizeCard(
+                                pack = d.pack,
+                                meta = meta,
+                                onSave = { updated ->
+                                    metaStore.set(d.pack.folderName, updated)
+                                    meta = updated
+                                    showOrganize = false
+                                },
+                                onReset = {
+                                    metaStore.clear(d.pack.folderName)
+                                    meta = com.osler.app.data.PackMeta()
+                                    showOrganize = false
+                                },
+                            )
+                        }
+                    }
+                }
                 if (wrongIds.isNotEmpty()) item {
-                    Box(px) { ReviewCard(wrongIds.size, onClick = { onReattempt(folder, wrongIds, "Reattempt · ${d.pack.title}") }) }
+                    Box(px) { ReviewCard(wrongIds.size, onClick = { onReattempt(folder, wrongIds, "Reattempt · ${com.osler.app.data.displayTitle(d.pack, meta)}") }) }
                 }
                 if (stream && d.total > 0) item {
                     HairlineCard(px) {
@@ -829,7 +881,95 @@ private fun FloatingStartBar(
 }
 
 @Composable
-private fun PackHero(d: CatalogRow, tone: Tone, fraction: Float) {
+private fun BankIdentityCard(
+    pack: com.osler.app.data.PackInfo,
+    meta: com.osler.app.data.PackMeta,
+    onEdit: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val source = com.osler.app.data.displaySource(pack, meta)
+    val group = com.osler.app.data.familyOf(pack, meta)
+    HairlineCard(padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Bank identity", style = MaterialTheme.typography.labelLarge, color = cs.primary)
+                Text(
+                    listOfNotNull(
+                        source.takeIf { it.isNotBlank() }?.let { "Source: $it" },
+                        pack.version.takeIf { it.isNotBlank() }?.let { "Version: $it" },
+                        "Group: $group",
+                    ).joinToString(" · "),
+                    Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+                Text(
+                    "ID: ${pack.folderName}",
+                    Modifier.padding(top = 2.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = onEdit) { Text("Organize") }
+        }
+    }
+}
+
+@Composable
+private fun BankOrganizeCard(
+    pack: com.osler.app.data.PackInfo,
+    meta: com.osler.app.data.PackMeta,
+    onSave: (com.osler.app.data.PackMeta) -> Unit,
+    onReset: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    var displayName by remember(meta) { mutableStateOf(meta.displayName.ifBlank { pack.title }) }
+    var group by remember(meta) { mutableStateOf(meta.group.ifBlank { com.osler.app.data.familyOf(pack, null) }) }
+    var sourceLabel by remember(meta) { mutableStateOf(meta.sourceLabel.ifBlank { pack.sourceLabel() }) }
+    HairlineCard(padding = 16.dp) {
+        Text("Organize this bank", style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+        Text(
+            "Use this to tell same-name banks apart or keep them in a different group.",
+            Modifier.padding(top = 4.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+        OutlinedTextField(
+            value = displayName,
+            onValueChange = { displayName = it },
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+            label = { Text("Display name") },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+        )
+        OutlinedTextField(
+            value = group,
+            onValueChange = { group = it },
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+            label = { Text("Group / parent (e.g. FCPS)") },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+        )
+        OutlinedTextField(
+            value = sourceLabel,
+            onValueChange = { sourceLabel = it },
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+            label = { Text("Source label (publisher/site)") },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+        )
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TextButton(onClick = onReset) { Text("Reset") }
+            Spacer(Modifier.weight(1f))
+            PillButton("Save", onClick = {
+                onSave(com.osler.app.data.PackMeta(group = group, displayName = displayName, sourceLabel = sourceLabel))
+            }, modifier = Modifier, height = 44.dp)
+        }
+    }
+}
+
+@Composable
+private fun PackHero(d: CatalogRow, tone: Tone, fraction: Float, meta: com.osler.app.data.PackMeta? = null) {
     val cs = MaterialTheme.colorScheme
     val tones = LocalOsler.current.tones
     val accent = cs.primary

@@ -57,9 +57,13 @@ private data class ImportOutcome(
     val elapsedMs: Long = 0L,
     val files: Int = 0,
     val log: List<String> = emptyList(),
+    val sameFamilyIncoming: PackInfo? = null,
+    val sameFamilyExisting: List<PackInfo> = emptyList(),
+    val groupLabelOverride: String? = null,
 ) {
     val ok: Boolean get() = pack != null
     val skippedDuplicate: Boolean get() = duplicate != null
+    val needsFamilyChoice: Boolean get() = sameFamilyIncoming != null
 }
 
 /** Import flow: picker -> import -> done. Secondary screens, no dock. Accepts several files at once. */
@@ -82,6 +86,7 @@ fun ImportScreen(
     var index by remember { mutableIntStateOf(0) }
     var currentName by remember { mutableStateOf("") }
     var progress by remember { mutableStateOf(ImportProgress()) }
+    var importBusy by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -99,9 +104,16 @@ fun ImportScreen(
             }
         }.getOrNull() ?: -1L
 
-    fun startImport(uris: List<Uri>, replace: Boolean = false) {
+    fun startImport(
+        uris: List<Uri>,
+        replace: Boolean = false,
+        installAsSeparateCopy: Boolean = false,
+        allowSameFamily: Boolean = false,
+        groupLabelOverride: String? = null,
+    ) {
         val picks = uris.distinct()
-        if (picks.isEmpty()) return
+        if (picks.isEmpty() || importBusy) return
+        importBusy = true
         step = Step.Importing
         outcomes = emptyList()
         total = picks.size
@@ -110,6 +122,7 @@ fun ImportScreen(
         errorMessage = ""
         progress = ImportProgress()
         scope.launch {
+            try {
             val results = mutableListOf<ImportOutcome>()
             for ((i, uri) in picks.withIndex()) {
                 index = i
@@ -119,39 +132,71 @@ fun ImportScreen(
                 progress = ImportProgress(phase = "Opening", totalBytes = fileSize, log = listOf("[0s] Selected $name" + if (fileSize > 0) " (${formatBytes(fileSize)})" else ""))
                 val outcome = withContext(Dispatchers.IO) {
                     runCatching {
-                        val input = context.contentResolver.openInputStream(uri)
-                            ?: error("The file could not be opened")
+                        val input = try {
+                            context.contentResolver.openInputStream(uri)
+                        } catch (se: SecurityException) {
+                            null
+                        } ?: error("The file could not be opened. If you used "Open with", try importing from inside Osler (Home/More → Import) so the file picker can grant access.")
                         input.use {
-                            PackStore(context).importZip(it, replace, totalBytes = fileSize) { p ->
-                                progress = p
-                            }
+                            PackStore(context).importZip(
+                                it,
+                                replace = replace,
+                                totalBytes = fileSize,
+                                onProgress = { p -> progress = p },
+                                installAsSeparateCopy = installAsSeparateCopy,
+                                allowSameFamily = allowSameFamily,
+                            )
                         }
                     }
                 }
                 val pack = outcome.getOrNull()
                 if (pack != null) {
+                    if (!groupLabelOverride.isNullOrBlank()) {
+                        withContext(Dispatchers.IO) {
+                            val ms = com.osler.app.data.PackMetaStore(context)
+                            val m = ms.get(pack.folderName)
+                            ms.set(pack.folderName, m.copy(group = groupLabelOverride.trim()))
+                        }
+                    }
                     val counts = withContext(Dispatchers.IO) {
                         PackCatalog.row(context, pack.folderName)?.total
                             ?: PackRepository(context).questionCount(pack)
                     }
-                    results += ImportOutcome(name, pack, counts, null, sizeBytes = fileSize, elapsedMs = progress.elapsedMs, files = progress.filesDone, log = progress.log)
+                    results += ImportOutcome(
+                        name = name,
+                        pack = pack,
+                        questions = counts,
+                        error = null,
+                        sizeBytes = fileSize,
+                        elapsedMs = progress.elapsedMs,
+                        files = progress.filesDone,
+                        log = progress.log,
+                        groupLabelOverride = groupLabelOverride,
+                    )
                 } else {
                     val failure = outcome.exceptionOrNull()
-                    results += if (failure is AlreadyInstalledException) {
-                        ImportOutcome(name, null, 0, null, uri, failure.pack, sizeBytes = fileSize, elapsedMs = progress.elapsedMs, files = progress.filesDone, log = progress.log)
-                    } else {
-                        ImportOutcome(name, null, 0, failure?.message ?: "The file couldn't be read as a pack.", uri, sizeBytes = fileSize, elapsedMs = progress.elapsedMs, files = progress.filesDone, log = progress.log + "[!] ${failure?.message ?: "Import failed"}")
+                    results += when (failure) {
+                        is AlreadyInstalledException -> ImportOutcome(name, null, 0, null, uri, failure.pack, sizeBytes = fileSize, elapsedMs = progress.elapsedMs, files = progress.filesDone, log = progress.log)
+                        is com.osler.app.data.SameFamilyException -> ImportOutcome(
+                            name, null, 0, null, uri,
+                            sizeBytes = fileSize, elapsedMs = progress.elapsedMs, files = progress.filesDone, log = progress.log,
+                            sameFamilyIncoming = failure.incoming, sameFamilyExisting = failure.existing,
+                        )
+                        else -> ImportOutcome(name, null, 0, failure?.message ?: "The file couldn't be read as a pack.", uri, sizeBytes = fileSize, elapsedMs = progress.elapsedMs, files = progress.filesDone, log = progress.log + "[!] ${failure?.message ?: "Import failed"}")
                     }
                 }
                 outcomes = results.toList()
                 index = i + 1
             }
             if (results.any { it.ok }) com.osler.app.data.PackCache.clear()
-            if (results.none { it.ok } && results.none { it.skippedDuplicate }) {
+            if (results.none { it.ok } && results.none { it.skippedDuplicate } && results.none { it.needsFamilyChoice }) {
                 errorMessage = results.firstOrNull()?.error ?: "The files couldn't be read as packs."
                 step = Step.Error
             } else {
                 step = Step.Done
+            }
+            } finally {
+                importBusy = false
             }
         }
     }
@@ -169,7 +214,16 @@ fun ImportScreen(
             when (step) {
                 Step.Pick -> Picker { launcher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*")) }
                 Step.Importing -> Importing(index, total, currentName, progress)
-                Step.Done -> Done(outcomes) { o -> o.uri?.let { startImport(listOf(it), replace = true) } }
+                Step.Done -> Done(
+                    outcomes = outcomes,
+                    onReplace = { o -> o.uri?.let { startImport(listOf(it), replace = true) } },
+                    onSeparateCopy = { o -> o.uri?.let { startImport(listOf(it), installAsSeparateCopy = true) } },
+                    onAddToGroup = { o -> o.uri?.let { startImport(listOf(it), allowSameFamily = true) } },
+                    onKeepSeparateGroup = { o -> o.uri?.let {
+                        val own = o.sameFamilyIncoming?.title ?: o.name
+                        startImport(listOf(it), allowSameFamily = true, groupLabelOverride = own)
+                    } },
+                )
                 Step.Error -> ImportError(errorMessage, progress.log)
             }
         }
@@ -277,27 +331,37 @@ private fun LogRow(text: String, done: Boolean) {
 }
 
 @Composable
-private fun Done(outcomes: List<ImportOutcome>, onReplace: (ImportOutcome) -> Unit) {
+private fun Done(
+    outcomes: List<ImportOutcome>,
+    onReplace: (ImportOutcome) -> Unit,
+    onSeparateCopy: (ImportOutcome) -> Unit,
+    onAddToGroup: (ImportOutcome) -> Unit,
+    onKeepSeparateGroup: (ImportOutcome) -> Unit,
+) {
     val cs = MaterialTheme.colorScheme
     val ok = outcomes.filter { it.ok }
     val already = outcomes.filter { it.skippedDuplicate }
-    val failed = outcomes.filterNot { it.ok || it.skippedDuplicate }
+    val familyChoices = outcomes.filter { it.needsFamilyChoice }
+    val failed = outcomes.filterNot { it.ok || it.skippedDuplicate || it.needsFamilyChoice }
     val questions = ok.sumOf { it.questions }
     Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         IconChip(if (ok.isEmpty()) Icons.Rounded.Info else Icons.Rounded.Check, if (ok.isEmpty()) Tone.Amber else Tone.Green, size = 64.dp, radius = 22.dp)
         Text(
             when {
-                ok.isEmpty() -> if (already.size == 1) "Already installed" else "${already.size} packs already installed"
-                ok.size == 1 -> "Import complete"
-                else -> "${ok.size} packs imported"
+                ok.isNotEmpty() && ok.size == 1 -> "Import complete"
+                ok.isNotEmpty() -> "${ok.size} packs imported"
+                already.isNotEmpty() -> if (already.size == 1) "Already installed" else "${already.size} packs already installed"
+                familyChoices.isNotEmpty() -> "Same group found"
+                else -> "Nothing imported"
             },
             Modifier.padding(top = 20.dp), style = MaterialTheme.typography.titleLarge, color = cs.onSurface,
         )
         Text(
             when {
-                ok.isEmpty() -> "Nothing was changed. You can replace an installed pack with the file you picked."
+                ok.isEmpty() && already.isNotEmpty() -> "Nothing was changed. You can replace it, or install it as a separate copy."
+                ok.isEmpty() && familyChoices.isNotEmpty() -> "A bank in the same group is already installed. Choose how to place this one."
                 questions > 0 -> "$questions questions are ready."
-                else -> {
+                ok.isNotEmpty() -> {
                     val names = ok.mapNotNull { it.pack?.title }.take(2)
                     when {
                         names.isEmpty() -> "Imported and ready to use."
@@ -305,6 +369,7 @@ private fun Done(outcomes: List<ImportOutcome>, onReplace: (ImportOutcome) -> Un
                         else -> "${names[0]} and ${names[1]} are ready to use."
                     }
                 }
+                else -> "Nothing was changed."
             },
             Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
         )
@@ -315,7 +380,17 @@ private fun Done(outcomes: List<ImportOutcome>, onReplace: (ImportOutcome) -> Un
     }
     if (already.isNotEmpty()) {
         SectionLabel("Already installed", Modifier.padding(top = 12.dp))
-        already.forEach { o -> AlreadyRow(o) { onReplace(o) } }
+        already.forEach { o -> AlreadyRow(o, onReplace = { onReplace(o) }, onSeparateCopy = { onSeparateCopy(o) }) }
+    }
+    if (familyChoices.isNotEmpty()) {
+        SectionLabel("Same group found", Modifier.padding(top = 12.dp))
+        familyChoices.forEach { o ->
+            FamilyChoiceRow(
+                o,
+                onAddToGroup = { onAddToGroup(o) },
+                onKeepSeparateGroup = { onKeepSeparateGroup(o) },
+            )
+        }
     }
     if (failed.isNotEmpty()) {
         SectionLabel("Skipped", Modifier.padding(top = 12.dp))
@@ -333,7 +408,7 @@ private fun Done(outcomes: List<ImportOutcome>, onReplace: (ImportOutcome) -> Un
 }
 
 @Composable
-private fun AlreadyRow(o: ImportOutcome, onReplace: () -> Unit) {
+private fun AlreadyRow(o: ImportOutcome, onReplace: () -> Unit, onSeparateCopy: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val tones = LocalOsler.current.tones
     val pack = o.duplicate ?: return
@@ -343,11 +418,41 @@ private fun AlreadyRow(o: ImportOutcome, onReplace: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(pack.title, style = MaterialTheme.typography.titleSmall, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    "This module is already installed" + if (pack.version.isNotBlank()) " (v${pack.version})." else ".",
-                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    "Same pack ID is already installed" + if (pack.version.isNotBlank()) " (v${pack.version})." else "." +
+                        " Replace keeps a safe backup; separate copy keeps both.",
+                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onSeparateCopy) { Text("Separate copy") }
+            Spacer(Modifier.weight(1f))
             TextButton(onReplace) { Text("Replace") }
+        }
+    }
+}
+
+@Composable
+private fun FamilyChoiceRow(o: ImportOutcome, onAddToGroup: () -> Unit, onKeepSeparateGroup: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val tones = LocalOsler.current.tones
+    val incoming = o.sameFamilyIncoming ?: return
+    val existingNames = o.sameFamilyExisting.take(2).joinToString { it.title }
+    HairlineCard(padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Rounded.Info, null, tint = tones.amber)
+            Column(Modifier.weight(1f)) {
+                Text(incoming.title, style = MaterialTheme.typography.titleSmall, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "Same group as $existingNames. Add it to that group, or keep it separate so you can tell sources apart.",
+                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 4, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onKeepSeparateGroup) { Text("Keep separate") }
+            Spacer(Modifier.weight(1f))
+            TextButton(onAddToGroup) { Text("Add to group") }
         }
     }
 }
@@ -374,11 +479,22 @@ private fun OutcomeRow(o: ImportOutcome) {
                     if (o.files > 0) add("${o.files} files")
                     if (o.elapsedMs > 0) add(String.format(Locale.US, "%.1fs", o.elapsedMs / 1000.0))
                 }.joinToString(" · ")
+                val source = o.pack?.sourceLabel().orEmpty()
                 Text(
                     when {
                         !o.ok -> o.error.orEmpty().ifBlank { "Couldn't be read as a pack." }
-                        o.questions > 0 -> "${"%,d".format(o.questions)} questions" + if (meta.isNotBlank()) " · $meta" else ""
-                        else -> "Added to your Shelf" + if (meta.isNotBlank()) " · $meta" else ""
+                        o.questions > 0 -> listOfNotNull(
+                            "${"%,d".format(o.questions)} questions",
+                            source.takeIf { it.isNotBlank() },
+                            o.pack?.version?.takeIf { it.isNotBlank() }?.let { "v$it" },
+                            meta.takeIf { it.isNotBlank() },
+                        ).joinToString(" · ")
+                        else -> listOfNotNull(
+                            "Added to your Shelf",
+                            source.takeIf { it.isNotBlank() },
+                            o.pack?.version?.takeIf { it.isNotBlank() }?.let { "v$it" },
+                            meta.takeIf { it.isNotBlank() },
+                        ).joinToString(" · ")
                     },
                     style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,

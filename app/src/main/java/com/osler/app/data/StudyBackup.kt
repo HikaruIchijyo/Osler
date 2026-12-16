@@ -34,6 +34,15 @@ object StudyBackup {
             put("glass", settings.glass)
             put("dockRoutes", org.json.JSONArray(settings.dockRoutes))
             put("dockPosition", settings.dockPosition)
+            put("examName", settings.examName)
+            put("examDateEpochDay", settings.examDateEpochDay)
+            put("examQuestionsTarget", settings.examQuestionsTarget)
+            put("qotdDateEpochDay", settings.qotdDateEpochDay)
+            put("qotdPack", settings.qotdPack)
+            put("qotdQuestionId", settings.qotdQuestionId)
+            put("qotdStreak", settings.qotdStreak)
+            put("qotdLastAnsweredEpochDay", settings.qotdLastAnsweredEpochDay)
+            put("qotdLastCorrect", settings.qotdLastCorrect)
         })
 
         val folders = linkedSetOf<String>()
@@ -97,6 +106,15 @@ object StudyBackup {
                 (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
             }?.takeIf { it.isNotEmpty() } ?: current.dockRoutes,
             dockPosition = s.optInt("dockPosition", current.dockPosition),
+            examName = s.optString("examName", current.examName),
+            examDateEpochDay = s.optLong("examDateEpochDay", current.examDateEpochDay),
+            examQuestionsTarget = s.optInt("examQuestionsTarget", current.examQuestionsTarget).coerceAtLeast(0),
+            qotdDateEpochDay = s.optLong("qotdDateEpochDay", current.qotdDateEpochDay),
+            qotdPack = s.optString("qotdPack", current.qotdPack),
+            qotdQuestionId = s.optInt("qotdQuestionId", current.qotdQuestionId),
+            qotdStreak = s.optInt("qotdStreak", current.qotdStreak).coerceAtLeast(0),
+            qotdLastAnsweredEpochDay = s.optLong("qotdLastAnsweredEpochDay", current.qotdLastAnsweredEpochDay),
+            qotdLastCorrect = s.optBoolean("qotdLastCorrect", current.qotdLastCorrect),
         )
     }
 

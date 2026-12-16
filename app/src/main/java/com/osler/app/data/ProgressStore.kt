@@ -12,6 +12,7 @@ data class Srs(
     val dueAt: Long = 0L,
     val intervalDays: Int = 0,
     val ease: Double = 2.5,
+    val mastered: Boolean = false,
 ) {
     companion object { const val Day = 86_400_000L }
 }
@@ -44,10 +45,11 @@ class ProgressStore(context: Context) {
         val prev = schedule(pack, questionId) ?: Srs()
         val next = if (correctAnswer) {
             val days = maxOf(1, if (prev.intervalDays == 0) 1 else prev.intervalDays * 2)
-            Srs(prev.attempts + 1, now, now + days * Srs.Day, days, minOf(3.0, prev.ease + 0.1))
+            Srs(prev.attempts + 1, now, now + days * Srs.Day, days, minOf(3.0, prev.ease + 0.1), prev.mastered && days >= 30)
         } else {
             // Wrong — whether from the Q-Bank or "Again" in flashcards — is due right now.
-            Srs(prev.attempts + 1, now, now, 0, maxOf(1.3, prev.ease - 0.2))
+            // Wrong answers return to the comeback loop (never mastered by being wrong).
+            Srs(prev.attempts + 1, now, now, 0, maxOf(1.3, prev.ease - 0.2), false)
         }
         val answeredKey = "answered_$pack"
         val correctKey = "correct_$pack"
@@ -76,7 +78,10 @@ class ProgressStore(context: Context) {
         val wrong = incorrect(pack)
         return answered(pack).filter { id ->
             val s = schedule(pack, id)
-            if (s != null) s.dueAt <= now else id in wrong
+            when {
+                s != null -> !s.mastered && s.dueAt <= now
+                else -> id in wrong
+            }
         }.sorted()
     }
 
@@ -86,6 +91,51 @@ class ProgressStore(context: Context) {
             if (key.startsWith("answered_")) key.removePrefix("answered_") else null
         }.toSet()
         return packs.flatMap { pack -> dueIds(pack, now).map { pack to it } }
+    }
+
+    /** Wrong answers that are not mastered (the comeback loop queue). */
+    fun activeIncorrect(pack: String): Set<Int> =
+        incorrect(pack).filter { schedule(pack, it)?.mastered != true }.toSet()
+
+    /** Due now for comeback: wrong, not mastered, due. */
+    fun comebackDueIds(pack: String, now: Long = System.currentTimeMillis()): List<Int> =
+        activeIncorrect(pack).filter { val s = schedule(pack, it); s == null || s.dueAt <= now }.sorted()
+
+    fun comebackDueCount(pack: String, now: Long = System.currentTimeMillis()): Int = comebackDueIds(pack, now).size
+
+    /** Mark/unmark a missed question as mastered (suspended from the comeback loop). */
+    fun setMastered(pack: String, questionId: Int, mastered: Boolean) {
+        val current = schedule(pack, questionId) ?: return
+        prefs.edit().putString(srsKey(pack, questionId), encode(current.copy(mastered = mastered))).apply()
+        changed()
+    }
+
+    /** Subjects/systems the learner struggles with most (min 2 answered to avoid noise). */
+    data class SubjectStat(val name: String, val answered: Int, val correct: Int) {
+        val accuracy: Int get() = if (answered == 0) 0 else (correct * 100 / answered)
+        val missed: Int get() = (answered - correct).coerceAtLeast(0)
+    }
+
+    fun weakestSubjects(
+        pack: String,
+        questions: List<PackQuestion>,
+        limit: Int = 5,
+        subjectNames: Map<Int, String> = emptyMap(),
+    ): List<SubjectStat> {
+        val answered = answered(pack)
+        val correct = correct(pack)
+        val bySubject = linkedMapOf<String, Pair<Int, Int>>()
+        for (q in questions) {
+            if (q.id !in answered) continue
+            val subject = subjectNames[q.subjectId]?.takeIf { it.isNotBlank() } ?: "Subject ${q.subjectId}"
+            val (a, c) = bySubject[subject] ?: (0 to 0)
+            bySubject[subject] = (a + 1) to (c + if (q.id in correct) 1 else 0)
+        }
+        return bySubject.entries
+            .map { (name, ac) -> SubjectStat(name, ac.first, ac.second) }
+            .filter { it.answered >= 2 }
+            .sortedWith(compareBy<SubjectStat> { it.accuracy }.thenByDescending { it.missed }.thenByDescending { it.answered })
+            .take(limit)
     }
 
     fun clearWrong(pack: String) {
@@ -167,19 +217,20 @@ class ProgressStore(context: Context) {
     private fun srsKey(pack: String, id: Int) = "srs_${pack}_$id"
     private fun choiceKey(pack: String, id: Int) = "choice_${pack}_$id"
 
-    /** attempts,lastAt,dueAt,intervalDays,ease*100 */
+    /** attempts,lastAt,dueAt,intervalDays,ease*100[,mastered] (mastered optional for migration). */
     private fun encode(s: Srs): String =
-        "${s.attempts},${s.lastAt},${s.dueAt},${s.intervalDays},${(s.ease * 100).toInt()}"
+        "${s.attempts},${s.lastAt},${s.dueAt},${s.intervalDays},${(s.ease * 100).toInt()},${if (s.mastered) 1 else 0}"
 
     private fun decode(raw: String): Srs? {
         val p = raw.split(',')
-        if (p.size != 5) return null
+        if (p.size < 5) return null
         val attempts = p[0].toIntOrNull() ?: return null
         val lastAt = p[1].toLongOrNull() ?: return null
         val dueAt = p[2].toLongOrNull() ?: return null
         val interval = p[3].toIntOrNull() ?: return null
         val ease = p[4].toIntOrNull()?.div(100.0) ?: return null
-        return Srs(attempts, lastAt, dueAt, interval, ease)
+        val mastered = p.getOrNull(5)?.toIntOrNull() == 1
+        return Srs(attempts, lastAt, dueAt, interval, ease, mastered)
     }
 
     private fun ints(set: Set<String>?): Set<Int> =

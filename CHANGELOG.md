@@ -3,6 +3,53 @@
 Notable changes to Osler, newest first. Versions follow [Semantic Versioning](https://semver.org/);
 the format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.3.0] — 2026-12-16
+
+### Added
+
+- **Question of the Day.** A deterministic question for the current local day, shown on Home
+  (both layouts) and in the Study hub. Tapping it records the selection and starts a
+  one-question session; answering it updates the daily streak and correctness in settings.
+- **Exam plan.** A screen (Study → Exam plan) to set the exam name, date (`yyyy-MM-dd`) and
+  target question count. Progress shows the live countdown, remaining questions and pace, and
+  the target is compared against every answered question across packs.
+- **Weakest subjects and comeback queue on Progress.** Per pack: subjects with the lowest
+  accuracy (needing at least two answers), and the wrong answers that are not mastered yet.
+- **Answer review links.** When a question is revealed, Osler shows up to three related
+  questions: explicit `refs` from the pack's optional `refs` column plus a local heuristic
+  (same subject/system, or questions sharing at least two stem tokens). Tapping a link
+  reopens that question.
+- **Pack schema: optional `refs` column** on `Questions` (comma/space-separated question ids).
+- **Pack identity controls.** Bank rows/detail show source, publisher, version and id; a bank
+  can be given a local display name, group/parent and source label (no pack DB changes) so
+  same-family packs from different sources are easy to tell apart.
+- **Multiple ZIP import.** Opening or sharing several ZIPs at once imports them as a batch with
+  per-file results, and one bad file does not stop the rest.
+
+### Changed
+
+- **Reader loading feels lighter.** Articles keep their screen shell and show a skeleton/inline
+  progress instead of a full-screen blocking spinner; large articles render a first slice, then
+  the full content, and reopened articles use an in-memory cache.
+- **Fast list scrolling is smoother.** List entry stagger animation is limited to the first
+  visible items and skipped for deep/off-screen rows and Reduce Motion.
+
+### Fixed
+
+- **Safe pack replace.** Replacing an installed pack now validates the new pack, backs up the
+  old one before swapping, verifies the swap, and restores the old pack automatically if
+  anything fails (the backup is kept if restore fails).
+- **Import choices for conflicts.** A same-id import can be installed as a separate copy or
+  replace the existing pack; a different-id pack in the same family/group can be added to that
+  group or kept separate.
+- **Open-with / share import hardening.** File-manager open/share intents accept `clipData` and
+  multiple URIs, recognise common ZIP MIME types, and show a clear message when a URI cannot be
+  opened (suggesting in-app Import).
+- **Study insights edge cases.** Question-of-the-day selection stays stable for the same day,
+  avoids repeating only the previous day’s question, and loads off the main thread; comeback
+  counts/lists exclude mastered questions; related-question matching ignores zero subject/system
+  ids and runs off the main thread.
+
 ## [1.2.0] — 2026-12-13
 
 ### Added
