@@ -141,7 +141,7 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
     val context = LocalContext.current
     val progress = remember { ProgressStore(context) }
     val settingsStore = remember { SettingsStore(context) }
-    val settings by settingsStore.settings.collectAsState()
+    val settings by settingsStore.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
     val scope = rememberCoroutineScope()
     val study = remember { StudyStore(context) }
     val cs = MaterialTheme.colorScheme

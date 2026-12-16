@@ -30,7 +30,7 @@ fun ExamPlanScreen(
 ) {
     val context = LocalContext.current
     val store = remember { SettingsStore(context) }
-    val settings by store.settings.collectAsState()
+    val settings by store.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
     val scope = rememberCoroutineScope()
     var name by remember(settings) { mutableStateOf(settings.examName) }
     var dateText by remember(settings) {

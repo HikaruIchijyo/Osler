@@ -53,7 +53,7 @@ private data class PackProgress(
 fun ProgressScreen(onBack: () -> Unit, onOpenBank: (String) -> Unit) {
     val context = LocalContext.current
     val settingsStore = remember { SettingsStore(context) }
-    val settings by settingsStore.settings.collectAsState()
+    val settings by settingsStore.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
     val progressStore = remember { ProgressStore(context) }
     var loading by remember { mutableStateOf(true) }
     var packs by remember { mutableStateOf<List<PackProgress>>(emptyList()) }
