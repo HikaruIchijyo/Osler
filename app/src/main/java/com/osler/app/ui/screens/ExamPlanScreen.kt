@@ -42,7 +42,7 @@ fun ExamPlanScreen(
     var targetText by remember(settings) { mutableStateOf(settings.examQuestionsTarget.toString()) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    val answeredTotal by produceState(initialValue = 0, key1 = settings) {
+    val answeredTotal by produceState(0, settings) {
         value = withContext(Dispatchers.IO) {
             val progress = ProgressStore(context)
             PackCatalog.rows(context).sumOf { progress.answeredCount(it.pack.folderName) }

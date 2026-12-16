@@ -39,7 +39,7 @@ fun QotdCard(
     val today = StudyInsights.todayEpochDay()
 
     val state by produceState<QotdUiState>(
-        initialValue = QotdUiState.Loading,
+        QotdUiState.Loading,
         today,
         settings.qotdDateEpochDay,
         settings.qotdPack,

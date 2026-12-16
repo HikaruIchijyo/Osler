@@ -538,7 +538,7 @@ private fun QuestionReferences(
     onOpenQuestion: (String, Int, String) -> Unit,
 ) {
     val context = LocalContext.current
-    val links by produceState(initialValue = emptyList<QuestionLinks.Related>(), key1 = question.id, key2 = folder) {
+    val links by produceState(emptyList<QuestionLinks.Related>(), question.id, folder) {
         value = withContext(Dispatchers.IO) {
             if (folder.isBlank()) return@withContext emptyList()
             val p = PackStore(context).find(folder) ?: return@withContext emptyList()

@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.osler.app.data.displaySource
+import com.osler.app.data.displayTitle
 import com.osler.app.ui.components.OslerIcons as Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
@@ -100,6 +102,8 @@ fun QBankScreen(
     val filtered = list.orEmpty().filter { it.pack.title.contains(query.trim(), ignoreCase = true) }
     val total = list.orEmpty().sumOf { it.total }
     val done = list.orEmpty().sumOf { it.done }
+    val metaStore = remember { com.osler.app.data.PackMetaStore(context) }
+    val families = remember(filtered) { filtered.groupBy { familyOf(it.pack, metaStore.get(it.pack.folderName)) }.toList() }
 
     TopLevelScreen(
         "Question bank",
@@ -135,8 +139,6 @@ fun QBankScreen(
         } else {
             // One card per pack family (FCPS → FCPS Ethics, FCPS Systemic Pathology), so related
             // packs stay grouped instead of scattering down the list.
-            val metaStore = remember { com.osler.app.data.PackMetaStore(context) }
-            val families = filtered.groupBy { familyOf(it.pack, metaStore.get(it.pack.folderName)) }.toList()
             item {
                 val allOpen = families.all { it.first in expanded }
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -493,7 +495,7 @@ fun SubjectsScreen(
         val d = row
         val metaStore = remember { com.osler.app.data.PackMetaStore(context) }
         var meta by remember(d?.pack?.folderName) { mutableStateOf(d?.pack?.folderName?.let { metaStore.get(it) } ?: com.osler.app.data.PackMeta()) }
-        val shownTitle = d?.pack?.let { com.osler.app.data.displayTitle(it, meta) } ?: "Bank"
+        val shownTitle = d?.pack?.let { it.displayTitle(meta) } ?: "Bank"
         if (!stream || d == null) BackBar(shownTitle, onBack)
         if (d == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -602,7 +604,7 @@ fun SubjectsScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (stream) {
-                    item { StreamBankHero(com.osler.app.data.displayTitle(d.pack, meta), "${familyOf(d.pack, meta)} · ${countLabel(d.total)}", onBack) }
+                    item { StreamBankHero(d.pack.displayTitle(meta), "${familyOf(d.pack, meta)} · ${countLabel(d.total)}", onBack) }
                     if (d.total > 0) item {
                         Box(px) {
                             StreamStartControls(
@@ -646,7 +648,7 @@ fun SubjectsScreen(
                     }
                 }
                 if (wrongIds.isNotEmpty()) item {
-                    Box(px) { ReviewCard(wrongIds.size, onClick = { onReattempt(folder, wrongIds, "Reattempt · ${com.osler.app.data.displayTitle(d.pack, meta)}") }) }
+                    Box(px) { ReviewCard(wrongIds.size, onClick = { onReattempt(folder, wrongIds, "Reattempt · ${d.pack.displayTitle(meta)}") }) }
                 }
                 if (stream && d.total > 0) item {
                     HairlineCard(px) {
@@ -887,8 +889,8 @@ private fun BankIdentityCard(
     onEdit: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val source = com.osler.app.data.displaySource(pack, meta)
-    val group = com.osler.app.data.familyOf(pack, meta)
+    val source = pack.displaySource(meta)
+    val group = familyOf(pack, meta)
     HairlineCard(padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -924,7 +926,7 @@ private fun BankOrganizeCard(
 ) {
     val cs = MaterialTheme.colorScheme
     var displayName by remember(meta) { mutableStateOf(meta.displayName.ifBlank { pack.title }) }
-    var group by remember(meta) { mutableStateOf(meta.group.ifBlank { com.osler.app.data.familyOf(pack, null) }) }
+    var group by remember(meta) { mutableStateOf(meta.group.ifBlank { familyOf(pack, null) }) }
     var sourceLabel by remember(meta) { mutableStateOf(meta.sourceLabel.ifBlank { pack.sourceLabel() }) }
     HairlineCard(padding = 16.dp) {
         Text("Organize this bank", style = MaterialTheme.typography.titleSmall, color = cs.onSurface)

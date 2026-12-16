@@ -136,7 +136,7 @@ fun ImportScreen(
                             context.contentResolver.openInputStream(uri)
                         } catch (se: SecurityException) {
                             null
-                        } ?: error("The file could not be opened. If you used "Open with", try importing from inside Osler (Home/More → Import) so the file picker can grant access.")
+                        } ?: error("The file could not be opened. If you used \"Open with\", try importing from inside Osler (Home/More → Import) so the file picker can grant access.")
                         input.use {
                             PackStore(context).importZip(
                                 it,

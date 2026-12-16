@@ -31,7 +31,7 @@ object StudyInsights {
         settings: AppSettings,
         epochDay: Long = todayEpochDay(),
     ): Qotd? {
-        val qbanks = rows.filter { it.kind == PackKind.QBank && it.enabled && it.total > 0 }
+        val qbanks = rows.filter { it.kind == PackKind.QBank && it.total > 0 }
         if (qbanks.isEmpty()) return null
         val candidates = ArrayList<Qotd>(1024)
         for (row in qbanks) {
