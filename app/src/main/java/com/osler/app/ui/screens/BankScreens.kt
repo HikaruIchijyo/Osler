@@ -105,7 +105,9 @@ fun QBankScreen(
     val total = list.orEmpty().sumOf { it.total }
     val done = list.orEmpty().sumOf { it.done }
     val metaStore = remember { com.osler.app.data.PackMetaStore(context) }
-    val families = remember(filtered) { filtered.groupBy { familyOf(it.pack, metaStore.get(it.pack.folderName)) }.toList() }
+    // Only QBank packs form families in the organizer; flashcard/library packs stay standalone.
+    val qBankPacks = filtered.filter { it.kind == PackKind.QBank }
+    val families = remember(qBankPacks) { qBankPacks.groupBy { familyOf(it.pack, metaStore.get(it.pack.folderName)) }.toList() }
 
     TopLevelScreen(
         "Question bank",
@@ -127,6 +129,21 @@ fun QBankScreen(
             item { CompactTotals(list.size, total, done, list.sumOf { it.correct }) }
         } else {
             item { BankTotals(list.size, total, done, list.sumOf { it.correct }) }
+        }
+        val navController = rememberNavController()
+        item {
+            HairlineCard(
+                onClick = { navController.navigate(Routes.Progress) { launchSingleTop = true } }
+            ) {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                    Text("${list.sumOf { it.correct }} correct", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("${list.size} answered", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${review.values.sum()} to review", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text("${review.values.sum() + list.sumOf { it.correct }} due now", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+            }
         }
         item { ReviewCard(review.values.sum(), onReview, "across your banks", Modifier.padding(top = 2.dp)) }
         item { BankSearch(query, { query = it }, Modifier.padding(top = 2.dp)) }

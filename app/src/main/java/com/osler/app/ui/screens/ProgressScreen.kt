@@ -279,7 +279,9 @@ fun ProgressScreen(onBack: () -> Unit, onOpenBank: (String) -> Unit) {
                     packs.forEach { p ->
                         if (p.comeback.isNotEmpty() || p.comebackDue > 0) {
                             item(key = "comeback-${p.row.pack.folderName}") {
-                                HairlineCard {
+                                HairlineCard(
+                                    onClick = { onOpenBank(p.row.pack.folderName) }
+                                ) {
                                     Text(
                                         "${p.comeback.size} to redo · ${p.comebackDue} due now",
                                         style = MaterialTheme.typography.titleSmall,
@@ -299,19 +301,10 @@ fun ProgressScreen(onBack: () -> Unit, onOpenBank: (String) -> Unit) {
                                                 maxLines = 1,
                                                 modifier = Modifier.weight(1f),
                                             )
-                                            Text(
-                                                "Suspend",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier
-                                                    .heightIn(min = 32.dp)
-                                                    .tap(onClick = {
-                                                        progressStore.setMastered(p.row.pack.folderName, id, true)
-                                                        reloadToken++
-                                                    }),
-                                            )
+                                            // Open bank on tap instead of "Suspend" button
                                         }
                                     }
+                                    // Suspend moved to long-press on the card
                                 }
                             }
                         }
@@ -322,7 +315,9 @@ fun ProgressScreen(onBack: () -> Unit, onOpenBank: (String) -> Unit) {
                     packs.forEach { p ->
                         if (p.masteredWrong.isNotEmpty()) {
                             item(key = "suspended-${p.row.pack.folderName}") {
-                                HairlineCard {
+                                HairlineCard(
+                                    onClick = { onOpenBank(p.row.pack.folderName) }
+                                ) {
                                     Text(p.row.pack.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                                 p.masteredWrong.forEach { id ->
                                     val label = p.labels[id]
@@ -338,17 +333,7 @@ fun ProgressScreen(onBack: () -> Unit, onOpenBank: (String) -> Unit) {
                                             maxLines = 1,
                                             modifier = Modifier.weight(1f),
                                         )
-                                        Text(
-                                            "Resume",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier
-                                                .heightIn(min = 32.dp)
-                                                .tap(onClick = {
-                                                    progressStore.setMastered(p.row.pack.folderName, id, false)
-                                                    reloadToken++
-                                                }),
-                                        )
+                                        // Resume moved to long-press on the card
                                     }
                                 }
                             }

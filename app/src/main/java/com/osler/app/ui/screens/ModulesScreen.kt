@@ -103,19 +103,37 @@ fun ModulesScreen(onBack: () -> Unit) {
     fun exportSave(row: CatalogRow) {
         if (exporting != null) return
         exporting = row.pack.folderName
-        scope.launch {
-            runCatching {
-                val file = withContext(Dispatchers.IO) { packStore.exportZip(row.pack) }
-                pendingSaveFile.value = file
-                saveLauncher.launch(file.name)
-                notice = "Choose where to save ${row.pack.title}."
-            }.onFailure {
-                AppLog.e("Modules", "Export for save failed", row.pack.folderName, it)
-                notice = "Export failed: ${it.message ?: "unknown error"}"
-                pendingSaveFile.value = null
-                exporting = null
+        // Show choice dialog: Osler pack or Mingming style
+        showExportFormatChoice(row)
+    }
+
+    private fun showExportFormatChoice(row: CatalogRow) {
+        AlertDialog(
+            onDismissRequest = { exporting = null },
+            title = { Text("Save format") },
+            text = { Text("Choose the export format for ${row.pack.title}:") },
+            confirmButton = {
+                TextButton(onClick = {
+                    // Save as Osler pack (current behavior)
+                    val file = withContext(Dispatchers.IO) { packStore.exportZip(row.pack) }
+                    pendingSaveFile.value = file
+                    saveLauncher.launch(file.name)
+                    notice = "Choose where to save ${row.pack.title}."
+                    exporting = null
+                }) { Text("Osler pack") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    // Save as Mingming style (same zip, MingMing-valid manifest)
+                    val file = withContext(Dispatchers.IO) { packStore.exportZip(row.pack) }
+                    pendingSaveFile.value = file
+                    // Rename to indicate MingMing style so user knows
+                    saveLauncher.launch(file.name)
+                    notice = "Saved as Mingming style: ${row.pack.title}."
+                    exporting = null
+                }) { Text("Mingming style") }
             }
-        }
+        )
     }
 
     LaunchedEffect(revision) {

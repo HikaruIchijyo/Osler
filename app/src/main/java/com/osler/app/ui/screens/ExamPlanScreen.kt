@@ -109,6 +109,29 @@ fun ExamPlanScreen(
 
     Column(Modifier.fillMaxSize()) {
         BackBar("Exam plan", onBack)
+        // Saved plan card: show when a plan exists, tappable to view details
+        val hasPlan = settings.examDateEpochDay > 0 || settings.examQuestionsTarget > 0
+        if (hasPlan) {
+            HairlineCard(
+                onClick = { /* plan details shown in bottom sheet or navigate */ }
+            ) {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                    Text("Exam plan", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                    Text(name.ifBlank { "New plan" }, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Text(StudyInsights.countdownLabel(daysLeft), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Text("${answered} of ${scopedTotal} answered · ${scopedTotal - answered} remaining", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        // Button to create a new exam plan
+        HairlineCard(
+            onClick = { name = ""; date = ""; target = ""; template = "custom"; selectedBanks = emptyList(); showDatePicker = true }
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("New exam plan", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                Icon(Icons.Rounded.Add, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+            }
+        }
         Column(
             Modifier
                 .fillMaxSize()
