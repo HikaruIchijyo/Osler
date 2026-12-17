@@ -1,6 +1,8 @@
 package com.osler.app.ui.screens
 
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -8,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import com.osler.app.ui.components.OslerIcons as Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Tune
@@ -48,8 +51,36 @@ fun ModulesScreen(onBack: () -> Unit) {
     var exporting by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
+    val expandedGroups = remember { mutableStateMapOf<String, Boolean>() }
 
-    fun export(row: CatalogRow) {
+    val pendingSaveFile = remember { mutableStateOf<java.io.File?>(null) }
+    val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        val file = pendingSaveFile.value
+        if (uri != null && file != null) {
+            scope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            file.inputStream().use { inp -> inp.copyTo(out) }
+                        } ?: error("Could not open destination")
+                    }
+                    notice = "Saved module to selected folder."
+                    AppLog.i("Modules", "Saved module export", file.name)
+                }.onFailure {
+                    AppLog.e("Modules", "Save export failed", file.name, it)
+                    notice = "Save failed: ${it.message ?: "unknown error"}"
+                }
+                pendingSaveFile.value = null
+                exporting = null
+            }
+        } else {
+            if (file != null) notice = "Save cancelled."
+            pendingSaveFile.value = null
+            exporting = null
+        }
+    }
+
+    fun exportShare(row: CatalogRow) {
         if (exporting != null) return
         exporting = row.pack.folderName
         scope.launch {
@@ -71,6 +102,24 @@ fun ModulesScreen(onBack: () -> Unit) {
                 notice = "Export failed: ${it.message ?: "unknown error"}"
             }
             exporting = null
+        }
+    }
+
+    fun exportSave(row: CatalogRow) {
+        if (exporting != null) return
+        exporting = row.pack.folderName
+        scope.launch {
+            runCatching {
+                val file = withContext(Dispatchers.IO) { packStore.exportZip(row.pack) }
+                pendingSaveFile.value = file
+                saveLauncher.launch(file.name)
+                notice = "Choose where to save ${row.pack.title}."
+            }.onFailure {
+                AppLog.e("Modules", "Export for save failed", row.pack.folderName, it)
+                notice = "Export failed: ${it.message ?: "unknown error"}"
+                pendingSaveFile.value = null
+                exporting = null
+            }
         }
     }
 
@@ -128,6 +177,15 @@ fun ModulesScreen(onBack: () -> Unit) {
             }
             return@Column
         }
+        val shown = list.filter { row ->
+            val q = query.trim()
+            q.isBlank() || row.pack.title.contains(q, true) || row.pack.id.contains(q, true) || row.pack.type.contains(q, true) || row.pack.publisher.contains(q, true) || row.pack.sourceLabel().contains(q, true)
+        }
+        val metaStore = remember(context) { com.osler.app.data.PackMetaStore(context) }
+        val groups = remember(shown, revision) {
+            shown.groupBy { row -> familyOf(row.pack, metaStore.get(row.pack.folderName)) }
+                .toSortedMap(java.lang.String.CASE_INSENSITIVE_ORDER)
+        }
         androidx.compose.foundation.lazy.LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 28.dp),
@@ -155,10 +213,6 @@ fun ModulesScreen(onBack: () -> Unit) {
                 )
                 notice?.let { Text(it, Modifier.padding(top = 8.dp, start = 4.dp), style = MaterialTheme.typography.labelMedium, color = cs.primary) }
             }
-            val shown = list.filter { row ->
-                val q = query.trim()
-                q.isBlank() || row.pack.title.contains(q, true) || row.pack.id.contains(q, true) || row.pack.type.contains(q, true) || row.pack.publisher.contains(q, true) || row.pack.sourceLabel().contains(q, true)
-            }
             if (list.isEmpty()) {
                 item {
                     Column(Modifier.fillMaxWidth().padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -170,21 +224,38 @@ fun ModulesScreen(onBack: () -> Unit) {
             } else if (shown.isEmpty()) {
                 item { HairlineCard { Text("No modules match \"$query\".", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant) } }
             } else {
-                items(shown, key = { it.pack.folderName }) { row ->
-                    val on = row.pack.folderName !in disabled
-                    ModuleRow(
-                        row = row,
-                        enabled = on,
-                        exporting = exporting == row.pack.folderName,
-                        onToggle = {
-                            val next = !on
-                            store.setEnabled(row.pack.folderName, next)
-                            disabled = store.disabled()
-                            revision++
-                        },
-                        onExport = { export(row) },
-                        onDelete = { pendingDelete = row }
-                    )
+                groups.forEach { (group, itemsInGroup) ->
+                    val isExpanded = expandedGroups[group] ?: true
+                    item(key = "group:$group") {
+                        HairlineCard(onClick = { expandedGroups[group] = !isExpanded }, padding = 14.dp) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(group, style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+                                    Text("${itemsInGroup.size} module${if (itemsInGroup.size == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                                }
+                                Text(if (isExpanded) "Hide" else "Show", style = MaterialTheme.typography.labelLarge, color = cs.primary)
+                            }
+                        }
+                    }
+                    if (isExpanded) {
+                        items(itemsInGroup, key = { it.pack.folderName }) { row ->
+                            val on = row.pack.folderName !in disabled
+                            ModuleRow(
+                                row = row,
+                                enabled = on,
+                                exporting = exporting == row.pack.folderName,
+                                onToggle = {
+                                    val next = !on
+                                    store.setEnabled(row.pack.folderName, next)
+                                    disabled = store.disabled()
+                                    revision++
+                                },
+                                onExportShare = { exportShare(row) },
+                                onExportSave = { exportSave(row) },
+                                onDelete = { pendingDelete = row }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -192,7 +263,7 @@ fun ModulesScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun ModuleRow(row: CatalogRow, enabled: Boolean, exporting: Boolean, onToggle: () -> Unit, onExport: () -> Unit, onDelete: () -> Unit) {
+private fun ModuleRow(row: CatalogRow, enabled: Boolean, exporting: Boolean, onToggle: () -> Unit, onExportShare: () -> Unit, onExportSave: () -> Unit, onDelete: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val tone = when (row.kind) {
         PackKind.QBank -> Tone.Teal
@@ -232,9 +303,12 @@ private fun ModuleRow(row: CatalogRow, enabled: Boolean, exporting: Boolean, onT
                     maxLines = 1,
                 )
             }
-            IconButton(onClick = onExport, enabled = !exporting) {
+            IconButton(onClick = onExportSave, enabled = !exporting) {
+                Icon(Icons.Rounded.SaveAlt, contentDescription = "Save module to folder", tint = cs.primary)
+            }
+            IconButton(onClick = onExportShare, enabled = !exporting) {
                 if (exporting) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                else Icon(Icons.Rounded.Share, contentDescription = "Export/share module", tint = cs.primary)
+                else Icon(Icons.Rounded.Share, contentDescription = "Share module", tint = cs.primary)
             }
             IconButton(onClick = onDelete) {
                 Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete module", tint = cs.error.copy(alpha = 0.85f))

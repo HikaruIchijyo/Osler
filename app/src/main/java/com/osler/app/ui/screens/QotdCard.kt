@@ -148,16 +148,28 @@ fun QotdCard(
         is QotdUiState.Ready -> {
             val qotd = finalState.qotd
             if (StudyInsights.isQotdAnswered(settings, today)) {
-                HairlineCard {
+                HairlineCard(onClick = {
+                    scope.launch {
+                        val latest = store.settings.first()
+                        val currentDay = StudyInsights.todayEpochDay()
+                        val alreadySavedToday = latest.qotdDateEpochDay == currentDay &&
+                            latest.qotdPack == qotd.folder &&
+                            latest.qotdQuestionId == qotd.questionId
+                        if (!alreadySavedToday) {
+                            store.update(latest.copy(qotdDateEpochDay = currentDay, qotdPack = qotd.folder, qotdQuestionId = qotd.questionId))
+                        }
+                        onStart(qotd.folder, listOf(qotd.questionId), "Question of the day")
+                    }
+                }) {
                     Text("Question of the Day", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                     Text(
                         "Answered today · Streak ${settings.qotdStreak}",
                         Modifier.padding(top = 2.dp),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.primary,
                     )
                     Text(
-                        qotd.label,
+                        "Come back tomorrow for a new question. Tap to review today's question.",
                         Modifier.padding(top = 6.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -182,7 +194,7 @@ fun QotdCard(
                             )
                         )
                     }
-                    onStart(qotd.folder, listOf(qotd.questionId), qotd.bankTitle)
+                    onStart(qotd.folder, listOf(qotd.questionId), "Question of the day")
                 }
             }) {
                 Text("Question of the Day", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)

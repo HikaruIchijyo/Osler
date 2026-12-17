@@ -3,6 +3,24 @@
 Notable changes to Osler, newest first. Versions follow [Semantic Versioning](https://semver.org/);
 the format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.3.2] — 2026-12-17
+
+### Added
+
+- **Module management tools.** Modules screen now has search, collapsible family groups (same parent/group shown together), and per-module actions to share an export ZIP or save it to a chosen folder.
+- **Logs shortcut in More.** More now includes a Logs entry that opens the in-app logs screen directly.
+
+### Changed
+
+- **Question of the Day flow.** Answered-today QOTD opens the day’s question for review and clearly says to come back tomorrow for a new one; QOTD review sessions are labeled as Question of the day.
+
+### Fixed
+
+- **Exam plan save UX.** Saving/clearing an exam plan now shows progress/feedback, prevents duplicate taps while saving, logs failures, and returns after a successful save/clear.
+- **QOTD result noise.** NBME-style estimate is hidden for Question of the Day / very small sessions where it is not meaningful.
+- **Layout spacing/width regressions.** Home QOTD card padding matches other home cards; Clinical and Study list rows have spacing so item cards no longer appear merged.
+- **Import conflict message.** Removed duplicate conflict copy and kept one clear instruction when import pauses for a conflict choice.
+
 ## [1.3.0] — 2026-12-16
 
 ### Added

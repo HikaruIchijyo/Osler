@@ -146,12 +146,19 @@ fun TypeChip(text: String) = Surface(shape = MaterialTheme.shapes.extraSmall, bo
 
 // ---------- Buttons ----------
 @Composable
-fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, filled: Boolean = true, tonal: Boolean = false, height: Dp = 52.dp) {
+fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, filled: Boolean = true, tonal: Boolean = false, height: Dp = 52.dp, enabled: Boolean = true) {
     val cs = MaterialTheme.colorScheme
     val (bg, fg) = when { tonal -> cs.primaryContainer to cs.onPrimaryContainer; filled -> cs.primary to cs.onPrimary; else -> Color.Transparent to cs.onSurface }
     val haptic = rememberHaptic()
-    Surface({ haptic(Tick.Select); onClick() }, modifier.height(height), shape = btnShape(16.dp), color = bg, contentColor = fg,
-        border = if (filled || tonal) null else BorderStroke(1.dp, cs.outlineVariant)) {
+    Surface(
+        onClick = { if (enabled) { haptic(Tick.Select); onClick() } },
+        modifier = modifier.height(height),
+        enabled = enabled,
+        shape = btnShape(16.dp),
+        color = if (enabled) bg else bg.copy(alpha = 0.5f),
+        contentColor = if (enabled) fg else fg.copy(alpha = 0.7f),
+        border = if (filled || tonal) null else BorderStroke(1.dp, cs.outlineVariant)
+    ) {
         Box(Modifier.padding(horizontal = 24.dp), Alignment.Center) { Text(text, style = MaterialTheme.typography.titleMedium) }
     }
 }

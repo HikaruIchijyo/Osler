@@ -271,8 +271,14 @@ fun ExamPlanScreen(
                 }
             }
 
+            var saving by remember { mutableStateOf(false) }
+            var savedMsg by remember { mutableStateOf<String?>(null) }
+            if (savedMsg != null) {
+                Text(savedMsg!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PillButton("Save plan", {
+                PillButton(if (saving) "Saving…" else "Save plan", {
+                    if (saving) return@PillButton
                     val d = runCatching { if (date.isBlank()) -1L else LocalDate.parse(date.trim()).toEpochDay() }.getOrDefault(-1L)
                     val next = settings.copy(
                         examName = name.trim(),
@@ -281,16 +287,28 @@ fun ExamPlanScreen(
                         examBankFolders = selectedBanks.joinToString(","),
                         examTemplate = template,
                     )
+                    saving = true
                     scope.launch {
-                        store.update(next)
-                        AppLog.i("ExamPlan", "Saved exam plan", "name=${next.examName} date=${next.examDateEpochDay} target=${next.examQuestionsTarget} banks=${selectedBanks.size}/${allBanks.size} template=$template")
+                        runCatching { store.update(next) }
+                            .onSuccess {
+                                AppLog.i("ExamPlan", "Saved exam plan", "name=${next.examName} date=${next.examDateEpochDay} target=${next.examQuestionsTarget} banks=${selectedBanks.size}/${allBanks.size} template=$template")
+                                savedMsg = "Exam plan saved."
+                                onBack()
+                            }
+                            .onFailure {
+                                AppLog.e("ExamPlan", "Save failed", it.message ?: "unknown", it)
+                                savedMsg = "Could not save plan: ${it.message}"
+                                saving = false
+                            }
                     }
-                })
-                TextButton(onClick = {
+                }, enabled = !saving)
+                TextButton(enabled = !saving, onClick = {
                     name = ""; date = ""; target = ""; selectedBanks = emptySet(); template = "custom"
+                    saving = true
                     scope.launch {
-                        store.update(settings.copy(examName = "", examDateEpochDay = -1L, examQuestionsTarget = 0, examBankFolders = "", examTemplate = ""))
-                        AppLog.i("ExamPlan", "Cleared exam plan")
+                        runCatching { store.update(settings.copy(examName = "", examDateEpochDay = -1L, examQuestionsTarget = 0, examBankFolders = "", examTemplate = "")) }
+                            .onSuccess { AppLog.i("ExamPlan", "Cleared exam plan"); savedMsg = "Exam plan cleared."; onBack() }
+                            .onFailure { AppLog.e("ExamPlan", "Clear failed", it.message ?: "unknown", it); savedMsg = "Could not clear plan."; saving = false }
                     }
                 }) { Text("Clear") }
             }

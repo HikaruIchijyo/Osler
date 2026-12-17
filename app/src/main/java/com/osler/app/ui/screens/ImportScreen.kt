@@ -432,16 +432,7 @@ private fun Done(
         )
         if (already.isNotEmpty() || familyChoices.isNotEmpty()) {
             Text(
-                "Import can finish quickly — that is normal. Osler checked the pack, detected the conflict, and paused before placing it. Tap a choice below; remaining selected files will continue after your choice.",
-                Modifier.padding(top = 8.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        }
-        if (already.isNotEmpty() || familyChoices.isNotEmpty()) {
-            Text(
-                "Fast import is normal — Osler checks the pack, detects the conflict, and stops before placing it. Your choice decides the final location.",
+                "Fast import is normal — Osler checked the pack, detected the conflict, and paused before placing it. Choose below; remaining selected files will continue after your choice.",
                 Modifier.padding(top = 8.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,

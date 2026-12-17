@@ -22,9 +22,21 @@ fun QotdScreen(onBack: () -> Unit, onStart: (String, List<Int>, String) -> Unit)
     val store = remember { SettingsStore(context) }
     val settings by store.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
     val today = StudyInsights.todayEpochDay()
+    val answeredToday = StudyInsights.isQotdAnswered(settings, today)
     Column(Modifier.fillMaxSize()) {
         BackBar("Question of the day", onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (answeredToday) {
+                HairlineCard {
+                    Text("You've done today's question", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        "Come back tomorrow for a new one. You can still review today's question below.",
+                        Modifier.padding(top = 4.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             QotdCard(onStart = onStart)
             HairlineCard {
                 Text("How it works", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
@@ -35,7 +47,7 @@ fun QotdScreen(onBack: () -> Unit, onStart: (String, List<Int>, String) -> Unit)
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    "Answered today: ${if (StudyInsights.isQotdAnswered(settings, today)) "yes" else "not yet"} · Streak: ${settings.qotdStreak}",
+                    "Answered today: ${if (answeredToday) "yes" else "not yet"} · Streak: ${settings.qotdStreak}",
                     Modifier.padding(top = 8.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,

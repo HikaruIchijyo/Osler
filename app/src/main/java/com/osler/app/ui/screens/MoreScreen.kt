@@ -23,6 +23,7 @@ fun MoreScreen(
     onSettings: () -> Unit,
     onModules: () -> Unit,
     onImport: () -> Unit,
+    onLogs: () -> Unit,
 ) {
     val browse = listOf(
         HubEntry("clinical", "Clinical", "Diagnosis, drugs and reference libraries", Icons.Rounded.MedicalInformation, Tone.Teal),
@@ -33,6 +34,7 @@ fun MoreScreen(
         HubEntry("import", "Import packs", "Add one or several .zip packs at once", Icons.Rounded.FileDownload, Tone.Teal),
     )
     val app = listOf(
+        HubEntry("logs", "Logs", "App diagnostics and errors", Icons.Rounded.Description, Tone.Slate),
         HubEntry("settings", "Settings", "Appearance, navigation, study data", Icons.Rounded.Settings, Tone.Green),
     )
     TopLevelScreen("More", subtitle = "Clinical, study and app") {
@@ -56,7 +58,12 @@ fun MoreScreen(
         }
         item { SectionLabel("App", Modifier.padding(top = 12.dp)) }
         item {
-            HubGrid(app) { e -> if (e.key == "settings") onSettings() }
+            HubGrid(app) { e ->
+                when (e.key) {
+                    "logs" -> onLogs()
+                    "settings" -> onSettings()
+                }
+            }
         }
         item {
             Text(

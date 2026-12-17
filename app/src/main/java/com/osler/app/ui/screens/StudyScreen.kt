@@ -34,7 +34,10 @@ fun StudyScreen(
     }
     TopLevelScreen("Study", subtitle = "Practice, track and review") {
         item {
-            androidx.compose.foundation.layout.Column(Modifier.padding(top = 2.dp)) {
+            androidx.compose.foundation.layout.Column(
+                Modifier.padding(top = 2.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+            ) {
                 entries.forEach { e ->
                     CompactNavRow(e.title, e.meta, e.icon, e.tone) {
                         when (e.key) {

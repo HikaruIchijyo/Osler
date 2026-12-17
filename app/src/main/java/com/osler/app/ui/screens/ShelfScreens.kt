@@ -139,7 +139,7 @@ fun ShelfScreen(
             val context = androidx.compose.ui.platform.LocalContext.current
             val store = remember { com.osler.app.data.SettingsStore(context) }
             val settings by store.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
-            if (settings.qotdEnabled) QotdCard(onStart = onQotd)
+            if (settings.qotdEnabled) Box(Modifier.padding(horizontal = 24.dp)) { QotdCard(onStart = onQotd) }
         }
         item { SectionHeader("Continue", Modifier.padding(top = 8.dp)) }
         items2(rows.sortedByDescending { it.done }.take(4)) { i, p ->
@@ -212,7 +212,7 @@ private fun StreamHome(
             val context = androidx.compose.ui.platform.LocalContext.current
             val store = remember { com.osler.app.data.SettingsStore(context) }
             val settings by store.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
-            if (settings.qotdEnabled) QotdCard(onStart = onQotd)
+            if (settings.qotdEnabled) Box(Modifier.padding(horizontal = 24.dp)) { QotdCard(onStart = onQotd) }
         }
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {

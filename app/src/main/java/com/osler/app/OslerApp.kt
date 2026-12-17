@@ -285,6 +285,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onSettings = { nav.navigate(Routes.Settings) },
                             onModules = { nav.navigate(Routes.Modules) },
                             onImport = { nav.navigate(Routes.Import) },
+                            onLogs = { nav.navigate(Routes.Logs) },
                         )
                     }
                     composable(TopDest.Clinical.route) {
