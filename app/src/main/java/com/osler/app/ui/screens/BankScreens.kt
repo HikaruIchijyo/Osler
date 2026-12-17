@@ -56,6 +56,7 @@ import com.osler.app.data.AnkiExport
 import com.osler.app.data.CatalogRow
 import com.osler.app.data.PackCatalog
 import com.osler.app.data.PackInfo
+import com.osler.app.data.PackKind
 import com.osler.app.data.PdfExport
 import com.osler.app.data.ProgressStore
 import com.osler.app.data.PackRepository
@@ -82,6 +83,7 @@ fun QBankScreen(
     onOpen: (String) -> Unit,
     onReview: () -> Unit = {},
     compact: Boolean = false,
+    onProgress: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -130,11 +132,8 @@ fun QBankScreen(
         } else {
             item { BankTotals(list.size, total, done, list.sumOf { it.correct }) }
         }
-        val navController = rememberNavController()
         item {
-            HairlineCard(
-                onClick = { navController.navigate(Routes.Progress) { launchSingleTop = true } }
-            ) {
+            HairlineCard(onClick = onProgress) {
                 Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
                     Text("${list.sumOf { it.correct }} correct", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
                     Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {

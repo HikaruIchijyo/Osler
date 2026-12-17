@@ -6,9 +6,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.osler.app.ui.components.OslerIcons as Icons
 import com.osler.app.data.AppLog
 import com.osler.app.data.PackCatalog
 import com.osler.app.data.PackKind
@@ -55,6 +57,9 @@ fun ExamPlanScreen(
     var template by remember(settings.examTemplate) { mutableStateOf(settings.examTemplate.ifBlank { "custom" }) }
     var selectedBanks by remember(settings.examBankFolders) { mutableStateOf(StudyInsights.selectedExamBankFolders(settings)) }
     var showDatePicker by remember { mutableStateOf(false) }
+    // Saved plan summary expands on tap; the setup form below stays the editor.
+    var showPlanDetails by remember { mutableStateOf(false) }
+    val hasSavedPlan = settings.examDateEpochDay > 0 || settings.examQuestionsTarget > 0
     val datePickerState = rememberDatePickerState(
         initialSelectedDateMillis = settings.examDateEpochDay.takeIf { it > 0 }?.let { LocalDate.ofEpochDay(it).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli() }
     )
@@ -109,29 +114,6 @@ fun ExamPlanScreen(
 
     Column(Modifier.fillMaxSize()) {
         BackBar("Exam plan", onBack)
-        // Saved plan card: show when a plan exists, tappable to view details
-        val hasPlan = settings.examDateEpochDay > 0 || settings.examQuestionsTarget > 0
-        if (hasPlan) {
-            HairlineCard(
-                onClick = { /* plan details shown in bottom sheet or navigate */ }
-            ) {
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                    Text("Exam plan", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                    Text(name.ifBlank { "New plan" }, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                    Text(StudyInsights.countdownLabel(daysLeft), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                    Text("${answered} of ${scopedTotal} answered · ${scopedTotal - answered} remaining", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-        // Button to create a new exam plan
-        HairlineCard(
-            onClick = { name = ""; date = ""; target = ""; template = "custom"; selectedBanks = emptyList(); showDatePicker = true }
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("New exam plan", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                Icon(Icons.Rounded.Add, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-            }
-        }
         Column(
             Modifier
                 .fillMaxSize()
@@ -139,8 +121,16 @@ fun ExamPlanScreen(
                 .padding(horizontal = 20.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            HairlineCard {
-                Text("Current exam plan", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+            HairlineCard(onClick = { if (hasSavedPlan) showPlanDetails = !showPlanDetails }) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Current exam plan", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                    if (hasSavedPlan) Icon(
+                        if (showPlanDetails) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        if (showPlanDetails) "Hide plan details" else "Show plan details",
+                        Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 if (preview == null) {
                     Text(
                         "No exam plan saved yet.",
@@ -162,6 +152,16 @@ fun ExamPlanScreen(
                     }
                     if (selectedBanks.isNotEmpty()) {
                         Text("Banks selected: ${selectedBanks.size}", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (showPlanDetails) {
+                        Text("Template: ${EXAM_TEMPLATES.firstOrNull { it.key == template }?.label ?: template}", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Edit the fields below and save, or start a new plan.", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            TextButton(onClick = {
+                                name = ""; date = ""; target = ""; template = "custom"; selectedBanks = emptySet()
+                                showPlanDetails = false
+                            }) { Text("New plan") }
+                        }
                     }
                 }
             }

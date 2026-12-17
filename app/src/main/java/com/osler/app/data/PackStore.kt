@@ -143,17 +143,19 @@ class PackStore(context: Context) {
     }
 
     /**
-     * Exports an installed pack as a MingMing/Osler-compatible zip in cache/shared.
-     * The manifest is written as a superset (id/resourceId, title/displayName, etc.) so
-     * either importer can read it. The DB/content files are copied unchanged.
+     * Exports an installed pack as a zip in cache/shared. [mingmingStyle] writes MingMing's own
+     * canonical manifest schema (required fields only, resourceId equal to the zip folder);
+     * otherwise the manifest is Osler's superset (id/resourceId, title/displayName, etc.).
+     * The DB/content files are copied unchanged either way.
      */
-    fun exportZip(pack: PackInfo): File {
+    fun exportZip(pack: PackInfo, mingmingStyle: Boolean = false): File {
         val dir = File(root, pack.folderName)
         val rootPath = root.canonicalPath
         val dirPath = runCatching { dir.canonicalPath }.getOrNull() ?: error("Pack folder missing")
         if (!dir.isDirectory || !dirPath.startsWith(rootPath + File.separator)) error("Pack folder missing")
         val outDir = File(appContext.cacheDir, "shared/exports").apply { mkdirs() }
-        val out = File(outDir, sanitize(pack.id.ifBlank { pack.folderName }).ifBlank { "pack" } + "-osler-export.zip")
+        val folder = sanitize(pack.id.ifBlank { pack.folderName }).ifBlank { "pack" }
+        val out = File(outDir, folder + if (mingmingStyle) "-mingming.zip" else "-osler-export.zip")
         if (out.exists()) out.delete()
         val manifestObj = runCatching {
             json.parseToJsonElement(File(dir, "manifest.json").readText()).jsonObject.toMutableMap()
@@ -179,36 +181,59 @@ class PackStore(context: Context) {
             "flashcard" -> "flashcard"
             else -> "qbank"
         }
-        putStr("id", pack.id)
-        putStr("resourceId", pack.id)
-        putStr("title", pack.title)
-        putStr("displayName", pack.title.ifBlank { pack.id })
-        putStr("name", pack.title)
-        putStr("type", mmType)
-        putStr("version", pack.version.ifBlank { "1.0" })
-        putStr("primaryDb", db)
-        putStr("db", db)
-        putStr("database", db)
-        putStr("publisher", pack.publisher.ifBlank { pack.source.ifBlank { "Osler" } })
-        putStr("source", pack.source)
-        putStr("description", pack.description)
-        if (existingStr("packagedAt").isBlank()) putStr("packagedAt", pack.installedAt.ifBlank { "1" })
-        if (!manifestObj.containsKey("installed_at")) putStr("installed_at", pack.installedAt)
-        // MUST be a JSON number — a string "1" fails MingMing's schema check.
-        manifestObj["manifestVersion"] = kotlinx.serialization.json.JsonPrimitive(1)
-        manifestObj["adapter"] = kotlinx.serialization.json.JsonPrimitive(mmAdapter)
         val fileNames = files.map { it.name }
-        if (db.isNotBlank() && db !in fileNames) {
-            // keep manifest honest; actual file may still be discovered by dbName scan
-        }
-        manifestObj["files"] = kotlinx.serialization.json.JsonArray((fileNames).map { kotlinx.serialization.json.JsonPrimitive(it) })
         val totalBytes = files.sumOf { it.length() }
-        manifestObj["sizeBytes"] = kotlinx.serialization.json.JsonPrimitive(totalBytes)
         val tags = pack.tags.filter { it.isNotBlank() }.ifEmpty { listOf(mmType) }
-        manifestObj["tags"] = kotlinx.serialization.json.JsonArray(tags.map { kotlinx.serialization.json.JsonPrimitive(it) })
+        val publisher = pack.publisher.ifBlank { pack.source.ifBlank { "Osler" } }
+        val version = pack.version.ifBlank { "1.0" }
+        val packagedAt = existingStr("packagedAt").ifBlank { pack.installedAt.ifBlank { "1" } }
+        // primaryDb must name a real file in the zip: MingMing rejects a manifest that points
+        // at a missing DB, and a blank one makes the imported bank show no questions.
+        val primaryDb = db.takeIf { it.isNotBlank() && it in fileNames }
+        if (mingmingStyle && primaryDb == null) {
+            error("This pack has no database file, so it can't be saved in Mingming style.")
+        }
+        if (mingmingStyle) {
+            // MingMing's own schema: exactly its required fields, no Osler extras.
+            manifestObj.clear()
+            manifestObj["manifestVersion"] = kotlinx.serialization.json.JsonPrimitive(1)
+            manifestObj["resourceId"] = kotlinx.serialization.json.JsonPrimitive(folder)
+            manifestObj["displayName"] = kotlinx.serialization.json.JsonPrimitive(pack.title.ifBlank { folder })
+            manifestObj["type"] = kotlinx.serialization.json.JsonPrimitive(mmType)
+            manifestObj["publisher"] = kotlinx.serialization.json.JsonPrimitive(publisher)
+            manifestObj["adapter"] = kotlinx.serialization.json.JsonPrimitive(mmAdapter)
+            manifestObj["version"] = kotlinx.serialization.json.JsonPrimitive(version)
+            manifestObj["packagedAt"] = kotlinx.serialization.json.JsonPrimitive(packagedAt)
+            manifestObj["sizeBytes"] = kotlinx.serialization.json.JsonPrimitive(totalBytes)
+            manifestObj["tags"] = kotlinx.serialization.json.JsonArray(tags.map { kotlinx.serialization.json.JsonPrimitive(it) })
+            manifestObj["primaryDb"] = kotlinx.serialization.json.JsonPrimitive(primaryDb!!)
+            if (pack.description.isNotBlank()) manifestObj["description"] = kotlinx.serialization.json.JsonPrimitive(pack.description)
+            if (pack.source.isNotBlank()) manifestObj["source"] = kotlinx.serialization.json.JsonPrimitive(pack.source)
+        } else {
+            putStr("id", pack.id)
+            putStr("resourceId", folder)
+            putStr("title", pack.title)
+            putStr("displayName", pack.title.ifBlank { pack.id })
+            putStr("name", pack.title)
+            putStr("type", mmType)
+            putStr("version", version)
+            if (primaryDb != null) putStr("primaryDb", primaryDb)
+            putStr("db", db)
+            putStr("database", db)
+            putStr("publisher", publisher)
+            putStr("source", pack.source)
+            putStr("description", pack.description)
+            putStr("packagedAt", packagedAt)
+            if (!manifestObj.containsKey("installed_at")) putStr("installed_at", pack.installedAt)
+            // MUST be a JSON number — a string "1" fails MingMing's schema check.
+            manifestObj["manifestVersion"] = kotlinx.serialization.json.JsonPrimitive(1)
+            manifestObj["adapter"] = kotlinx.serialization.json.JsonPrimitive(mmAdapter)
+            manifestObj["files"] = kotlinx.serialization.json.JsonArray((fileNames).map { kotlinx.serialization.json.JsonPrimitive(it) })
+            manifestObj["sizeBytes"] = kotlinx.serialization.json.JsonPrimitive(totalBytes)
+            manifestObj["tags"] = kotlinx.serialization.json.JsonArray(tags.map { kotlinx.serialization.json.JsonPrimitive(it) })
+        }
 
         java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(FileOutputStream(out))).use { zos ->
-            val folder = sanitize(pack.id.ifBlank { pack.folderName }).ifBlank { "pack" }
             fun entry(name: String, bytes: ByteArray) {
                 val e = java.util.zip.ZipEntry("$folder/$name")
                 e.time = 0L

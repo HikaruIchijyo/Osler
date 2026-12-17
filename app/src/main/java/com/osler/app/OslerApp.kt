@@ -215,6 +215,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             { folder -> nav.navigate("bank/$folder") },
                             onReview = { nav.navigate("review/0") },
                             compact = settings.qbankStyle == 1,
+                            onProgress = { nav.navigate(Routes.Progress) },
                         )
                     }
                     composable(Routes.Bank) { entry ->

@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.3.5] — 2026-12-17
+
+### Added
+
+- **Progress card in QBank.** The Question bank tab shows a compact progress card (correct, answered, to review, due now); tapping it opens the full Progress screen.
+- **Two save formats.** Saving a module now asks whether to save an Osler pack or a Mingming-style pack. Mingming style writes MingMing's own manifest schema (required fields only, `resourceId` equal to the zip folder, a real `primaryDb`), so it imports cleanly there.
+- **Exam plan details.** The saved exam plan card on the Exam plan screen is tappable to show or hide its details, with a New plan action to start a fresh plan.
+
+### Changed
+
+- **Progress entries open their bank.** Weakest-subject, Comeback and Suspended entries in Progress are tappable and open that pack's bank directly. The per-question Suspend/Resume text buttons were removed from those rows.
+- **QBank organizer parents.** Only QBank packs form parent families in the bank organizer; flashcard and library packs no longer appear as group parents.
+
+### Fixed
+
+- **Mingming-style exports missing questions.** Exports now set `resourceId` to the zip's top-level folder and only declare a `primaryDb` that is actually inside the archive, so MingMing can find the questions database.
+
 ## [1.3.4] — 2026-12-17
 
 ### Fixed

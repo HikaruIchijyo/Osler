@@ -100,40 +100,31 @@ fun ModulesScreen(onBack: () -> Unit) {
         }
     }
 
+    // Save asks which format first; the choice is shown as a dialog in the tree below.
+    var saveFormatFor by remember { mutableStateOf<CatalogRow?>(null) }
+
     fun exportSave(row: CatalogRow) {
         if (exporting != null) return
-        exporting = row.pack.folderName
-        // Show choice dialog: Osler pack or Mingming style
-        showExportFormatChoice(row)
+        saveFormatFor = row
     }
 
-    private fun showExportFormatChoice(row: CatalogRow) {
-        AlertDialog(
-            onDismissRequest = { exporting = null },
-            title = { Text("Save format") },
-            text = { Text("Choose the export format for ${row.pack.title}:") },
-            confirmButton = {
-                TextButton(onClick = {
-                    // Save as Osler pack (current behavior)
-                    val file = withContext(Dispatchers.IO) { packStore.exportZip(row.pack) }
-                    pendingSaveFile.value = file
-                    saveLauncher.launch(file.name)
-                    notice = "Choose where to save ${row.pack.title}."
-                    exporting = null
-                }) { Text("Osler pack") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    // Save as Mingming style (same zip, MingMing-valid manifest)
-                    val file = withContext(Dispatchers.IO) { packStore.exportZip(row.pack) }
-                    pendingSaveFile.value = file
-                    // Rename to indicate MingMing style so user knows
-                    saveLauncher.launch(file.name)
-                    notice = "Saved as Mingming style: ${row.pack.title}."
-                    exporting = null
-                }) { Text("Mingming style") }
+    fun startSave(row: CatalogRow, mingmingStyle: Boolean) {
+        saveFormatFor = null
+        if (exporting != null) return
+        exporting = row.pack.folderName
+        scope.launch {
+            runCatching {
+                val file = withContext(Dispatchers.IO) { packStore.exportZip(row.pack, mingmingStyle = mingmingStyle) }
+                pendingSaveFile.value = file
+                saveLauncher.launch(file.name)
+                notice = if (mingmingStyle) "Choose where to save Mingming-style ${row.pack.title}." else "Choose where to save ${row.pack.title}."
+            }.onFailure {
+                AppLog.e("Modules", "Export for save failed", row.pack.folderName, it)
+                notice = "Export failed: ${it.message ?: "unknown error"}"
+                pendingSaveFile.value = null
+                exporting = null
             }
-        )
+        }
     }
 
     LaunchedEffect(revision) {
@@ -178,6 +169,16 @@ fun ModulesScreen(onBack: () -> Unit) {
                 }) { Text("Delete", color = cs.error) }
             },
             dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } }
+        )
+    }
+
+    saveFormatFor?.let { row ->
+        AlertDialog(
+            onDismissRequest = { saveFormatFor = null },
+            title = { Text("Save format") },
+            text = { Text("Choose the export format for ${row.pack.title}:") },
+            confirmButton = { TextButton(onClick = { startSave(row, mingmingStyle = false) }) { Text("Osler pack") } },
+            dismissButton = { TextButton(onClick = { startSave(row, mingmingStyle = true) }) { Text("Mingming style") } },
         )
     }
 
