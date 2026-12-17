@@ -435,3 +435,25 @@ fun HubTile(entry: HubEntry, modifier: Modifier = Modifier, onOpen: (HubEntry) -
         )
     }
 }
+
+/** Compact list row used by Study/Clinical hubs (no grid). */
+@Composable
+fun CompactNavRow(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    tone: Tone,
+    onClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    HairlineCard(Modifier.fillMaxWidth(), onClick = onClick, padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            IconChip(icon, tone, size = 40.dp, radius = 14.dp)
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(Icons.Rounded.ChevronRight, null, tint = cs.onSurfaceVariant)
+        }
+    }
+}

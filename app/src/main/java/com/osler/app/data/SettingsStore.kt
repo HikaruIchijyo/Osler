@@ -40,12 +40,16 @@ class SettingsStore(context: Context) {
         val examName = stringPreferencesKey("exam_name")
         val examDateEpochDay = longPreferencesKey("exam_date_epoch_day")
         val examQuestionsTarget = intPreferencesKey("exam_questions_target")
+        val qotdEnabled = booleanPreferencesKey("qotd_enabled")
         val qotdDateEpochDay = longPreferencesKey("qotd_date_epoch_day")
         val qotdPack = stringPreferencesKey("qotd_pack")
         val qotdQuestionId = intPreferencesKey("qotd_question_id")
         val qotdStreak = intPreferencesKey("qotd_streak")
         val qotdLastAnsweredEpochDay = longPreferencesKey("qotd_last_answered_epoch_day")
         val qotdLastCorrect = booleanPreferencesKey("qotd_last_correct")
+        val examBankFolders = stringPreferencesKey("exam_bank_folders")
+        val examTemplate = stringPreferencesKey("exam_template")
+        val debugLogging = booleanPreferencesKey("debug_logging")
     }
 
     val settings: Flow<AppSettings> = app.settingsDataStore.data
@@ -70,12 +74,16 @@ class SettingsStore(context: Context) {
                 examName = p[Keys.examName] ?: "",
                 examDateEpochDay = p[Keys.examDateEpochDay] ?: -1L,
                 examQuestionsTarget = (p[Keys.examQuestionsTarget] ?: 0).coerceAtLeast(0),
+                qotdEnabled = p[Keys.qotdEnabled] ?: true,
                 qotdDateEpochDay = p[Keys.qotdDateEpochDay] ?: -1L,
                 qotdPack = p[Keys.qotdPack] ?: "",
                 qotdQuestionId = p[Keys.qotdQuestionId] ?: -1,
                 qotdStreak = (p[Keys.qotdStreak] ?: 0).coerceAtLeast(0),
                 qotdLastAnsweredEpochDay = p[Keys.qotdLastAnsweredEpochDay] ?: -1L,
                 qotdLastCorrect = p[Keys.qotdLastCorrect] ?: false,
+                examBankFolders = p[Keys.examBankFolders] ?: "",
+                examTemplate = p[Keys.examTemplate] ?: "",
+                debugLogging = p[Keys.debugLogging] ?: false,
             )
         }
 
@@ -99,12 +107,16 @@ class SettingsStore(context: Context) {
             p[Keys.examName] = settings.examName
             p[Keys.examDateEpochDay] = settings.examDateEpochDay
             p[Keys.examQuestionsTarget] = settings.examQuestionsTarget.coerceAtLeast(0)
+            p[Keys.qotdEnabled] = settings.qotdEnabled
             p[Keys.qotdDateEpochDay] = settings.qotdDateEpochDay
             p[Keys.qotdPack] = settings.qotdPack
             p[Keys.qotdQuestionId] = settings.qotdQuestionId
             p[Keys.qotdStreak] = settings.qotdStreak.coerceAtLeast(0)
             p[Keys.qotdLastAnsweredEpochDay] = settings.qotdLastAnsweredEpochDay
             p[Keys.qotdLastCorrect] = settings.qotdLastCorrect
+            p[Keys.examBankFolders] = settings.examBankFolders
+            p[Keys.examTemplate] = settings.examTemplate
+            p[Keys.debugLogging] = settings.debugLogging
         }
     }
 }

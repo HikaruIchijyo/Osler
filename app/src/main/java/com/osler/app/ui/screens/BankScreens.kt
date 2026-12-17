@@ -128,6 +128,7 @@ fun QBankScreen(
         }
         item { ReviewCard(review.values.sum(), onReview, "across your banks", Modifier.padding(top = 2.dp)) }
         item { BankSearch(query, { query = it }, Modifier.padding(top = 2.dp)) }
+        item { Text("Tip: open a module for actions like reattempt/export. Manage installed modules from Settings > Modules.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
         if (filtered.isEmpty()) {
             item {
                 Text(

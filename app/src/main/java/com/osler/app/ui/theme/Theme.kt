@@ -54,12 +54,18 @@ data class AppSettings(
     val examDateEpochDay: Long = -1L,
     val examQuestionsTarget: Int = 0,
     /** Question of the Day local state (deterministic per local day; streak counts answered days). */
+    val qotdEnabled: Boolean = true,
     val qotdDateEpochDay: Long = -1L,
     val qotdPack: String = "",
     val qotdQuestionId: Int = -1,
     val qotdStreak: Int = 0,
     val qotdLastAnsweredEpochDay: Long = -1L,
     val qotdLastCorrect: Boolean = false,
+    /** Exam plan selected qbank folder names (CSV). Empty means all qbank packs. */
+    val examBankFolders: String = "",
+    val examTemplate: String = "",
+    /** In-app diagnostics. Debug entries are recorded only when enabled. */
+    val debugLogging: Boolean = false,
 )
 
 @Immutable

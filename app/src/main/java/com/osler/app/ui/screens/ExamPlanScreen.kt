@@ -9,21 +9,37 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.osler.app.data.AppLog
 import com.osler.app.data.PackCatalog
+import com.osler.app.data.PackKind
 import com.osler.app.data.ProgressStore
 import com.osler.app.data.SettingsStore
 import com.osler.app.data.StudyInsights
 import com.osler.app.ui.components.HairlineCard
+import com.osler.app.ui.components.BackBar
 import com.osler.app.ui.components.PillButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 
-/**
- * Exam plan editor: name, target date (yyyy-MM-dd) and target question count, plus the live
- * status (countdown, remaining questions and pace).
- */
+private data class ExamTemplate(val key: String, val label: String, val defaultQuestions: Int)
+
+private val EXAM_TEMPLATES = listOf(
+    ExamTemplate("fcps_part1", "FCPS Part 1", 5000),
+    ExamTemplate("fcps_part2", "FCPS Part 2", 3000),
+    ExamTemplate("mdcat", "MDCAT", 2000),
+    ExamTemplate("mbbs_prof", "MBBS Prof", 2500),
+    ExamTemplate("usmle_step1", "USMLE Step 1", 3500),
+    ExamTemplate("usmle_step2", "USMLE Step 2 CK", 3000),
+    ExamTemplate("plab", "PLAB", 1800),
+    ExamTemplate("nle", "NLE", 2000),
+    ExamTemplate("custom", "Custom", 0),
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExamPlanScreen(
     onBack: () -> Unit,
@@ -32,142 +48,254 @@ fun ExamPlanScreen(
     val store = remember { SettingsStore(context) }
     val settings by store.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
     val scope = rememberCoroutineScope()
-    var name by remember(settings) { mutableStateOf(settings.examName) }
-    var dateText by remember(settings) {
-        mutableStateOf(
-            if (settings.examDateEpochDay > 0) runCatching { LocalDate.ofEpochDay(settings.examDateEpochDay).toString() }.getOrDefault("")
-            else ""
-        )
+    var name by remember(settings.examName) { mutableStateOf(settings.examName) }
+    var date by remember(settings.examDateEpochDay) {
+        mutableStateOf(settings.examDateEpochDay.takeIf { it > 0 }?.let { LocalDate.ofEpochDay(it).toString() } ?: "")
     }
-    var targetText by remember(settings) { mutableStateOf(settings.examQuestionsTarget.toString()) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var target by remember(settings.examQuestionsTarget) { mutableStateOf(settings.examQuestionsTarget.takeIf { it > 0 }?.toString() ?: "") }
+    var template by remember(settings.examTemplate) { mutableStateOf(settings.examTemplate.ifBlank { "custom" }) }
+    var selectedBanks by remember(settings.examBankFolders) { mutableStateOf(StudyInsights.selectedExamBankFolders(settings)) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    val datePickerState = rememberDatePickerState(
+        initialSelectedDateMillis = settings.examDateEpochDay.takeIf { it > 0 }?.let { LocalDate.ofEpochDay(it).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli() }
+    )
 
-    val answeredTotal by produceState(0, settings) {
+    val allBanks by produceState(emptyList<com.osler.app.data.CatalogRow>()) {
+        value = withContext(Dispatchers.IO) { PackCatalog.rows(context).filter { it.kind == PackKind.QBank } }
+    }
+    fun scopedBanks(rows: List<com.osler.app.data.CatalogRow>): List<com.osler.app.data.CatalogRow> {
+        if (selectedBanks.isEmpty()) return rows
+        val filtered = rows.filter { it.pack.folderName in selectedBanks }
+        return filtered.ifEmpty { rows }
+    }
+    val selectionMissing = selectedBanks.isNotEmpty() && allBanks.isNotEmpty() && allBanks.none { it.pack.folderName in selectedBanks }
+    val answered by produceState(0, selectedBanks, allBanks) {
         value = withContext(Dispatchers.IO) {
             val progress = ProgressStore(context)
-            PackCatalog.rows(context).sumOf { progress.answeredCount(it.pack.folderName) }
+            scopedBanks(allBanks).sumOf { progress.summary(it.pack.folderName).answered }
         }
     }
-    val plan = StudyInsights.examPlan(settings, answeredTotal)
+    val scopedTotal by produceState(0, selectedBanks, allBanks) {
+        value = withContext(Dispatchers.IO) {
+            scopedBanks(allBanks).sumOf { it.total.coerceAtLeast(0) }
+        }
+    }
+    val targetNum = target.toIntOrNull()?.coerceAtLeast(0) ?: 0
+    val parsedDate = runCatching { if (date.isBlank()) null else LocalDate.parse(date.trim()) }.getOrNull()
+    val preview = StudyInsights.examPlan(
+        settings.copy(examName = name, examDateEpochDay = parsedDate?.toEpochDay() ?: -1L, examQuestionsTarget = targetNum, examBankFolders = selectedBanks.joinToString(","), examTemplate = template),
+        answeredTotal = answered,
+    )
+
+    if (showDatePicker) {
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    val millis = datePickerState.selectedDateMillis
+                    if (millis != null) {
+                        val picked = Instant.ofEpochMilli(millis).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+                        date = picked.toString()
+                        AppLog.i("ExamPlan", "Date selected", date)
+                    }
+                    showDatePicker = false
+                }) { Text("Set") }
+            },
+            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         BackBar("Exam plan", onBack)
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            ExamPlanStatus(plan)
-            ExamPlanForm(
-                name = name, dateText = dateText, targetText = targetText, error = error,
-                onNameChange = { name = it },
-                onDateChange = { dateText = it },
-                onTargetChange = { targetText = it },
-                onSave = {
-                    val d = runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
-                    val target = targetText.trim().toIntOrNull()
-                    when {
-                        d == null -> error = "Use yyyy-MM-dd, for example 2027-01-15."
-                        target == null || target < 0 -> error = "The target question count must be a number >= 0."
-                        else -> {
-                            error = null
-                            val next = settings.copy(
-                                examName = name.trim(),
-                                examDateEpochDay = d.toEpochDay(),
-                                examQuestionsTarget = target,
-                            )
-                            scope.launch { store.update(next) }
+            HairlineCard {
+                Text("Countdown and pace", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    "Pick an exam, date, and the qbanks you are preparing from. Pace uses answered questions from selected banks.",
+                    Modifier.padding(top = 2.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            HairlineCard {
+                Text("Major exam", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(8.dp))
+                // simple wrapped rows
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    EXAM_TEMPLATES.chunked(2).forEach { rowItems ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            rowItems.forEach { item ->
+                                FilterChip(
+                                    selected = template == item.key,
+                                    onClick = {
+                                        template = item.key
+                                        if (item.key != "custom") {
+                                            if (name.isBlank() || EXAM_TEMPLATES.any { it.label.equals(name, true) }) name = item.label
+                                            if (target.isBlank() || target == "0") {
+                                                val suggested = if (scopedTotal > 0) minOf(item.defaultQuestions, scopedTotal) else item.defaultQuestions
+                                                target = suggested.toString()
+                                            }
+                                        }
+                                        AppLog.i("ExamPlan", "Template selected", "template=${item.key}")
+                                    },
+                                    label = { Text(item.label) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            if (rowItems.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
-                },
-            )
+                }
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it; if (template != "custom") template = "custom" },
+                    label = { Text("Exam name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                )
+            }
+
+            HairlineCard {
+                Text("Target date", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = date,
+                    onValueChange = { date = it },
+                    label = { Text("Exam date") },
+                    placeholder = { Text(LocalDate.now().plusMonths(3).toString()) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    readOnly = false,
+                )
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PillButton("Pick date", { showDatePicker = true })
+                    if (date.isNotBlank()) TextButton(onClick = { date = "" }) { Text("Clear") }
+                }
+                if (date.isNotBlank() && parsedDate == null) {
+                    Text("Use YYYY-MM-DD or pick from calendar.", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+            }
+
+            HairlineCard {
+                Text("Question target", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                Text("Answered in selected banks: $answered / $scopedTotal", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = target,
+                    onValueChange = { target = it.filter(Char::isDigit).take(6) },
+                    label = { Text("Target questions") },
+                    placeholder = { Text((if (scopedTotal > 0) scopedTotal else 2000).toString()) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                )
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (scopedTotal > 0) TextButton(onClick = { target = scopedTotal.toString() }) { Text("Use all selected ($scopedTotal)") }
+                    val tpl = EXAM_TEMPLATES.firstOrNull { it.key == template }
+                    if (tpl != null && tpl.defaultQuestions > 0) TextButton(onClick = { target = tpl.defaultQuestions.toString() }) { Text("Default ${tpl.defaultQuestions}") }
+                }
+            }
+
+            HairlineCard {
+                Text("Qbanks for this exam", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    when {
+                        selectionMissing -> "Selected banks were not found. Using all installed qbanks until you update the selection."
+                        selectedBanks.isEmpty() -> "All available qbanks are included."
+                        else -> "${selectedBanks.size} selected. QOTD and exam pace use this selection."
+                    },
+                    Modifier.padding(top = 2.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (selectionMissing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { selectedBanks = allBanks.map { it.pack.folderName }.toSet() }) { Text("Select all") }
+                    TextButton(onClick = { selectedBanks = emptySet() }) { Text("All banks") }
+                }
+                if (allBanks.isEmpty()) {
+                    Text("No qbanks imported yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    allBanks.forEach { row ->
+                        val checked = selectedBanks.isEmpty() || row.pack.folderName in selectedBanks
+                        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(row.pack.title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                                Text("${row.total} questions", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { on ->
+                                    val current = if (selectedBanks.isEmpty()) allBanks.map { it.pack.folderName }.toSet() else selectedBanks
+                                    selectedBanks = if (on) current + row.pack.folderName else current - row.pack.folderName
+                                    // empty means all selected; keep explicit selection unless all selected manually? normalize:
+                                    if (selectedBanks.size == allBanks.size) selectedBanks = emptySet()
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            HairlineCard {
+                Text("Current status", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                if (preview == null) {
+                    Text("Set a valid target date to see countdown and pace.", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Text(StudyInsights.countdownLabel(preview.daysLeft), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        "${preview.remaining} questions remaining · ${preview.answered} answered" + if (preview.targetQuestions > 0) " of ${preview.targetQuestions}" else "",
+                        Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        when {
+                            preview.targetQuestions <= 0 -> "Set a target question count to calculate pace."
+                            preview.remaining == 0 -> "Target reached."
+                            preview.daysLeft < 0 -> "Target date passed. ${preview.remaining} questions still remaining."
+                            preview.daysLeft == 0 -> "Exam is today. ${preview.remaining} questions remain."
+                            else -> "Pace: ${preview.pacePerDay} questions/day to finish on time."
+                        },
+                        Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PillButton("Save plan", {
+                    val d = runCatching { if (date.isBlank()) -1L else LocalDate.parse(date.trim()).toEpochDay() }.getOrDefault(-1L)
+                    val next = settings.copy(
+                        examName = name.trim(),
+                        examDateEpochDay = d,
+                        examQuestionsTarget = target.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                        examBankFolders = selectedBanks.joinToString(","),
+                        examTemplate = template,
+                    )
+                    scope.launch {
+                        store.update(next)
+                        AppLog.i("ExamPlan", "Saved exam plan", "name=${next.examName} date=${next.examDateEpochDay} target=${next.examQuestionsTarget} banks=${selectedBanks.size}/${allBanks.size} template=$template")
+                    }
+                })
+                TextButton(onClick = {
+                    name = ""; date = ""; target = ""; selectedBanks = emptySet(); template = "custom"
+                    scope.launch {
+                        store.update(settings.copy(examName = "", examDateEpochDay = -1L, examQuestionsTarget = 0, examBankFolders = "", examTemplate = ""))
+                        AppLog.i("ExamPlan", "Cleared exam plan")
+                    }
+                }) { Text("Clear") }
+            }
             Spacer(Modifier.height(24.dp))
         }
-    }
-}
-
-@Composable
-private fun ExamPlanStatus(
-    plan: StudyInsights.ExamPlan?,
-) {
-    val cs = MaterialTheme.colorScheme
-    if (plan == null) {
-        HairlineCard {
-            Text("No exam plan set", style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
-            Text(
-                "Set the exam date and the target question count to see the countdown, remaining questions and pace.",
-                Modifier.padding(top = 2.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
-            )
-        }
-        return
-    }
-    HairlineCard {
-        Text(plan.name, style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
-        Text(
-            StudyInsights.examDateLabel(plan.targetEpochDay),
-            Modifier.padding(top = 2.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            color = cs.onSurfaceVariant,
-        )
-        Text(
-            StudyInsights.countdownLabel(plan.daysLeft),
-            Modifier.padding(top = 2.dp),
-            style = MaterialTheme.typography.labelMedium,
-            color = if (plan.daysLeft >= 0) cs.primary else cs.onSurfaceVariant,
-        )
-        Text(
-            "${plan.answered} of ${plan.targetQuestions} answered · ${plan.remaining} remaining · pace ${plan.pacePerDay}/day",
-            Modifier.padding(top = 2.dp),
-            style = MaterialTheme.typography.labelMedium,
-            color = cs.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun ExamPlanForm(
-    name: String,
-    dateText: String,
-    targetText: String,
-    error: String?,
-    onNameChange: (String) -> Unit,
-    onDateChange: (String) -> Unit,
-    onTargetChange: (String) -> Unit,
-    onSave: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    HairlineCard {
-        Text("Exam details", style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
-        OutlinedTextField(
-            value = name,
-            onValueChange = onNameChange,
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-            label = { Text("Name (optional)") },
-            shape = RoundedCornerShape(14.dp),
-        )
-        OutlinedTextField(
-            value = dateText,
-            onValueChange = onDateChange,
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-            label = { Text("Exam date (yyyy-MM-dd)") },
-            shape = RoundedCornerShape(14.dp),
-        )
-        OutlinedTextField(
-            value = targetText,
-            onValueChange = onTargetChange,
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-            label = { Text("Target questions (0 or more)") },
-            shape = RoundedCornerShape(14.dp),
-        )
-        error?.let { e ->
-            Text(
-                e,
-                Modifier.padding(top = 6.dp),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-        PillButton("Save exam plan", onSave, Modifier.fillMaxWidth().padding(top = 14.dp))
     }
 }

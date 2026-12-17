@@ -28,6 +28,7 @@ import com.osler.app.data.ProgressStore
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -134,7 +135,12 @@ fun ShelfScreen(
                 HomeTile(Icons.Rounded.Style, "Flashcards", if (cards == 0) "No decks yet" else "%,d cards".format(cards), Modifier.weight(1f), onFlashcards)
             }
         }
-        item { QotdCard(onStart = onQotd) }
+        item {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val store = remember { com.osler.app.data.SettingsStore(context) }
+            val settings by store.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
+            if (settings.qotdEnabled) QotdCard(onStart = onQotd)
+        }
         item { SectionHeader("Continue", Modifier.padding(top = 8.dp)) }
         items2(rows.sortedByDescending { it.done }.take(4)) { i, p ->
             ShelfCard(p, iconOf(p), Modifier.stagger(i + 3)) { onOpenPack(p) }
@@ -202,7 +208,12 @@ private fun StreamHome(
                 }
             }
         }
-        item { QotdCard(onStart = onQotd) }
+        item {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val store = remember { com.osler.app.data.SettingsStore(context) }
+            val settings by store.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
+            if (settings.qotdEnabled) QotdCard(onStart = onQotd)
+        }
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Text("Continue", style = MaterialTheme.typography.titleLarge, color = cs.onSurface)

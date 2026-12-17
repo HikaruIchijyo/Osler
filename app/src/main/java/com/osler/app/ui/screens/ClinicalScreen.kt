@@ -12,7 +12,7 @@ import com.osler.app.data.PackCatalog
 import com.osler.app.data.Tone
 import com.osler.app.ui.components.HairlineCard
 import com.osler.app.ui.components.HubEntry
-import com.osler.app.ui.components.HubGrid
+import com.osler.app.ui.components.CompactNavRow
 import com.osler.app.ui.components.OslerIcons as Icons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -82,12 +82,16 @@ fun ClinicalScreen(
                 }
             }
             else -> item {
-                HubGrid(entries) { e ->
-                    val folder = e.key.substringAfter(':')
-                    when {
-                        e.key.startsWith(KeyVisualDx) -> onOpenVisualDx(folder)
-                        e.key.startsWith(KeyDrugs) -> onOpenDrugs(folder)
-                        else -> onOpenLibrary(folder)
+                androidx.compose.foundation.layout.Column(Modifier.padding(top = 2.dp)) {
+                    entries.forEach { e ->
+                        CompactNavRow(e.title, e.subtitle, e.icon, e.tone) {
+                            val folder = e.key.substringAfter(':')
+                            when {
+                                e.key.startsWith(KeyVisualDx) -> onOpenVisualDx(folder)
+                                e.key.startsWith(KeyDrugs) -> onOpenDrugs(folder)
+                                else -> onOpenLibrary(folder)
+                            }
+                        }
                     }
                 }
             }

@@ -1,5 +1,6 @@
 package com.osler.app.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -8,6 +9,7 @@ import com.osler.app.ui.components.OslerIcons as Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -16,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import com.osler.app.data.AppLog
 import com.osler.app.data.CatalogRow
 import com.osler.app.data.ModuleStore
 import com.osler.app.data.PackCache
@@ -41,6 +45,34 @@ fun ModulesScreen(onBack: () -> Unit) {
     var disabled by remember { mutableStateOf(store.disabled()) }
     var revision by remember { mutableIntStateOf(0) }
     var pendingDelete by remember { mutableStateOf<CatalogRow?>(null) }
+    var exporting by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
+
+    fun export(row: CatalogRow) {
+        if (exporting != null) return
+        exporting = row.pack.folderName
+        scope.launch {
+            runCatching {
+                val file = withContext(Dispatchers.IO) { packStore.exportZip(row.pack) }
+                val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/zip"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, row.pack.title)
+                    putExtra(Intent.EXTRA_TEXT, "Osler module export: ${row.pack.title}")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    clipData = android.content.ClipData.newRawUri(row.pack.title, uri)
+                }
+                context.startActivity(Intent.createChooser(intent, "Share module").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                notice = "Export ready: ${row.pack.title}"
+            }.onFailure {
+                AppLog.e("Modules", "Export failed", row.pack.folderName, it)
+                notice = "Export failed: ${it.message ?: "unknown error"}"
+            }
+            exporting = null
+        }
+    }
 
     LaunchedEffect(revision) {
         rows = withContext(Dispatchers.IO) {
@@ -106,13 +138,26 @@ fun ModulesScreen(onBack: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconChip(Icons.Rounded.Tune, Tone.Violet, size = 36.dp, radius = 12.dp)
                         Text(
-                            "Switch a module off to hide it without deleting files. Use delete to remove an imported pack from this device.",
+                            "Switch a module off to hide it without deleting files. Export/share makes a MingMing-compatible zip for this module. Delete removes imported files from this device.",
                             Modifier.padding(start = 12.dp),
                             style = MaterialTheme.typography.bodyMedium,
                             color = cs.onSurfaceVariant,
                         )
                     }
                 }
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    singleLine = true,
+                    label = { Text("Search modules") },
+                    shape = RoundedCornerShape(16.dp)
+                )
+                notice?.let { Text(it, Modifier.padding(top = 8.dp, start = 4.dp), style = MaterialTheme.typography.labelMedium, color = cs.primary) }
+            }
+            val shown = list.filter { row ->
+                val q = query.trim()
+                q.isBlank() || row.pack.title.contains(q, true) || row.pack.id.contains(q, true) || row.pack.type.contains(q, true) || row.pack.publisher.contains(q, true) || row.pack.sourceLabel().contains(q, true)
             }
             if (list.isEmpty()) {
                 item {
@@ -122,18 +167,22 @@ fun ModulesScreen(onBack: () -> Unit) {
                         Text("Import a pack to add one.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                     }
                 }
+            } else if (shown.isEmpty()) {
+                item { HairlineCard { Text("No modules match \"$query\".", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant) } }
             } else {
-                items(list, key = { it.pack.folderName }) { row ->
+                items(shown, key = { it.pack.folderName }) { row ->
                     val on = row.pack.folderName !in disabled
                     ModuleRow(
                         row = row,
                         enabled = on,
+                        exporting = exporting == row.pack.folderName,
                         onToggle = {
                             val next = !on
                             store.setEnabled(row.pack.folderName, next)
                             disabled = store.disabled()
                             revision++
                         },
+                        onExport = { export(row) },
                         onDelete = { pendingDelete = row }
                     )
                 }
@@ -143,7 +192,7 @@ fun ModulesScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun ModuleRow(row: CatalogRow, enabled: Boolean, onToggle: () -> Unit, onDelete: () -> Unit) {
+private fun ModuleRow(row: CatalogRow, enabled: Boolean, exporting: Boolean, onToggle: () -> Unit, onExport: () -> Unit, onDelete: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val tone = when (row.kind) {
         PackKind.QBank -> Tone.Teal
@@ -182,6 +231,10 @@ private fun ModuleRow(row: CatalogRow, enabled: Boolean, onToggle: () -> Unit, o
                     color = cs.onSurfaceVariant,
                     maxLines = 1,
                 )
+            }
+            IconButton(onClick = onExport, enabled = !exporting) {
+                if (exporting) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else Icon(Icons.Rounded.Share, contentDescription = "Export/share module", tint = cs.primary)
             }
             IconButton(onClick = onDelete) {
                 Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete module", tint = cs.error.copy(alpha = 0.85f))

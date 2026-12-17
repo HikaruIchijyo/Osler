@@ -58,6 +58,7 @@ fun SettingsScreen(
     update: UpdateUiState = UpdateUiState(),
     onCheckUpdate: () -> Unit = {},
     onSnoozeUpdate: () -> Unit = {},
+    onLogs: () -> Unit = {},
     onBack: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -211,6 +212,35 @@ fun SettingsScreen(
             }
         }
 
+        },
+        SettingsCat("Study", "Question of the day and exam plan", Icons.Rounded.Lightbulb, Tone.Amber) {
+        item {
+            HairlineCard {
+                SwitchRow("Question of the day", s.qotdEnabled) {
+                    onChange(s.copy(qotdEnabled = it))
+                    com.osler.app.data.AppLog.i("Settings", "QOTD ${if (it) "enabled" else "disabled"}")
+                }
+                Text(
+                    if (s.qotdEnabled) "Shows one question a day on Home and in Study. Your streak counts answered days."
+                    else "QOTD is hidden and won’t be picked until you turn it on.",
+                    Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        },
+        SettingsCat("Diagnostics", "Logs for debugging import and QOTD issues", Icons.Rounded.Tune, Tone.Teal) {
+        item {
+            HairlineCard {
+                SwitchRow("Debug logging", s.debugLogging) {
+                    onChange(s.copy(debugLogging = it))
+                    com.osler.app.data.AppLog.setDebugEnabled(it)
+                    com.osler.app.data.AppLog.i("Settings", "Debug logging ${if (it) "enabled" else "disabled"}")
+                }
+                Text("Keeps detailed debug events in memory for this session. Info/warnings/errors are always recorded.", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                com.osler.app.ui.components.PillButton("Open logs", onLogs, Modifier.fillMaxWidth())
+            }
+        }
         },
         SettingsCat("Navigation", "Bottom bar items and position", Icons.Rounded.Tune, Tone.Blue) {
         item {

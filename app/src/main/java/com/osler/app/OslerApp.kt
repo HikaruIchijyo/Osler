@@ -92,6 +92,8 @@ private object Routes {
     const val Progress = "progress"
     const val Search = "search"
     const val ExamPlan = "examplan"
+    const val Logs = "logs"
+    const val Qotd = "qotd"
 }
 
 @Composable
@@ -113,6 +115,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
         LaunchedEffect(Unit) { vm.checkForUpdates() }
         // The catalog is warmed in the background so QBank, the shelf and the reader open fast.
         LaunchedEffect(Unit) { withContext(Dispatchers.IO) { PackCatalog.prewarm(context) } }
+        LaunchedEffect(settings.debugLogging) { com.osler.app.data.AppLog.setDebugEnabled(settings.debugLogging) }
         val quiz = remember { QuizSession() }
         val scope = rememberCoroutineScope()
         var importUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
@@ -299,6 +302,8 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onFlashcards = { nav.navigate(Routes.DueFlashcards) },
                             onNotebook = { nav.navigate(Routes.Notebook) },
                             onExamPlan = { nav.navigate(Routes.ExamPlan) },
+                            onQotd = { nav.navigate(Routes.Qotd) },
+                            showSearch = TopDest.Search !in dockItems,
                         )
                     }
                     composable(Routes.VisualDx) { entry ->
@@ -332,6 +337,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             update = update,
                             onCheckUpdate = { vm.checkForUpdates(manual = true) },
                             onSnoozeUpdate = { vm.snoozeUpdate() },
+                            onLogs = { nav.navigate(Routes.Logs) },
                             onBack = { nav.popBackStack() },
                         )
                     }
@@ -344,6 +350,15 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                     }
                     composable(Routes.ExamPlan) {
                         ExamPlanScreen { nav.popBackStack() }
+                    }
+                    composable(Routes.Logs) {
+                        LogsScreen { nav.popBackStack() }
+                    }
+                    composable(Routes.Qotd) {
+                        QotdScreen(
+                            onBack = { nav.popBackStack() },
+                            onStart = { folder, ids, title -> startReview(folder, ids, title) },
+                        )
                     }
                     composable(Routes.Search) {
                         // Pinned in the bar, Search is a root destination (no back bar, dock stays);

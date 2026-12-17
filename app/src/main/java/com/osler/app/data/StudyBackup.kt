@@ -32,17 +32,21 @@ object StudyBackup {
             put("contentFont", settings.contentFont)
             put("uiStyle", settings.uiStyle)
             put("glass", settings.glass)
-            put("dockRoutes", org.json.JSONArray(settings.dockRoutes))
-            put("dockPosition", settings.dockPosition)
-            put("examName", settings.examName)
+            put("dockRoutes", org.json.JSONArray(settings.dockRoutes.take(64)))
+            put("dockPosition", settings.dockPosition.name)
+            put("examName", settings.examName.take(120))
             put("examDateEpochDay", settings.examDateEpochDay)
-            put("examQuestionsTarget", settings.examQuestionsTarget)
+            put("examQuestionsTarget", settings.examQuestionsTarget.coerceIn(0, 200000))
             put("qotdDateEpochDay", settings.qotdDateEpochDay)
-            put("qotdPack", settings.qotdPack)
-            put("qotdQuestionId", settings.qotdQuestionId)
-            put("qotdStreak", settings.qotdStreak)
+            put("qotdPack", settings.qotdPack.take(256))
+            put("qotdQuestionId", settings.qotdQuestionId.coerceAtLeast(0))
+            put("qotdStreak", settings.qotdStreak.coerceAtLeast(0))
             put("qotdLastAnsweredEpochDay", settings.qotdLastAnsweredEpochDay)
+            put("qotdEnabled", settings.qotdEnabled)
             put("qotdLastCorrect", settings.qotdLastCorrect)
+            put("examBankFolders", settings.examBankFolders.take(2000))
+            put("examTemplate", settings.examTemplate.take(64))
+            put("debugLogging", settings.debugLogging)
         })
 
         val folders = linkedSetOf<String>()
@@ -90,6 +94,12 @@ object StudyBackup {
     /** Settings from a backup, falling back to the current ones for anything missing. */
     fun restoreSettings(root: JSONObject, current: AppSettings): AppSettings {
         val s = root.optJSONObject("settings") ?: return current
+        val allowedTemplates = setOf("usmle", "fcps", "plab", "mrcp", "amc", "mbbs", "nle", "custom")
+        val examTemplate = s.optString("examTemplate", current.examTemplate).take(64).trim().lowercase()
+            .takeIf { it in allowedTemplates } ?: current.examTemplate
+        val examBankFolders = s.optString("examBankFolders", current.examBankFolders).take(2000)
+            .split(',').map { it.trim() }.filter { it.isNotBlank() && it.length <= 120 && !it.contains('/') && !it.contains('\') }
+            .distinct().take(100).joinToString(",")
         return current.copy(
             mode = runCatching {com.osler.app.ui.theme.ThemeMode.valueOf(s.optString("mode"))}.getOrDefault(current.mode),
             accent = s.optInt("accent", current.accent),
@@ -99,22 +109,26 @@ object StudyBackup {
             qbankStyle = s.optInt("qbankStyle", current.qbankStyle),
             iconStyle = s.optInt("iconStyle", current.iconStyle),
             readerTextSize = s.optInt("readerTextSize", current.readerTextSize),
-            contentFont = s.optString("contentFont", current.contentFont),
+            contentFont = s.optString("contentFont", current.contentFont).take(64),
             uiStyle = s.optInt("uiStyle", current.uiStyle),
             glass = s.optBoolean("glass", current.glass),
             dockRoutes = s.optJSONArray("dockRoutes")?.let { arr ->
-                (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
-            }?.takeIf { it.isNotEmpty() } ?: current.dockRoutes,
-            dockPosition = s.optInt("dockPosition", current.dockPosition),
-            examName = s.optString("examName", current.examName),
+                (0 until arr.length()).map { arr.optString(it).take(64) }.filter { it.isNotBlank() }
+            }?.take(16)?.takeIf { it.isNotEmpty() } ?: current.dockRoutes,
+            dockPosition = s.optInt("dockPosition", current.dockPosition).coerceIn(0, 2),
+            examName = s.optString("examName", current.examName).take(120),
             examDateEpochDay = s.optLong("examDateEpochDay", current.examDateEpochDay),
-            examQuestionsTarget = s.optInt("examQuestionsTarget", current.examQuestionsTarget).coerceAtLeast(0),
+            examQuestionsTarget = s.optInt("examQuestionsTarget", current.examQuestionsTarget).coerceIn(0, 200000),
             qotdDateEpochDay = s.optLong("qotdDateEpochDay", current.qotdDateEpochDay),
-            qotdPack = s.optString("qotdPack", current.qotdPack),
-            qotdQuestionId = s.optInt("qotdQuestionId", current.qotdQuestionId),
-            qotdStreak = s.optInt("qotdStreak", current.qotdStreak).coerceAtLeast(0),
+            qotdPack = s.optString("qotdPack", current.qotdPack).take(256),
+            qotdQuestionId = s.optInt("qotdQuestionId", current.qotdQuestionId).coerceAtLeast(0),
+            qotdStreak = s.optInt("qotdStreak", current.qotdStreak).coerceIn(0, 100000),
             qotdLastAnsweredEpochDay = s.optLong("qotdLastAnsweredEpochDay", current.qotdLastAnsweredEpochDay),
+            qotdEnabled = s.optBoolean("qotdEnabled", current.qotdEnabled),
             qotdLastCorrect = s.optBoolean("qotdLastCorrect", current.qotdLastCorrect),
+            examBankFolders = examBankFolders,
+            examTemplate = examTemplate,
+            debugLogging = s.optBoolean("debugLogging", current.debugLogging),
         )
     }
 

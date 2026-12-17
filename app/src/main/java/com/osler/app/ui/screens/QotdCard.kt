@@ -34,19 +34,20 @@ fun QotdCard(
 ) {
     val context = LocalContext.current
     val store = remember { SettingsStore(context) }
-    val settings by store.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
+    val settings by store.settings.collectAsState()
     val scope = rememberCoroutineScope()
+    val rows = remember { PackCatalog.rows(context) }
     val today = StudyInsights.todayEpochDay()
 
     val state by produceState<QotdUiState>(
-        QotdUiState.Loading,
+        initialValue = QotdUiState.Loading,
         today,
         settings.qotdDateEpochDay,
         settings.qotdPack,
         settings.qotdQuestionId,
+        rows,
     ) {
         value = withContext(Dispatchers.IO) {
-            val rows = PackCatalog.rows(context)
             val questionsByFolder: (String) -> List<PackQuestion> = { folder ->
                 val p = PackStore(context).find(folder)
                 if (p == null) emptyList() else PackRepository(context).questions(p)

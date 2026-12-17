@@ -91,16 +91,25 @@ class PackStore(context: Context) {
         return dir.listFiles()?.firstOrNull { it.isFile && it.nameWithoutExtension.equals("icon", ignoreCase = true) }
     }
 
+    private fun containedFile(dir: File, name: String): File? {
+        val candidate = File(dir, name)
+        val rootPath = dir.canonicalPath
+        val path = runCatching { candidate.canonicalPath }.getOrNull() ?: return null
+        if (path == rootPath || !path.startsWith(rootPath + File.separator)) return null
+        return candidate.takeIf { it.isFile }
+    }
+
     /** The SQLite file that holds a pack's questions, if it shipped one. */
     fun databaseFile(pack: PackInfo): File? {
         val dir = File(root, pack.folderName)
         if (!dir.isDirectory) return null
         pack.dbName.takeIf { it.isNotBlank() }?.let { name ->
-            File(dir, name).takeIf { it.isFile }?.let { return it }
+            containedFile(dir, name)?.let { return it }
         }
         return dir.listFiles()?.firstOrNull {
-            it.isFile && (it.name.endsWith(".db", ignoreCase = true) || it.name.endsWith(".sqlite", ignoreCase = true))
-        }
+            it.isFile && !it.name.startsWith('.') &&
+                (it.name.endsWith(".db", ignoreCase = true) || it.name.endsWith(".sqlite", ignoreCase = true))
+        }?.takeIf { runCatching { it.canonicalPath.startsWith(dir.canonicalPath + File.separator) }.getOrDefault(false) }
     }
 
     /** Reads a folder's manifest (if it has one) into [PackInfo]. */
@@ -114,7 +123,7 @@ class PackStore(context: Context) {
             }
             val dbName = str("primaryDb", "db", "database")
                 ?: obj["files"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull }
-                    ?.firstOrNull { it.endsWith(".db", ignoreCase = true) }
+                    ?.firstOrNull { it.endsWith(".db", ignoreCase = true) || it.endsWith(".sqlite", ignoreCase = true) }
                 ?: ""
             val tags = obj["tags"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull?.takeIf(String::isNotBlank) } ?: emptyList()
             PackInfo(
@@ -133,12 +142,78 @@ class PackStore(context: Context) {
         }.getOrNull()
     }
 
-    /** Deletes an installed pack folder from the device. Returns true when something was removed. */
-    fun delete(folderName: String): Boolean {
-        val dir = File(root, folderName)
-        if (!dir.exists() || !dir.canonicalPath.startsWith(root.canonicalPath)) return false
-        return dir.deleteRecursively()
+    /**
+     * Exports an installed pack as a MingMing/Osler-compatible zip in cache/shared.
+     * The manifest is written as a superset (id/resourceId, title/displayName, etc.) so
+     * either importer can read it. The DB/content files are copied unchanged.
+     */
+    fun exportZip(pack: PackInfo): File {
+        val dir = File(root, pack.folderName)
+        val rootPath = root.canonicalPath
+        val dirPath = runCatching { dir.canonicalPath }.getOrNull() ?: error("Pack folder missing")
+        if (!dir.isDirectory || !dirPath.startsWith(rootPath + File.separator)) error("Pack folder missing")
+        val outDir = File(appContext.cacheDir, "shared/exports").apply { mkdirs() }
+        val out = File(outDir, sanitize(pack.id.ifBlank { pack.folderName }).ifBlank { "pack" } + "-osler-export.zip")
+        if (out.exists()) out.delete()
+        val manifestObj = runCatching {
+            json.parseToJsonElement(File(dir, "manifest.json").readText()).jsonObject.toMutableMap()
+        }.getOrElse { mutableMapOf() }
+        val db = databaseFile(pack)?.name ?: pack.dbName
+        val files = dir.listFiles()?.filter { it.isFile && !it.name.startsWith('.') && it.name != "manifest.json" }
+            ?.sortedBy { it.name.lowercase(Locale.ROOT) } ?: emptyList()
+        fun putStr(key: String, value: String) { if (value.isNotBlank()) manifestObj[key] = kotlinx.serialization.json.JsonPrimitive(value) }
+        fun putInt(key: String, value: Long) { if (value > 0) manifestObj[key] = kotlinx.serialization.json.JsonPrimitive(value) }
+        putStr("id", pack.id)
+        putStr("resourceId", pack.id)
+        putStr("title", pack.title)
+        putStr("displayName", pack.title)
+        putStr("name", pack.title)
+        putStr("type", pack.type.ifBlank { "qbank" })
+        putStr("version", pack.version.ifBlank { "1.0" })
+        putStr("primaryDb", db)
+        putStr("db", db)
+        putStr("database", db)
+        putStr("publisher", pack.publisher)
+        putStr("source", pack.source)
+        putStr("description", pack.description)
+        if (!manifestObj.containsKey("packagedAt")) putStr("packagedAt", pack.installedAt)
+        if (!manifestObj.containsKey("installed_at")) putStr("installed_at", pack.installedAt)
+        if (!manifestObj.containsKey("manifestVersion")) putStr("manifestVersion", "1")
+        if (!manifestObj.containsKey("adapter")) putStr("adapter", when (pack.type.lowercase()) { "flashcards","flashcard" -> "flashcards"; "pdf","epub","book","library" -> "library"; else -> "qbank" })
+        val fileNames = files.map { it.name }
+        if (db.isNotBlank() && db !in fileNames) {
+            // keep manifest honest; actual file may still be discovered by dbName scan
+        }
+        manifestObj["files"] = kotlinx.serialization.json.JsonArray((fileNames).map { kotlinx.serialization.json.JsonPrimitive(it) })
+        val totalBytes = files.sumOf { it.length() }
+        putInt("sizeBytes", totalBytes)
+        if (pack.tags.isNotEmpty()) manifestObj["tags"] = kotlinx.serialization.json.JsonArray(pack.tags.map { kotlinx.serialization.json.JsonPrimitive(it) })
+
+        java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(FileOutputStream(out))).use { zos ->
+            val folder = sanitize(pack.id.ifBlank { pack.folderName }).ifBlank { "pack" }
+            fun entry(name: String, bytes: ByteArray) {
+                val e = java.util.zip.ZipEntry("$folder/$name")
+                e.time = 0L
+                zos.putNextEntry(e)
+                zos.write(bytes)
+                zos.closeEntry()
+            }
+            entry("manifest.json", json.encodeToString(kotlinx.serialization.json.JsonObject.serializer(), kotlinx.serialization.json.JsonObject(manifestObj)).toByteArray(Charsets.UTF_8))
+            files.forEach { file ->
+                val path = runCatching { file.canonicalPath }.getOrNull() ?: return@forEach
+                if (!path.startsWith(dirPath + File.separator)) return@forEach
+                if (runCatching { java.nio.file.Files.isSymbolicLink(file.toPath()) }.getOrDefault(false)) return@forEach
+                val e = java.util.zip.ZipEntry("$folder/${file.name}")
+                e.time = 0L
+                zos.putNextEntry(e)
+                file.inputStream().use { it.copyTo(zos) }
+                zos.closeEntry()
+            }
+        }
+        AppLog.i("PackStore", "Exported pack", "id=${pack.id} file=${out.name} bytes=${out.length()}")
+        return out
     }
+
 
     /**
      * Installs a pack from a zip stream. Handles zips whose entry names use Windows separators
@@ -229,21 +304,27 @@ class PackStore(context: Context) {
             }
             val target = File(root, targetFolder)
 
+            // Validate staged content before prompting for conflict choices.
+            validateStagedPack(draft, source)
+
             if (existingSameId != null && !replace && !installAsSeparateCopy) {
+                AppLog.w("PackStore", "Same ID conflict", "incoming=${draft.id} '${draft.title}' existing=${existingSameId.folderName} '${existingSameId.title}' v=${existingSameId.version}")
                 throw AlreadyInstalledException(existingSameId)
             }
 
             if (!allowSameFamily && existingSameId == null) {
+                val incomingKey = familyKey(draft.title, draft.id, draft.folderName, draft.tags)
                 val sameFamily = installedPacks().filter { p ->
                     p.folderName != targetFolder &&
                         p.type.equals(draft.type, ignoreCase = true) &&
-                        familyKey(p.title, p.id) == familyKey(draft.title, draft.id)
+                        familyKey(p.title, p.id, p.folderName, p.tags) == incomingKey
                 }
-                if (sameFamily.isNotEmpty()) throw SameFamilyException(draft.copy(folderName = targetFolder), sameFamily)
+                if (sameFamily.isNotEmpty()) {
+                    AppLog.w("PackStore", "Same family conflict", "incoming=${draft.id} '${draft.title}' key=$incomingKey existing=${sameFamily.joinToString { it.id + ":" + it.folderName }}")
+                    throw SameFamilyException(draft.copy(folderName = targetFolder), sameFamily)
+                }
             }
-
-            // Validate the staged pack before touching an existing install.
-            validateStagedPack(draft, source)
+            AppLog.i("PackStore", "Import validated", "id=${draft.id} title='${draft.title}' target=${target.name} replace=$replace separate=$installAsSeparateCopy allowSameFamily=$allowSameFamily")
             if (installAsSeparateCopy) {
                 emit("Installing separate copy", count, bytes, line = "Installing as a separate copy (${target.name})")
             }
@@ -346,7 +427,16 @@ class PackStore(context: Context) {
 
     private fun copyTree(from: File, to: File) {
         val rootPath = root.canonicalPath + File.separator
+        val srcRoot = from.canonicalPath
         fun safeCopy(src: File, dst: File) {
+            val srcPath = runCatching { src.canonicalPath }.getOrNull() ?: error("Could not read ${src.name}")
+            if (srcPath != srcRoot && !srcPath.startsWith(srcRoot + File.separator)) {
+                error("Refusing to read outside source dir")
+            }
+            if (runCatching { java.nio.file.Files.isSymbolicLink(src.toPath()) }.getOrDefault(false)) {
+                AppLog.w("PackStore", "Skipping symlink during copy", src.name)
+                return
+            }
             val dstPath = dst.canonicalPath
             if (dstPath != root.canonicalPath && !dstPath.startsWith(rootPath)) {
                 error("Refusing to write outside packs dir")
@@ -370,9 +460,12 @@ class PackStore(context: Context) {
         val kind = draft.type.lowercase()
         val needsDb = kind in setOf("qbank", "q-bank", "quiz", "mcq", "flashcard", "flashcards", "cards") || kind.isBlank()
         if (needsDb) {
-            val hasDb = source.listFiles().orEmpty().any {
-                it.isFile && (it.name.endsWith(".db", true) || it.name.endsWith(".sqlite", true))
-            } || draft.dbName.isNotBlank() && File(source, draft.dbName).isFile
+            val safeNamed = draft.dbName.takeIf { it.isNotBlank() }?.let { containedFile(source, it) }
+            val hasDb = safeNamed != null || source.listFiles().orEmpty().any {
+                it.isFile && !it.name.startsWith('.') &&
+                    runCatching { it.canonicalPath.startsWith(source.canonicalPath + File.separator) }.getOrDefault(false) &&
+                    (it.name.endsWith(".db", true) || it.name.endsWith(".sqlite", true))
+            }
             if (!hasDb) error("The pack is missing its database file")
         }
     }
@@ -397,12 +490,21 @@ class PackStore(context: Context) {
         }
     }
 
-    /** Stable key for "same parent/group" detection (title acronym, else normalized title/id). */
-    private fun familyKey(title: String, id: String): String {
-        val t = title.trim().ifBlank { id }
-        val first = t.split(Regex("[\\s_:\\-–—]+")).firstOrNull { it.isNotBlank() } ?: t
-        val acronym = first.length in 2..6 && first.all { it.isUpperCase() || it.isDigit() }
-        val key = if (acronym) first.uppercase(Locale.ROOT) else t.lowercase(Locale.ROOT)
+    /** Stable key for "same parent/group" detection (known exam token, acronym, else normalized title/id). */
+    private fun familyKey(title: String, id: String, folderName: String = "", tags: List<String> = emptyList()): String {
+        val t = title.trim().ifBlank { id.ifBlank { folderName } }
+        val hay = listOf(t, id, folderName, tags.joinToString(" ")).joinToString(" ")
+        val tokens = hay.split(Regex("[^A-Za-z0-9]+")).filter { it.isNotBlank() }
+        val knownSet = setOf("FCPS","MBBS","MD","MS","USMLE","PLAB","NLE","MDCAT","MRCP","MRCS","DOH","DHA","MOH","SMLE","FCPS1","FCPS2","IMM","MRCOG","MRCPCH")
+        val known = tokens.firstOrNull { it.uppercase(Locale.ROOT) in knownSet }
+            ?: Regex("(?i)(FCPS|USMLE|PLAB|MDCAT|MRCP|MRCS|NLE|SMLE|DOH|DHA|MOH|MBBS|MRCOG|MRCPCH)").find(hay)?.value?.uppercase(Locale.ROOT)
+        val first = t.split(Regex("[^A-Za-z0-9]+")).filter { it.isNotBlank() }.firstOrNull() ?: t
+        val acronym = first.length in 2..8 && first.any { it.isLetter() } && first.all { it.isUpperCase() || it.isDigit() }
+        val key = when {
+            known != null -> known.uppercase(Locale.ROOT)
+            acronym -> first.uppercase(Locale.ROOT)
+            else -> t.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), " ").trim()
+        }
         return key.trim()
     }
 
@@ -422,14 +524,24 @@ class PackStore(context: Context) {
      * means every later open sees all rows, even a read-only one.
      */
     private fun normalizeDatabase(file: File) {
+        val path = runCatching { file.canonicalPath }.getOrNull() ?: return
+        val rootPath = root.canonicalPath
+        if (path == rootPath || !path.startsWith(rootPath + File.separator)) {
+            AppLog.w("PackStore", "Refused DB normalize outside packs root", file.name)
+            return
+        }
         runCatching {
-            SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+            SQLiteDatabase.openDatabase(path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
                 runCatching { db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() } }
                 runCatching { db.rawQuery("PRAGMA journal_mode=DELETE", null).use { it.moveToFirst() } }
             }
         }.onFailure { Log.w("OslerPack", "Could not normalize ${file.name}: ${it.message}", it) }
-        runCatching { File(file.path + "-wal").delete() }
-        runCatching { File(file.path + "-shm").delete() }
+        runCatching {
+            val wal = File(path + "-wal")
+            val shm = File(path + "-shm")
+            if (wal.canonicalPath.startsWith(rootPath + File.separator)) wal.delete()
+            if (shm.canonicalPath.startsWith(rootPath + File.separator)) shm.delete()
+        }
     }
 
     private fun sanitize(raw: String): String =

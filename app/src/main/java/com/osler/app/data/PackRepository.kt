@@ -70,6 +70,34 @@ class PackRepository(context: Context) {
 
     fun questionCount(pack: PackInfo): Int = withDb(pack) { db -> db.count("Questions") } ?: 0
 
+    /** Lightweight candidate for QOTD selection (no full question body scan). */
+    data class QuestionRef(val id: Int, val title: String = "", val stemPreview: String = "")
+
+    fun questionRefAt(pack: PackInfo, index: Int): QuestionRef? = withDb(pack) { db ->
+        val safe = index.coerceAtLeast(0)
+        db.rawQuery(
+            "SELECT id, title, question FROM Questions ORDER BY id LIMIT 1 OFFSET ?",
+            arrayOf(safe.toString()),
+        ).use { c ->
+            if (!c.moveToFirst()) return@withDb null
+            val stem = cleanHtml(c.getString(2)).replace("\s+".toRegex(), " ").trim()
+            QuestionRef(c.getInt(0), c.getString(1).orEmpty(), stem.take(140))
+        }
+    }
+
+    fun questionRefsByIds(pack: PackInfo, ids: Collection<Int>): List<QuestionRef> = withDb(pack) { db ->
+        if (ids.isEmpty()) return@withDb emptyList()
+        val out = ArrayList<QuestionRef>(ids.size)
+        val inClause = ids.joinToString(",").ifEmpty { "-1" }
+        db.rawQuery("SELECT id, title, question FROM Questions WHERE id IN ($inClause)", null).use { c ->
+            while (c.moveToNext()) {
+                val stem = cleanHtml(c.getString(2)).replace("\s+".toRegex(), " ").trim()
+                out += QuestionRef(c.getInt(0), c.getString(1).orEmpty(), stem.take(140))
+            }
+        }
+        out
+    }
+
     /** Number of questions matching the ticked subjects and systems (blank = everything). */
     fun countQuestions(pack: PackInfo, subjectIds: List<Int>? = null, systemIds: List<Int>? = null): Int = withDb(pack) { db ->
         val where = mutableListOf<String>()

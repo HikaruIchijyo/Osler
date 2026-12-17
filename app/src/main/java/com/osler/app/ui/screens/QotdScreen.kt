@@ -1,0 +1,48 @@
+package com.osler.app.ui.screens
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.osler.app.data.SettingsStore
+import com.osler.app.data.StudyInsights
+import com.osler.app.ui.components.BackBar
+import com.osler.app.ui.components.HairlineCard
+
+@Composable
+fun QotdScreen(onBack: () -> Unit, onStart: (String, List<Int>, String) -> Unit) {
+    val context = LocalContext.current
+    val store = remember { SettingsStore(context) }
+    val settings by store.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
+    val today = StudyInsights.todayEpochDay()
+    Column(Modifier.fillMaxSize()) {
+        BackBar("Question of the day", onBack)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            QotdCard(onStart = onStart)
+            HairlineCard {
+                Text("How it works", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    "One deterministic question per local day from your enabled QBank packs. You can turn it off in Settings > Study.",
+                    Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "Answered today: ${if (StudyInsights.isQotdAnswered(settings, today)) "yes" else "not yet"} · Streak: ${settings.qotdStreak}",
+                    Modifier.padding(top = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}

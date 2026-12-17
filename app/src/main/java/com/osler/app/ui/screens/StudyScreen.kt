@@ -1,14 +1,16 @@
 package com.osler.app.ui.screens
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.osler.app.data.Tone
 import com.osler.app.ui.components.HubEntry
-import com.osler.app.ui.components.HubGrid
 import com.osler.app.ui.components.OslerIcons as Icons
+import com.osler.app.ui.components.CompactNavRow
 
 /**
- * Study hub: search, progress, review, flashcards and the notebook as a two-column grid.
- * A root destination, so the dock stays visible; More keeps a tile for it when it is unpinned.
+ * Study hub: list rows (no grid) for study actions. Root destination so dock stays visible.
  */
 @Composable
 fun StudyScreen(
@@ -18,25 +20,33 @@ fun StudyScreen(
     onFlashcards: () -> Unit = {},
     onNotebook: () -> Unit = {},
     onExamPlan: () -> Unit = {},
+    onQotd: () -> Unit = {},
+    showSearch: Boolean = true,
 ) {
-    val entries = listOf(
-        HubEntry("search", "Search", "Questions, articles and drugs", Icons.Rounded.Search, Tone.Blue),
-        HubEntry("progress", "Progress", "Accuracy, weak spots and review queue", Icons.Rounded.Insights, Tone.Green),
-        HubEntry("review", "Review", "Incorrect, saved, highlights and notes", Icons.Rounded.Replay, Tone.Rose),
-        HubEntry("flashcards", "Flashcards", "Spaced review of questions you got wrong", Icons.Rounded.Style, Tone.Violet),
-        HubEntry("notebook", "Notebook", "Your notes and highlights", Icons.Rounded.EditNote, Tone.Amber),
-        HubEntry("examplan", "Exam plan", "Countdown, pace and target questions", Icons.Rounded.Schedule, Tone.Blue),
-    )
+    val entries = buildList {
+        add(HubEntry("qotd", "Question of the day", "One daily question and your streak", Icons.Rounded.Lightbulb, Tone.Amber))
+        add(HubEntry("examplan", "Exam plan", "Countdown, pace and target questions", Icons.Rounded.Schedule, Tone.Blue))
+        if (showSearch) add(HubEntry("search", "Search", "Questions, articles and drugs", Icons.Rounded.Search, Tone.Blue))
+        add(HubEntry("progress", "Progress", "Accuracy, weak spots and review queue", Icons.Rounded.Insights, Tone.Green))
+        add(HubEntry("review", "Review", "Incorrect, saved, highlights and notes", Icons.Rounded.Replay, Tone.Rose))
+        add(HubEntry("flashcards", "Flashcards", "Spaced review of questions you got wrong", Icons.Rounded.Style, Tone.Violet))
+        add(HubEntry("notebook", "Notebook", "Your notes and highlights", Icons.Rounded.EditNote, Tone.Amber))
+    }
     TopLevelScreen("Study", subtitle = "Practice, track and review") {
         item {
-            HubGrid(entries) { e ->
-                when (e.key) {
-                    "search" -> onSearch()
-                    "progress" -> onProgress()
-                    "review" -> onReview()
-                    "flashcards" -> onFlashcards()
-                    "notebook" -> onNotebook()
-                    "examplan" -> onExamPlan()
+            androidx.compose.foundation.layout.Column(Modifier.padding(top = 2.dp)) {
+                entries.forEach { e ->
+                    CompactNavRow(e.title, e.subtitle, e.icon, e.tone) {
+                        when (e.key) {
+                            "qotd" -> onQotd()
+                            "search" -> onSearch()
+                            "progress" -> onProgress()
+                            "review" -> onReview()
+                            "flashcards" -> onFlashcards()
+                            "notebook" -> onNotebook()
+                            "examplan" -> onExamPlan()
+                        }
+                    }
                 }
             }
         }

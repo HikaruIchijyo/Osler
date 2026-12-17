@@ -25,43 +25,76 @@ object StudyInsights {
      * Keeps today's saved selection stable, and avoids repeating the previous day's
      * question only when the stored selection is actually from the previous day.
      */
+    /**
+     * Picks one question deterministically for [epochDay] from enabled qbank packs.
+     * Does not load question bodies; uses counts and one targeted row lookup.
+     */
     fun questionOfDay(
         rows: List<CatalogRow>,
-        questionsByFolder: (String) -> List<PackQuestion>,
         settings: AppSettings,
         epochDay: Long = todayEpochDay(),
+        countFor: (CatalogRow) -> Int,
+        refAt: (CatalogRow, Int) -> PackRepository.QuestionRef?,
+        refById: (CatalogRow, Int) -> PackRepository.QuestionRef?,
     ): Qotd? {
-        val qbanks = rows.filter { it.kind == PackKind.QBank && it.total > 0 }
+        val selected = selectedExamBanks(rows, settings)
+        val qbanks = selected.filter { it.kind == PackKind.QBank && it.total > 0 }
         if (qbanks.isEmpty()) return null
-        val candidates = ArrayList<Qotd>(1024)
-        for (row in qbanks) {
-            val qs = runCatching { questionsByFolder(row.pack.folderName) }.getOrDefault(emptyList())
-            for (q in qs) {
-                if (q.id <= 0 || q.stem.isBlank()) continue
-                candidates += Qotd(row.pack.folderName, q.id, row.pack.title, 0, q.title.ifBlank { q.stem })
-            }
-        }
-        if (candidates.isEmpty()) return null
-        val sorted = candidates.sortedWith(compareBy({ it.folder }, { it.questionId }))
 
         // Same-day selection must stay stable (including after it is saved/clicked).
         if (settings.qotdDateEpochDay == epochDay && settings.qotdQuestionId > 0 && settings.qotdPack.isNotBlank()) {
-            val saved = sorted.firstOrNull { it.folder == settings.qotdPack && it.questionId == settings.qotdQuestionId }
-            if (saved != null) return saved.copy(totalCandidates = sorted.size)
+            val savedRow = qbanks.firstOrNull { it.pack.folderName == settings.qotdPack }
+            if (savedRow != null) {
+                val ref = runCatching { refById(savedRow, settings.qotdQuestionId) }.getOrNull()
+                if (ref != null) {
+                    val total = qbanks.sumOf { runCatching { countFor(it).coerceAtLeast(0) }.getOrDefault(0) }
+                    return Qotd(savedRow.pack.folderName, ref.id, savedRow.pack.title, total, ref.title.ifBlank { ref.stemPreview.ifBlank { "Question ${ref.id}" } })
+                }
+            }
         }
 
+        val counts = qbanks.map { row -> row to runCatching { countFor(row).coerceAtLeast(0) }.getOrDefault(0) }.filter { it.second > 0 }
+        val total = counts.sumOf { it.second }
+        if (total <= 0) return null
         val prevKey = if (settings.qotdDateEpochDay == epochDay - 1 && settings.qotdQuestionId > 0 && settings.qotdPack.isNotBlank()) {
             "${settings.qotdPack}#${settings.qotdQuestionId}"
-        } else {
-            null
-        }
+        } else null
         val seed = epochDay
-        var idx = positiveMod(seed.hashMix(), sorted.size)
-        if (prevKey != null && sorted.size > 1 && "${sorted[idx].folder}#${sorted[idx].questionId}" == prevKey) {
-            idx = (idx + 1 + positiveMod((seed / 7).hashMix(), sorted.size - 1)) % sorted.size
+        var global = positiveMod(seed.hashMix(), total)
+        repeat(counts.size + 2) {
+            var cursor = global
+            var pickedRow: CatalogRow? = null
+            var localIndex = 0
+            for ((row, c) in counts) {
+                if (cursor < c) { pickedRow = row; localIndex = cursor; break }
+                cursor -= c
+            }
+            val row = pickedRow ?: counts.last().first
+            val ref = runCatching { refAt(row, localIndex) }.getOrNull()
+                ?: runCatching { refById(row, localIndex + 1) }.getOrNull()
+            if (ref != null) {
+                val key = "${row.pack.folderName}#${ref.id}"
+                if (prevKey != null && total > 1 && key == prevKey) {
+                    global = (global + 1 + positiveMod((seed / 7).hashMix(), (total - 1).coerceAtLeast(1))) % total
+                } else {
+                    return Qotd(row.pack.folderName, ref.id, row.pack.title, total, ref.title.ifBlank { ref.stemPreview.ifBlank { "Question ${ref.id}" } })
+                }
+            } else {
+                global = (global + 1) % total
+            }
         }
-        val picked = sorted[idx]
-        return picked.copy(totalCandidates = sorted.size)
+        return null
+    }
+
+    fun selectedExamBankFolders(settings: AppSettings): Set<String> =
+        settings.examBankFolders.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+
+    fun selectedExamBanks(rows: List<CatalogRow>, settings: AppSettings): List<CatalogRow> {
+        val selected = selectedExamBankFolders(settings)
+        val qbanks = rows.filter { it.kind == PackKind.QBank }
+        if (selected.isEmpty()) return qbanks
+        val filtered = qbanks.filter { it.pack.folderName in selected }
+        return filtered.ifEmpty { qbanks }
     }
 
     private fun Long.hashMix(): Int {
