@@ -21,7 +21,6 @@ import com.osler.app.data.CatalogRow
 import com.osler.app.data.PackCatalog
 import com.osler.app.data.PackKind
 import com.osler.app.data.PackRepository
-import com.osler.app.data.PackStore
 import com.osler.app.data.ProgressStore
 import com.osler.app.data.SettingsStore
 import com.osler.app.data.StudyInsights
@@ -30,6 +29,7 @@ import com.osler.app.data.of
 import com.osler.app.ui.components.*
 import com.osler.app.ui.theme.LocalOsler
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 private data class PackProgress(
@@ -65,63 +65,69 @@ fun ProgressScreen(onBack: () -> Unit, onOpenBank: (String) -> Unit) {
         loading = true
         loadError = null
         AppLog.d("Progress", "Loading progress screen", "reload=$reloadToken")
-        val result = withContext(Dispatchers.IO) {
-            try {
-                kotlinx.coroutines.withTimeout(15000) {
-                val progress = ProgressStore(context)
-                val rows = PackCatalog.rows(context).filter { it.kind == PackKind.QBank || it.kind == PackKind.Flashcards }
-                AppLog.d("Progress", "Catalog loaded", "packs=${rows.size}")
-                val mapped = rows.map { row ->
-                    val folder = row.pack.folderName
-                    val answered = progress.answeredCount(folder)
-                    val pack = PackStore(context).find(folder)
-                    val questions = if (row.kind == PackKind.QBank && answered > 0) {
-                        (pack?.let { PackRepository(context).questions(it) } ?: emptyList())
-                    } else {
-                        emptyList()
+        try {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    kotlinx.coroutines.withTimeout(15000) {
+                        val progress = ProgressStore(context)
+                        val repo = PackRepository(context)
+                        val rows = PackCatalog.rows(context).filter { it.kind == PackKind.QBank || it.kind == PackKind.Flashcards }
+                        AppLog.d("Progress", "Catalog loaded", "packs=${rows.size}")
+                        val mapped = ArrayList<PackProgress>()
+                        for (row in rows) {
+                            ensureActive() // synchronous DB work needs an explicit cancellation point
+                            val folder = row.pack.folderName
+                            val answeredIds = progress.answered(folder)
+                            if (answeredIds.isEmpty()) continue
+                            val activeIncorrect = progress.incorrect(folder)
+                            val masteredWrong = progress.incorrect(folder)
+                                .filter { progress.schedule(folder, it)?.mastered == true }
+                                .sorted()
+                            // Read only the questions we actually show. Loading every question in
+                            // every bank (and cleaning all that HTML) used to stall this screen.
+                            val questions = if (row.kind == PackKind.QBank) {
+                                repo.questions(row.pack, questionIds = answeredIds)
+                            } else emptyList()
+                            val labels = questions.associate { q -> q.id to (q.title.ifBlank { q.stem }) }
+                            AppLog.d("Progress", "Pack loaded", "folder=$folder answered=${answeredIds.size} labels=${labels.size}")
+                            mapped += PackProgress(
+                                row = row,
+                                answered = answeredIds.size,
+                                correct = progress.correctCount(folder),
+                                incorrect = activeIncorrect.size,
+                                due = progress.dueIds(folder).size,
+                                weakest = progress.weakestSubjects(
+                                    folder,
+                                    questions,
+                                    5,
+                                    row.subjects.associate { it.id to it.name },
+                                ),
+                                comeback = activeIncorrect.sorted(),
+                                comebackDue = progress.comebackDueCount(folder),
+                                masteredWrong = masteredWrong,
+                                labels = labels,
+                            )
+                        }
+                        Result.success(mapped.sortedByDescending { it.answered })
                     }
-                    val labels = questions.mapNotNull { q -> q.id to (q.title.ifBlank { q.stem }) }.toMap()
-                    val activeIncorrect = progress.activeIncorrect(folder)
-                    PackProgress(
-                        row = row,
-                        answered = answered,
-                        correct = progress.correctCount(folder),
-                        incorrect = activeIncorrect.size,
-                        due = progress.dueIds(folder).size,
-                        weakest = if (answered > 0) progress.weakestSubjects(
-                            folder,
-                            questions,
-                            5,
-                            row.subjects.associate { it.id to it.name },
-                        ) else emptyList(),
-                        comeback = activeIncorrect.sorted(),
-                        comebackDue = progress.comebackDueCount(folder),
-                        masteredWrong = progress.incorrect(folder)
-                            .filter { progress.schedule(folder, it)?.mastered == true }
-                            .sorted(),
-                        labels = labels,
-                    )
+                } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                    Result.failure(Exception("Loading progress timed out."))
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Result.failure(e)
                 }
-                    .filter { it.answered > 0 }
-                    .sortedByDescending { it.answered }
-                Result.success(mapped)
-                }
-            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-                Result.failure(Exception("Loading progress timed out."))
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                Result.failure(e)
             }
+            result.onSuccess {
+                packs = it
+                AppLog.i("Progress", "Progress loaded", "packsWithProgress=${it.size} answered=${it.sumOf { p -> p.answered }}")
+            }.onFailure {
+                loadError = it.message ?: "Could not read progress."
+                AppLog.e("Progress", "Progress load failed", loadError ?: "unknown", it)
+            }
+        } finally {
+            loading = false
         }
-        result.onSuccess {
-            packs = it
-            AppLog.i("Progress", "Progress loaded", "packsWithProgress=${it.size} answered=${it.sumOf { p -> p.answered }}")
-        }.onFailure {
-            loadError = it.message ?: "Could not read progress."
-            AppLog.e("Progress", "Progress load failed", loadError ?: "unknown", it)
-        }
-        loading = false
     }
 
     val answered = packs.sumOf { it.answered }

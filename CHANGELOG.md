@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- **Progress screen stuck loading.** Progress now reads only the answered questions it actually displays instead of every question in every bank, so "Reading your progress…" resolves promptly. Added cancellation checkpoints and a per-pack debug log; the loading card always clears, even on error.
 - **Parent-group picker sheet.** The QBank "Group / parent" bottom sheet and its options now use opaque surfaces, so the choices are readable in the Glass theme instead of being nearly transparent.
 
 ## [1.3.3] — 2026-12-17
