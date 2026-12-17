@@ -221,7 +221,8 @@ fun ModulesScreen(onBack: () -> Unit) {
             } else {
                 groups.forEach { (group, itemsInGroup) ->
                     val canCollapse = itemsInGroup.size > 1
-                    val isExpanded = if (canCollapse) (expandedGroups[group] ?: true) else true
+                    // Groups start collapsed; single-module families show normally (no toggle).
+                    val isExpanded = if (canCollapse) (expandedGroups[group] ?: false) else true
                     if (canCollapse) {
                         item(key = "group:$group") {
                             HairlineCard(onClick = { expandedGroups[group] = !isExpanded }, padding = 14.dp) {

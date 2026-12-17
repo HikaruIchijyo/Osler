@@ -220,7 +220,7 @@ fun DrugMonographScreen(folder: String, docId: Int, onBack: () -> Unit) {
                 }
             } else {
                 itemsIndexed(m.sections, key = { i, s -> "${m.id}-$i-${s.label}" }) { i, section ->
-                    val isExpanded = expanded[i] ?: (i == 0)
+                    val isExpanded = expanded[i] ?: false
                     HairlineCard(onClick = { expanded[i] = !isExpanded }) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {

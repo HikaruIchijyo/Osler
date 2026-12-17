@@ -163,31 +163,49 @@ class PackStore(context: Context) {
             ?.sortedBy { it.name.lowercase(Locale.ROOT) } ?: emptyList()
         fun putStr(key: String, value: String) { if (value.isNotBlank()) manifestObj[key] = kotlinx.serialization.json.JsonPrimitive(value) }
         fun putInt(key: String, value: Long) { if (value > 0) manifestObj[key] = kotlinx.serialization.json.JsonPrimitive(value) }
+        fun existingStr(key: String): String =
+            (manifestObj[key] as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim().orEmpty()
+        // MingMing's manifest validator is strict: type/adapter come from a fixed
+        // vocabulary, publisher/displayName must be non-blank, tags must be a
+        // non-empty array, sizeBytes a number, and manifestVersion an integer.
+        // Write those canonical shapes so an Osler export imports in MingMing.
+        val mmType = when (pack.type.lowercase()) {
+            "library", "pdf", "epub", "book" -> "library"
+            "flashcard", "flashcards" -> "flashcard"
+            else -> "qbank"
+        }
+        val mmAdapter = when (mmType) {
+            "library" -> "article"
+            "flashcard" -> "flashcard"
+            else -> "qbank"
+        }
         putStr("id", pack.id)
         putStr("resourceId", pack.id)
         putStr("title", pack.title)
-        putStr("displayName", pack.title)
+        putStr("displayName", pack.title.ifBlank { pack.id })
         putStr("name", pack.title)
-        putStr("type", pack.type.ifBlank { "qbank" })
+        putStr("type", mmType)
         putStr("version", pack.version.ifBlank { "1.0" })
         putStr("primaryDb", db)
         putStr("db", db)
         putStr("database", db)
-        putStr("publisher", pack.publisher)
+        putStr("publisher", pack.publisher.ifBlank { pack.source.ifBlank { "Osler" } })
         putStr("source", pack.source)
         putStr("description", pack.description)
-        if (!manifestObj.containsKey("packagedAt")) putStr("packagedAt", pack.installedAt)
+        if (existingStr("packagedAt").isBlank()) putStr("packagedAt", pack.installedAt.ifBlank { "1" })
         if (!manifestObj.containsKey("installed_at")) putStr("installed_at", pack.installedAt)
-        if (!manifestObj.containsKey("manifestVersion")) putStr("manifestVersion", "1")
-        if (!manifestObj.containsKey("adapter")) putStr("adapter", when (pack.type.lowercase()) { "flashcards","flashcard" -> "flashcards"; "pdf","epub","book","library" -> "library"; else -> "qbank" })
+        // MUST be a JSON number — a string "1" fails MingMing's schema check.
+        manifestObj["manifestVersion"] = kotlinx.serialization.json.JsonPrimitive(1)
+        manifestObj["adapter"] = kotlinx.serialization.json.JsonPrimitive(mmAdapter)
         val fileNames = files.map { it.name }
         if (db.isNotBlank() && db !in fileNames) {
             // keep manifest honest; actual file may still be discovered by dbName scan
         }
         manifestObj["files"] = kotlinx.serialization.json.JsonArray((fileNames).map { kotlinx.serialization.json.JsonPrimitive(it) })
         val totalBytes = files.sumOf { it.length() }
-        putInt("sizeBytes", totalBytes)
-        if (pack.tags.isNotEmpty()) manifestObj["tags"] = kotlinx.serialization.json.JsonArray(pack.tags.map { kotlinx.serialization.json.JsonPrimitive(it) })
+        manifestObj["sizeBytes"] = kotlinx.serialization.json.JsonPrimitive(totalBytes)
+        val tags = pack.tags.filter { it.isNotBlank() }.ifEmpty { listOf(mmType) }
+        manifestObj["tags"] = kotlinx.serialization.json.JsonArray(tags.map { kotlinx.serialization.json.JsonPrimitive(it) })
 
         java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(FileOutputStream(out))).use { zos ->
             val folder = sanitize(pack.id.ifBlank { pack.folderName }).ifBlank { "pack" }

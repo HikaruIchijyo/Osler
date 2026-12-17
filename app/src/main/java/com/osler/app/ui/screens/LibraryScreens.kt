@@ -510,7 +510,7 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
                 }
             } else {
                 itemsIndexed(sections, key = { i, sec -> "${d.id}-$i-${sec.heading}" }) { i, sec ->
-                    val isExpanded = expanded[i] ?: (i == 0 || sec.heading.isBlank())
+                    val isExpanded = expanded[i] ?: false
                     HairlineCard(onClick = { expanded[i] = !isExpanded }) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {

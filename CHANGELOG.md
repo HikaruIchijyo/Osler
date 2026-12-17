@@ -12,11 +12,13 @@
 - **Progress and Exam plan status.** Progress shows a clear exam-plan status card (exam name, days left, answered/remaining, pace) and now surfaces loading errors/timeouts instead of staying stuck on “Reading your progress…”.
 - **Calculator icons.** Each calculator row uses its first letter as the icon instead of the same calculator icon everywhere.
 - **Bank organization.** Bank identity “Group / parent” uses a picker/bottom sheet of existing groups; import same-group conflicts use a group choice dropdown before applying.
+- **Collapsed by default.** Module groups and article/monograph sections now start collapsed (single-module families still show normally). Tapping a header expands it.
 
 ### Fixed
 
 - **QBank tab double-tap.** Top-level navigation now ignores taps when already on the destination and restores/pushes tabs with stable start-destination state to avoid needing a second tap.
 - **Single-module groups.** Module family groups with only one module are shown normally (no unnecessary hide/show wrapper).
+- **MingMing imports of Osler exports.** Exported manifests now use MingMing’s strict schema: an integer `manifestVersion`, its exact type/adapter vocabulary, non-blank publisher/display name, a non-empty tags array and numeric size. Re-export a pack after updating; older export ZIPs still carry the invalid manifest.
 
 
 Notable changes to Osler, newest first. Versions follow [Semantic Versioning](https://semver.org/);
