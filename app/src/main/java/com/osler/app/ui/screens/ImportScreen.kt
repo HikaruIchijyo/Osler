@@ -212,7 +212,8 @@ fun ImportScreen(
                 }
                 outcomes = mergedNow
                 index = i + 1
-                val needsChoiceNow = outcome.skippedDuplicate || outcome.needsFamilyChoice
+                val lastOutcome = results.lastOrNull()
+                val needsChoiceNow = lastOutcome?.skippedDuplicate == true || lastOutcome?.needsFamilyChoice == true
                 val hasMore = i < picks.lastIndex
                 if (needsChoiceNow && hasMore) {
                     pendingUris = picks.drop(i + 1) + carryPending

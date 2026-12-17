@@ -33,7 +33,7 @@ object StudyBackup {
             put("uiStyle", settings.uiStyle)
             put("glass", settings.glass)
             put("dockRoutes", org.json.JSONArray(settings.dockRoutes.take(64)))
-            put("dockPosition", settings.dockPosition.name)
+            put("dockPosition", settings.dockPosition)
             put("examName", settings.examName.take(120))
             put("examDateEpochDay", settings.examDateEpochDay)
             put("examQuestionsTarget", settings.examQuestionsTarget.coerceIn(0, 200000))

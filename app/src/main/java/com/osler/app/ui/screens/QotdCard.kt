@@ -38,7 +38,7 @@ fun QotdCard(
 ) {
     val context = LocalContext.current
     val store = remember { SettingsStore(context) }
-    val settings by store.settings.collectAsState()
+    val settings by store.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableIntStateOf(0) }
     val today = StudyInsights.todayEpochDay()
