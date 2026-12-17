@@ -491,6 +491,9 @@ fun SubjectsScreen(
     val row = produceState<CatalogRow?>(null, folder) {
         value = withContext(Dispatchers.IO) { PackCatalog.row(context, folder) }
     }.value
+    val allRows by produceState<List<CatalogRow>>(emptyList()) {
+        value = withContext(Dispatchers.IO) { PackCatalog.rows(context) }
+    }
 
     val stream = LocalOsler.current.stream
     val px = if (stream) Modifier.padding(horizontal = 20.dp) else Modifier
@@ -636,7 +639,7 @@ fun SubjectsScreen(
                             BankOrganizeCard(
                                 pack = d.pack,
                                 meta = meta,
-                                allPacks = allRows ?: emptyList(),
+                                allPacks = allRows,
                                 onSave = { updated ->
                                     metaStore.set(d.pack.folderName, updated)
                                     meta = updated
