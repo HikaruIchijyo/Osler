@@ -79,24 +79,24 @@ class PackRepository(context: Context) {
             "SELECT id, title, question FROM Questions ORDER BY id LIMIT 1 OFFSET ?",
             arrayOf(safe.toString()),
         ).use { c ->
-            if (!c.moveToFirst()) return@withDb null
-            val stem = cleanHtml(c.getString(2)).replace("\s+".toRegex(), " ").trim()
+            if (!c.moveToFirst()) return@use null
+            val stem = cleanHtml(c.getString(2)).replace(Regex("\\s+"), " ").trim()
             QuestionRef(c.getInt(0), c.getString(1).orEmpty(), stem.take(140))
         }
     }
 
     fun questionRefsByIds(pack: PackInfo, ids: Collection<Int>): List<QuestionRef> = withDb(pack) { db ->
-        if (ids.isEmpty()) return@withDb emptyList()
+        if (ids.isEmpty()) return@withDb emptyList<QuestionRef>()
         val out = ArrayList<QuestionRef>(ids.size)
         val inClause = ids.joinToString(",").ifEmpty { "-1" }
         db.rawQuery("SELECT id, title, question FROM Questions WHERE id IN ($inClause)", null).use { c ->
             while (c.moveToNext()) {
-                val stem = cleanHtml(c.getString(2)).replace("\s+".toRegex(), " ").trim()
+                val stem = cleanHtml(c.getString(2)).replace(Regex("\\s+"), " ").trim()
                 out += QuestionRef(c.getInt(0), c.getString(1).orEmpty(), stem.take(140))
             }
         }
         out
-    }
+    } ?: emptyList()
 
     /** Number of questions matching the ticked subjects and systems (blank = everything). */
     fun countQuestions(pack: PackInfo, subjectIds: List<Int>? = null, systemIds: List<Int>? = null): Int = withDb(pack) { db ->

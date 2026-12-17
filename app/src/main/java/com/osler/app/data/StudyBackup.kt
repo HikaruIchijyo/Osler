@@ -98,7 +98,9 @@ object StudyBackup {
         val examTemplate = s.optString("examTemplate", current.examTemplate).take(64).trim().lowercase()
             .takeIf { it in allowedTemplates } ?: current.examTemplate
         val examBankFolders = s.optString("examBankFolders", current.examBankFolders).take(2000)
-            .split(',').map { it.trim() }.filter { it.isNotBlank() && it.length <= 120 && !it.contains('/') && !it.contains('\') }
+            .split(',').map { it.trim() }.filter { folder ->
+                folder.isNotBlank() && folder.length <= 120 && !folder.contains('/') && !folder.contains('\\')
+            }
             .distinct().take(100).joinToString(",")
         return current.copy(
             mode = runCatching {com.osler.app.ui.theme.ThemeMode.valueOf(s.optString("mode"))}.getOrDefault(current.mode),

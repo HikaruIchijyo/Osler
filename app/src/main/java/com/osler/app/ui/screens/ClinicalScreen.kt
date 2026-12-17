@@ -84,7 +84,7 @@ fun ClinicalScreen(
             else -> item {
                 androidx.compose.foundation.layout.Column(Modifier.padding(top = 2.dp)) {
                     entries.forEach { e ->
-                        CompactNavRow(e.title, e.subtitle, e.icon, e.tone) {
+                        CompactNavRow(e.title, e.meta, e.icon, e.tone) {
                             val folder = e.key.substringAfter(':')
                             when {
                                 e.key.startsWith(KeyVisualDx) -> onOpenVisualDx(folder)

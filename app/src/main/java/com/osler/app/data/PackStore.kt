@@ -544,6 +544,16 @@ class PackStore(context: Context) {
         }
     }
 
+    /** Deletes an installed pack folder. */
+    fun delete(folderName: String) {
+        val safe = sanitize(folderName).ifBlank { return }
+        val dir = containedFolder(root, safe) ?: return
+        if (dir.exists()) {
+            runCatching { dir.deleteRecursively() }
+            AppLog.i("PackStore", "Deleted pack folder", safe)
+        }
+    }
+
     private fun sanitize(raw: String): String =
         raw.trim().replace(Regex("[^A-Za-z0-9._-]"), "_").trim('.', '_').take(64)
 

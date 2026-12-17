@@ -51,7 +51,7 @@ fun LogsScreen(onBack: () -> Unit) {
             }
             context.startActivity(Intent.createChooser(intent, "Share logs").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }.onFailure {
-            AppLog.e("Logs", "Share logs failed", it.message, it)
+            AppLog.e("Logs", "Share logs failed", it.message ?: "share failed", it)
             copied = "Could not share logs: ${it.message}"
         }
     }

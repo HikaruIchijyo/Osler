@@ -36,7 +36,7 @@ fun StudyScreen(
         item {
             androidx.compose.foundation.layout.Column(Modifier.padding(top = 2.dp)) {
                 entries.forEach { e ->
-                    CompactNavRow(e.title, e.subtitle, e.icon, e.tone) {
+                    CompactNavRow(e.title, e.meta, e.icon, e.tone) {
                         when (e.key) {
                             "qotd" -> onQotd()
                             "search" -> onSearch()
