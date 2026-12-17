@@ -949,13 +949,27 @@ private fun BankOrganizeCard(
     var groupSheet by remember { mutableStateOf(false) }
     if (groupSheet) {
         val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        androidx.compose.material3.ModalBottomSheet(onDismissRequest = { groupSheet = false }, sheetState = sheetState) {
+        androidx.compose.material3.ModalBottomSheet(
+            onDismissRequest = { groupSheet = false },
+            sheetState = sheetState,
+            // surfaceContainerLow is translucent in Glass mode; sheets must stay readable.
+            containerColor = cs.surfaceContainer,
+            contentColor = cs.onSurface,
+        ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Choose parent group", style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
                 Text("Select an existing parent/group or type a new one.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 knownGroups.forEach { option ->
-                    HairlineCard(onClick = { group = option; groupSheet = false }, padding = 12.dp) {
-                        Text(option, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = cs.surfaceContainerHigh,
+                        contentColor = cs.onSurface,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { group = option; groupSheet = false },
+                    ) {
+                        Text(option, Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
                     }
                 }
                 Spacer(Modifier.height(20.dp))

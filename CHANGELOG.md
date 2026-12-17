@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.4] — 2026-12-17
+
+### Fixed
+
+- **Parent-group picker sheet.** The QBank "Group / parent" bottom sheet and its options now use opaque surfaces, so the choices are readable in the Glass theme instead of being nearly transparent.
+
 ## [1.3.3] — 2026-12-17
 
 ### Added
