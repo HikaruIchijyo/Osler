@@ -16,7 +16,6 @@ import com.osler.app.data.ProgressStore
 import com.osler.app.data.SettingsStore
 import com.osler.app.data.StudyInsights
 import com.osler.app.ui.components.HairlineCard
-import com.osler.app.ui.components.BackBar
 import com.osler.app.ui.components.PillButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -72,7 +71,7 @@ fun ExamPlanScreen(
     val answered by produceState(0, selectedBanks, allBanks) {
         value = withContext(Dispatchers.IO) {
             val progress = ProgressStore(context)
-            scopedBanks(allBanks).sumOf { progress.summary(it.pack.folderName).answered }
+            scopedBanks(allBanks).sumOf { progress.answeredCount(it.pack.folderName) }
         }
     }
     val scopedTotal by produceState(0, selectedBanks, allBanks) {

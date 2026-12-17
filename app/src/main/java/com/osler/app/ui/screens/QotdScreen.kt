@@ -14,7 +14,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.osler.app.data.SettingsStore
 import com.osler.app.data.StudyInsights
-import com.osler.app.ui.components.BackBar
 import com.osler.app.ui.components.HairlineCard
 
 @Composable

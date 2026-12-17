@@ -18,7 +18,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.osler.app.data.AppLog
 import com.osler.app.data.LogLevel
-import com.osler.app.ui.components.BackBar
 import com.osler.app.ui.components.HairlineCard
 import com.osler.app.ui.components.SectionLabel
 import androidx.core.content.FileProvider
