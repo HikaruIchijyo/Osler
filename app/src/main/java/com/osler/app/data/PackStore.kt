@@ -544,11 +544,13 @@ class PackStore(context: Context) {
         }
     }
 
-    /** Deletes an installed pack folder. */
+    /** Deletes an installed pack folder (only inside our own packs root). */
     fun delete(folderName: String) {
         val safe = sanitize(folderName).ifBlank { return }
-        val dir = containedFolder(root, safe) ?: return
-        if (dir.exists()) {
+        val dir = File(root, safe)
+        val rootPath = root.canonicalPath
+        val dirPath = runCatching { dir.canonicalPath }.getOrNull() ?: return
+        if (dir.isDirectory && dirPath.startsWith(rootPath + File.separator)) {
             runCatching { dir.deleteRecursively() }
             AppLog.i("PackStore", "Deleted pack folder", safe)
         }
