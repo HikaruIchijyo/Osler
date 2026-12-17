@@ -34,7 +34,7 @@ fun MoreScreen(
         HubEntry("import", "Import packs", "Add one or several .zip packs at once", Icons.Rounded.FileDownload, Tone.Teal),
     )
     val app = listOf(
-        HubEntry("logs", "Logs", "App diagnostics and errors", Icons.Rounded.Description, Tone.Slate),
+        HubEntry("logs", "Logs", "App diagnostics and errors", Icons.Rounded.Description, Tone.Blue),
         HubEntry("settings", "Settings", "Appearance, navigation, study data", Icons.Rounded.Settings, Tone.Green),
     )
     TopLevelScreen("More", subtitle = "Clinical, study and app") {

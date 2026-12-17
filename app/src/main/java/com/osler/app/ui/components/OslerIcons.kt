@@ -111,6 +111,7 @@ object OslerIcons {
         val Replay: ImageVector get() = pick("Replay", LRotateCcw, Icons.Rounded.Replay)
         val School: ImageVector get() = pick("School", LGraduationCap, Icons.Rounded.School)
         val FileDownload: ImageVector get() = pick("FileDownload", LDownload, Icons.Rounded.FileDownload)
+        val SaveAlt: ImageVector get() = pick("SaveAlt", LDownload, Icons.Rounded.FileDownload)
         val Upload: ImageVector get() = pick("Upload", Icons.Rounded.Upload, Icons.Rounded.Upload)
         val AutoAwesome: ImageVector get() = pick("AutoAwesome", LSparkles, Icons.Rounded.AutoAwesome)
         val Remove: ImageVector get() = pick("Remove", LMinus, Icons.Rounded.Remove)

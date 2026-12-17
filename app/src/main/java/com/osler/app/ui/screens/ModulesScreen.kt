@@ -8,12 +8,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.osler.app.ui.components.OslerIcons as Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.SaveAlt
-import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -272,7 +266,7 @@ private fun ModuleRow(row: CatalogRow, enabled: Boolean, exporting: Boolean, onT
         PackKind.Other -> Tone.Amber
     }
     val icon = when (row.kind) {
-        PackKind.QBank -> Icons.AutoMirrored.Rounded.MenuBook
+        PackKind.QBank -> Icons.Rounded.MenuBook
         PackKind.Flashcards -> Icons.Rounded.School
         else -> Icons.Rounded.Tune
     }
