@@ -70,6 +70,7 @@ fun ShelfScreen(
     onQotd: (String, List<Int>, String) -> Unit = { _, _, _ -> },
 ) {
     val context = LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.osler.app.data.AppLog.d("Shelf", "Home screen opened") }
     // The catalog is cached after the first scan, so returning home never re-measures every pack.
     val loaded by produceState<HomeData?>(null) {
         value = withContext(Dispatchers.IO) {

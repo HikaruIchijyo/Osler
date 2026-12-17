@@ -79,6 +79,7 @@ fun ExamPlanScreen(
             scopedBanks(allBanks).sumOf { it.total.coerceAtLeast(0) }
         }
     }
+    LaunchedEffect(Unit) { AppLog.d("ExamPlan", "Screen opened", "hasPlan=${settings.examDateEpochDay > 0 || settings.examQuestionsTarget > 0}") }
     val targetNum = target.toIntOrNull()?.coerceAtLeast(0) ?: 0
     val parsedDate = runCatching { if (date.isBlank()) null else LocalDate.parse(date.trim()) }.getOrNull()
     val preview = StudyInsights.examPlan(
@@ -116,7 +117,34 @@ fun ExamPlanScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             HairlineCard {
-                Text("Countdown and pace", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                Text("Current exam plan", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                if (preview == null) {
+                    Text(
+                        "No exam plan saved yet.",
+                        Modifier.padding(top = 4.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Text(preview.name, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Text(StudyInsights.countdownLabel(preview.daysLeft), Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        "${preview.answered} of ${preview.targetQuestions} answered · ${preview.remaining} remaining",
+                        Modifier.padding(top = 4.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (preview.targetQuestions > 0 && preview.daysLeft >= 0 && preview.remaining > 0) {
+                        Text("Pace: ${preview.pacePerDay} questions/day", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (selectedBanks.isNotEmpty()) {
+                        Text("Banks selected: ${selectedBanks.size}", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+
+            HairlineCard {
+                Text("Setup", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                 Text(
                     "Pick an exam, date, and the qbanks you are preparing from. Pace uses answered questions from selected banks.",
                     Modifier.padding(top = 2.dp),

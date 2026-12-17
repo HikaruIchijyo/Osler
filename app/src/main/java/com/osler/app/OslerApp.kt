@@ -147,9 +147,18 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
         // Dock taps keep the tab you came from underneath (or rewind to it when it is already in the
         // history), so back from More → Clinical lands on More instead of jumping to Home.
         fun go(d: TopDest) {
-            if (nav.popBackStack(d.route, inclusive = false, saveState = true)) return
+            val current = nav.currentBackStackEntry?.destination?.route
+            if (current == d.route) {
+                com.osler.app.data.AppLog.d("Nav", "Already on top destination", d.route)
+                return
+            }
+            com.osler.app.data.AppLog.d("Nav", "Navigate top destination", "from=${current ?: "?"} to=${d.route}")
+            if (nav.popBackStack(d.route, inclusive = false, saveState = true)) {
+                com.osler.app.data.AppLog.d("Nav", "Restored top destination", d.route)
+                return
+            }
             nav.navigate(d.route) {
-                popUpTo(lastTop.route) { saveState = true }
+                popUpTo(nav.graph.startDestinationId) { saveState = true }
                 launchSingleTop = true
                 restoreState = true
             }

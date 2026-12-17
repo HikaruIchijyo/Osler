@@ -25,6 +25,7 @@ import androidx.core.content.FileProvider
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LogsScreen(onBack: () -> Unit) {
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.osler.app.data.AppLog.d("Logs", "Logs screen opened") }
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var filter by remember { mutableStateOf<LogLevel?>(null) }

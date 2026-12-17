@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.osler.app.data.AppLog
 import com.osler.app.data.CatalogRow
 import com.osler.app.data.PackCatalog
 import com.osler.app.data.PackKind
@@ -59,12 +60,18 @@ fun ProgressScreen(onBack: () -> Unit, onOpenBank: (String) -> Unit) {
     var packs by remember { mutableStateOf<List<PackProgress>>(emptyList()) }
     var reloadToken by remember { mutableIntStateOf(0) }
 
+    var loadError by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(reloadToken) {
-        packs = withContext(Dispatchers.IO) {
-            val progress = ProgressStore(context)
-            PackCatalog.rows(context)
-                .filter { it.kind == PackKind.QBank || it.kind == PackKind.Flashcards }
-                .map { row ->
+        loading = true
+        loadError = null
+        AppLog.d("Progress", "Loading progress screen", "reload=$reloadToken")
+        val result = withContext(Dispatchers.IO) {
+            try {
+                kotlinx.coroutines.withTimeout(15000) {
+                val progress = ProgressStore(context)
+                val rows = PackCatalog.rows(context).filter { it.kind == PackKind.QBank || it.kind == PackKind.Flashcards }
+                AppLog.d("Progress", "Catalog loaded", "packs=${rows.size}")
+                val mapped = rows.map { row ->
                     val folder = row.pack.folderName
                     val answered = progress.answeredCount(folder)
                     val pack = PackStore(context).find(folder)
@@ -95,8 +102,24 @@ fun ProgressScreen(onBack: () -> Unit, onOpenBank: (String) -> Unit) {
                         labels = labels,
                     )
                 }
-                .filter { it.answered > 0 }
-                .sortedByDescending { it.answered }
+                    .filter { it.answered > 0 }
+                    .sortedByDescending { it.answered }
+                Result.success(mapped)
+                }
+            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                Result.failure(Exception("Loading progress timed out."))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Result.failure(e)
+            }
+        }
+        result.onSuccess {
+            packs = it
+            AppLog.i("Progress", "Progress loaded", "packsWithProgress=${it.size} answered=${it.sumOf { p -> p.answered }}")
+        }.onFailure {
+            loadError = it.message ?: "Could not read progress."
+            AppLog.e("Progress", "Progress load failed", loadError ?: "unknown", it)
         }
         loading = false
     }
@@ -107,6 +130,7 @@ fun ProgressScreen(onBack: () -> Unit, onOpenBank: (String) -> Unit) {
     val due = packs.sumOf { it.due }
     val accuracy = if (answered == 0) 0 else (correct * 100f / answered).toInt()
     val examPlan = StudyInsights.examPlan(settings, answered)
+    LaunchedEffect(Unit) { AppLog.d("Progress", "Screen opened", "examPlan=${examPlan != null}") }
 
     Column(Modifier.fillMaxSize()) {
         BackBar("Progress", onBack)
@@ -129,27 +153,51 @@ fun ProgressScreen(onBack: () -> Unit, onOpenBank: (String) -> Unit) {
                 }
             }
 
-            examPlan?.let { plan ->
-                item {
-                    HairlineCard {
-                        Text(plan.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+            item {
+                HairlineCard {
+                    Text("Exam plan", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                    if (examPlan == null) {
                         Text(
-                            StudyInsights.countdownLabel(plan.daysLeft),
+                            "No exam plan set. Add one in Exam plan to see countdown and pace here.",
+                            Modifier.padding(top = 4.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        Text(examPlan.name, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                        Text(
+                            StudyInsights.countdownLabel(examPlan.daysLeft),
                             Modifier.padding(top = 2.dp),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                         )
                         Text(
-                            "${plan.answered} of ${plan.targetQuestions} · ${plan.remaining} remaining",
+                            "${examPlan.answered} of ${examPlan.targetQuestions} answered · ${examPlan.remaining} remaining",
                             Modifier.padding(top = 2.dp),
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        if (examPlan.targetQuestions > 0 && examPlan.daysLeft >= 0 && examPlan.remaining > 0) {
+                            Text(
+                                "Pace: ${examPlan.pacePerDay} questions/day",
+                                Modifier.padding(top = 2.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
             if (loading) {
                 item { HairlineCard { Text("Reading your progress…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+            } else if (loadError != null) {
+                item {
+                    HairlineCard {
+                        Text("Couldn't load progress", style = MaterialTheme.typography.titleSmall)
+                        Text(loadError!!, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Open Logs for details.", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
             } else if (packs.isEmpty()) {
                 item {
                     HairlineCard {
@@ -158,6 +206,12 @@ fun ProgressScreen(onBack: () -> Unit, onOpenBank: (String) -> Unit) {
                             "Start a question bank and your accuracy, weak spots and review queue will appear here.",
                             Modifier.padding(top = 4.dp),
                             style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            "If you expected progress here, enable Debug logging in Settings > About, reopen Progress, then share Logs.",
+                            Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }

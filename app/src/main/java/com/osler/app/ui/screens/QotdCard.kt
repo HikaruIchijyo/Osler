@@ -148,28 +148,18 @@ fun QotdCard(
         is QotdUiState.Ready -> {
             val qotd = finalState.qotd
             if (StudyInsights.isQotdAnswered(settings, today)) {
-                HairlineCard(onClick = {
-                    scope.launch {
-                        val latest = store.settings.first()
-                        val currentDay = StudyInsights.todayEpochDay()
-                        val alreadySavedToday = latest.qotdDateEpochDay == currentDay &&
-                            latest.qotdPack == qotd.folder &&
-                            latest.qotdQuestionId == qotd.questionId
-                        if (!alreadySavedToday) {
-                            store.update(latest.copy(qotdDateEpochDay = currentDay, qotdPack = qotd.folder, qotdQuestionId = qotd.questionId))
-                        }
-                        onStart(qotd.folder, listOf(qotd.questionId), "Question of the day")
-                    }
-                }) {
+                val resultLabel = if (settings.qotdLastCorrect) "Correct" else "Incorrect"
+                val resultColor = if (settings.qotdLastCorrect) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                HairlineCard {
                     Text("Question of the Day", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                     Text(
-                        "Answered today · Streak ${settings.qotdStreak}",
+                        "Answered today · $resultLabel",
                         Modifier.padding(top = 2.dp),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = resultColor,
                     )
                     Text(
-                        "Come back tomorrow for a new question. Tap to review today's question.",
+                        "Streak ${settings.qotdStreak} · Come back tomorrow for a new question.",
                         Modifier.padding(top = 6.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

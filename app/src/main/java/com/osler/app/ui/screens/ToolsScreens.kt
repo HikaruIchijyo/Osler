@@ -41,9 +41,12 @@ private val CalcTones = listOf(Tone.Blue, Tone.Teal, Tone.Violet, Tone.Amber, To
 
 private fun calcTone(key: String): Tone = CalcTones[(key.hashCode() and Int.MAX_VALUE) % CalcTones.size]
 
+private fun calcInitial(title: String): String = title.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "C"
+
 /** Tools tab: native quick calculators plus the full bundled Lexicom calculator pack. */
 @Composable
 fun ToolsScreen(onOpen: (String) -> Unit) {
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.osler.app.data.AppLog.d("Tools", "Tools screen opened") }
     val context = LocalContext.current
     var query by rememberSaveable { mutableStateOf("") }
     val term = query.trim()
@@ -104,7 +107,7 @@ fun ToolsScreen(onOpen: (String) -> Unit) {
                 sections.forEach { (group, defs) ->
                     item { SectionHeader(group, Modifier.padding(top = 4.dp)) }
                     items(defs, key = { "n_${it.id}" }) { def ->
-                        NavRow(Icons.Rounded.Calculate, calcTone(def.id), def.name, def.desc, onClick = { onOpen(def.id) })
+                        NavRow(calcInitial(def.name), calcTone(def.id), def.name, def.desc, onClick = { onOpen(def.id) })
                     }
                 }
             }
@@ -113,7 +116,7 @@ fun ToolsScreen(onOpen: (String) -> Unit) {
                 sections.forEach { (group, defs) ->
                     item { SectionHeader(group, Modifier.padding(top = if (nativeMatches.isNotEmpty()) 6.dp else 4.dp)) }
                     items(defs, key = { "lx_${it.id}" }) { def ->
-                        NavRow(Icons.Rounded.Calculate, calcTone("lexi_${def.id}"), def.title, "Calculator", onClick = { onOpen("lexi:${def.id}") })
+                        NavRow(calcInitial(def.title), calcTone("lexi_${def.id}"), def.title, "Calculator", onClick = { onOpen("lexi:${def.id}") })
                     }
                 }
             }

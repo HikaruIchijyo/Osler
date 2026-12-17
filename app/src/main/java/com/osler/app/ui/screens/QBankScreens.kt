@@ -350,13 +350,15 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                                 latest.qotdQuestionId == question.id &&
                                 latest.qotdPack == session.folder
                             ) {
-                                settingsStore.update(
-                                    latest.copy(
-                                        qotdStreak = StudyInsights.qotdStreakAfterAnswer(latest, today, right),
-                                        qotdLastAnsweredEpochDay = today,
-                                        qotdLastCorrect = right,
-                                    )
+                                val next = latest.copy(
+                                    qotdStreak = StudyInsights.qotdStreakAfterAnswer(latest, today, right),
+                                    qotdLastAnsweredEpochDay = today,
+                                    qotdLastCorrect = right,
                                 )
+                                settingsStore.update(next)
+                                com.osler.app.data.AppLog.i("QOTD", "Recorded answer", "correct=$right streak=${next.qotdStreak} day=$today")
+                            } else {
+                                com.osler.app.data.AppLog.d("QOTD", "Skipped duplicate/mismatched QOTD answer record", "day=$today")
                             }
                         }
                     }

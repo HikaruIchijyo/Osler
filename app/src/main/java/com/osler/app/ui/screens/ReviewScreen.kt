@@ -59,6 +59,7 @@ fun ReviewScreen(
     onOpenDoc: (folder: String, docId: Int) -> Unit,
     onNotebook: () -> Unit,
 ) {
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.osler.app.data.AppLog.d("Review", "Review screen opened", "tab=$initialTab") }
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     var tab by rememberSaveable { mutableIntStateOf(initialTab.coerceIn(0, 3)) }

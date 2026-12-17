@@ -61,6 +61,7 @@ fun SettingsScreen(
     onLogs: () -> Unit = {},
     onBack: (() -> Unit)? = null,
 ) {
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.osler.app.data.AppLog.d("Settings", "Settings screen opened") }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var backupStatus by remember { mutableStateOf<String?>(null) }

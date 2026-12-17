@@ -310,6 +310,20 @@ fun NavRow(icon: ImageVector, tone: Tone, title: String, meta: String, onClick: 
     }
 }
 
+@Composable
+fun NavRow(initial: String, tone: Tone, title: String, meta: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    HairlineCard(modifier, onClick) {
+        Row(Modifier, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            InitialsChip(initial, tone, modifier = Modifier.size(44.dp))
+            Column(Modifier.weight(1f)) { Text(title, style = MaterialTheme.typography.titleMedium); Text(meta, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant) }
+            Box(Modifier.size(32.dp).clip(CircleShape).background(cs.surfaceContainerHighest), Alignment.Center) {
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp), tint = cs.onSurfaceVariant)
+            }
+        }
+    }
+}
+
 /** Section header: label, hairline rule, optional action. */
 @Composable
 fun SectionHeader(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {

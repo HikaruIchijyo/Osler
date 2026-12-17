@@ -36,6 +36,9 @@ import com.osler.app.data.PackStore
 import com.osler.app.data.Tone
 import com.osler.app.data.formatBytes
 import com.osler.app.ui.components.*
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedButton
 import com.osler.app.ui.theme.LocalOsler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -79,6 +82,7 @@ fun ImportScreen(
     onOpenVisualDx: (String) -> Unit = {},
     onOpenDrugs: (String) -> Unit = onOpenPack,
 ) {
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.osler.app.data.AppLog.d("Import", "Import screen opened", "initialUris=${initialUris.size}") }
     var step by remember { mutableStateOf(Step.Pick) }
     var outcomes by remember { mutableStateOf<List<ImportOutcome>>(emptyList()) }
     var errorMessage by remember { mutableStateOf("") }
@@ -512,13 +516,22 @@ private fun FamilyChoiceRow(o: ImportOutcome, onAddToGroup: () -> Unit, onKeepSe
     val tones = LocalOsler.current.tones
     val incoming = o.sameFamilyIncoming ?: return
     val existingNames = o.sameFamilyExisting.take(2).joinToString { "${it.title}${it.sourceLabel().takeIf(String::isNotBlank)?.let { s -> " ($s)" } ?: ""}" }
+    val key = o.uri?.toString() ?: o.name
+    val options = remember(o.sameFamilyExisting, incoming) {
+        buildList {
+            add("New group: ${incoming.title}")
+            o.sameFamilyExisting.mapTo(this) { ex -> "Existing group: ${ex.title}" }
+        }.distinct()
+    }
+    var expanded by remember(key) { mutableStateOf(false) }
+    var selected by remember(key, options) { mutableStateOf(options.firstOrNull().orEmpty()) }
     HairlineCard(padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(Icons.Rounded.Info, null, tint = tones.amber)
             Column(Modifier.weight(1f)) {
                 Text(incoming.title, style = MaterialTheme.typography.titleSmall, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    "Same group as $existingNames. Add to that group, or keep it separate so sources are not mixed up.",
+                    "Same group as $existingNames. Pick a parent/group before import so sources are not mixed up.",
                     style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 4, overflow = TextOverflow.Ellipsis,
                 )
                 Text(
@@ -531,10 +544,20 @@ private fun FamilyChoiceRow(o: ImportOutcome, onAddToGroup: () -> Unit, onKeepSe
                 )
             }
         }
+        Box(Modifier.padding(top = 10.dp)) {
+            OutlinedButton(onClick = { expanded = true }) { Text(selected.ifBlank { "Choose group" }, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                options.forEach { opt ->
+                    DropdownMenuItem(text = { Text(opt) }, onClick = { selected = opt; expanded = false })
+                }
+            }
+        }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onKeepSeparateGroup) { Text("Keep separate") }
             Spacer(Modifier.weight(1f))
-            TextButton(onAddToGroup) { Text("Add to group") }
+            TextButton(onClick = {
+                if (selected.startsWith("Existing group:")) onAddToGroup() else onKeepSeparateGroup()
+            }) { Text("Apply choice") }
         }
     }
 }

@@ -23,21 +23,31 @@ fun QotdScreen(onBack: () -> Unit, onStart: (String, List<Int>, String) -> Unit)
     val settings by store.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
     val today = StudyInsights.todayEpochDay()
     val answeredToday = StudyInsights.isQotdAnswered(settings, today)
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.osler.app.data.AppLog.d("QOTD", "Screen opened", "answeredToday=$answeredToday") }
     Column(Modifier.fillMaxSize()) {
         BackBar("Question of the day", onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (answeredToday) {
+                val resultLabel = if (settings.qotdLastCorrect) "Correct" else "Incorrect"
+                val resultColor = if (settings.qotdLastCorrect) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                 HairlineCard {
                     Text("You've done today's question", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                     Text(
-                        "Come back tomorrow for a new one. You can still review today's question below.",
+                        "Result: $resultLabel · Streak ${settings.qotdStreak}.",
+                        Modifier.padding(top = 4.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = resultColor,
+                    )
+                    Text(
+                        "Come back tomorrow for a new question.",
                         Modifier.padding(top = 4.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            } else {
+                QotdCard(onStart = onStart)
             }
-            QotdCard(onStart = onStart)
             HairlineCard {
                 Text("How it works", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                 Text(

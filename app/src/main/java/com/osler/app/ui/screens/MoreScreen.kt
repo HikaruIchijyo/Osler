@@ -25,6 +25,7 @@ fun MoreScreen(
     onImport: () -> Unit,
     onLogs: () -> Unit,
 ) {
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.osler.app.data.AppLog.d("More", "More screen opened") }
     val browse = listOf(
         HubEntry("clinical", "Clinical", "Diagnosis, drugs and reference libraries", Icons.Rounded.MedicalInformation, Tone.Teal),
         HubEntry("study", "Study", "Search, progress, review and flashcards", Icons.Rounded.School, Tone.Violet),

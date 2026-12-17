@@ -33,6 +33,7 @@ fun ClinicalScreen(
     onOpenLibrary: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.osler.app.data.AppLog.d("Clinical", "Clinical screen opened") }
     var rows by remember { mutableStateOf<List<CatalogRow>?>(null) }
     LaunchedEffect(Unit) {
         rows = withContext(Dispatchers.IO) { PackCatalog.rows(context) }

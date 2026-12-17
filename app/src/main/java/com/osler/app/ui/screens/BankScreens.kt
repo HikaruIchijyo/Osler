@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SubdirectoryArrowRight
 import androidx.compose.material3.*
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -84,6 +85,7 @@ fun QBankScreen(
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.osler.app.data.AppLog.d("QBank", "QBank screen opened") }
     // The catalog is cached after the first scan, so this usually resolves in a few milliseconds.
     var rows by remember { mutableStateOf<List<CatalogRow>?>(null) }
     var review by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
@@ -634,6 +636,7 @@ fun SubjectsScreen(
                             BankOrganizeCard(
                                 pack = d.pack,
                                 meta = meta,
+                                allPacks = allRows ?: emptyList(),
                                 onSave = { updated ->
                                     metaStore.set(d.pack.folderName, updated)
                                     meta = updated
@@ -918,17 +921,44 @@ private fun BankIdentityCard(
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun BankOrganizeCard(
     pack: com.osler.app.data.PackInfo,
     meta: com.osler.app.data.PackMeta,
+    allPacks: List<com.osler.app.data.CatalogRow>,
     onSave: (com.osler.app.data.PackMeta) -> Unit,
     onReset: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val metaStore = remember(context) { com.osler.app.data.PackMetaStore(context) }
     var displayName by remember(meta) { mutableStateOf(meta.displayName.ifBlank { pack.title }) }
     var group by remember(meta) { mutableStateOf(meta.group.ifBlank { familyOf(pack, null) }) }
     var sourceLabel by remember(meta) { mutableStateOf(meta.sourceLabel.ifBlank { pack.sourceLabel() }) }
+    val knownGroups = remember(allPacks, group) {
+        (allPacks.map { row -> familyOf(row.pack, metaStore.get(row.pack.folderName)) } + group)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .sortedBy { it.lowercase() }
+    }
+    var groupSheet by remember { mutableStateOf(false) }
+    if (groupSheet) {
+        val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        androidx.compose.material3.ModalBottomSheet(onDismissRequest = { groupSheet = false }, sheetState = sheetState) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Choose parent group", style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+                Text("Select an existing parent/group or type a new one.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                knownGroups.forEach { option ->
+                    HairlineCard(onClick = { group = option; groupSheet = false }, padding = 12.dp) {
+                        Text(option, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+            }
+        }
+    }
     HairlineCard(padding = 16.dp) {
         Text("Organize this bank", style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
         Text(
@@ -952,6 +982,9 @@ private fun BankOrganizeCard(
             label = { Text("Group / parent (e.g. FCPS)") },
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
+            trailingIcon = {
+                if (knownGroups.isNotEmpty()) TextButton(onClick = { groupSheet = true }) { Text("Pick") }
+            }
         )
         OutlinedTextField(
             value = sourceLabel,

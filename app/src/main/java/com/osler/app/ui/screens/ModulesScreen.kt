@@ -35,6 +35,7 @@ import kotlinx.coroutines.withContext
 fun ModulesScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.osler.app.data.AppLog.d("Modules", "Modules screen opened") }
     val store = remember { ModuleStore(context) }
     val packStore = remember { PackStore(context) }
     val scope = rememberCoroutineScope()
@@ -219,15 +220,18 @@ fun ModulesScreen(onBack: () -> Unit) {
                 item { HairlineCard { Text("No modules match \"$query\".", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant) } }
             } else {
                 groups.forEach { (group, itemsInGroup) ->
-                    val isExpanded = expandedGroups[group] ?: true
-                    item(key = "group:$group") {
-                        HairlineCard(onClick = { expandedGroups[group] = !isExpanded }, padding = 14.dp) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(group, style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
-                                    Text("${itemsInGroup.size} module${if (itemsInGroup.size == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    val canCollapse = itemsInGroup.size > 1
+                    val isExpanded = if (canCollapse) (expandedGroups[group] ?: true) else true
+                    if (canCollapse) {
+                        item(key = "group:$group") {
+                            HairlineCard(onClick = { expandedGroups[group] = !isExpanded }, padding = 14.dp) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(group, style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+                                        Text("${itemsInGroup.size} modules", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                                    }
+                                    Text(if (isExpanded) "Hide" else "Show", style = MaterialTheme.typography.labelLarge, color = cs.primary)
                                 }
-                                Text(if (isExpanded) "Hide" else "Show", style = MaterialTheme.typography.labelLarge, color = cs.primary)
                             }
                         }
                     }

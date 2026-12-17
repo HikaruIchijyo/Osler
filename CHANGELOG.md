@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.3.3] — 2026-12-17
+
+### Added
+
+- **More in-app diagnostics.** Key screens (Home, QBank, Clinical, More, Settings, Modules, Import, Exam plan, QOTD, Progress, Review, Tools, Logs) log open/load events so debug logs can show where a flow stalled.
+
+### Changed
+
+- **QOTD after answer.** Once the Question of the Day is answered, the app shows today’s result/streak and asks you to come back tomorrow instead of reopening the same question.
+- **Progress and Exam plan status.** Progress shows a clear exam-plan status card (exam name, days left, answered/remaining, pace) and now surfaces loading errors/timeouts instead of staying stuck on “Reading your progress…”.
+- **Calculator icons.** Each calculator row uses its first letter as the icon instead of the same calculator icon everywhere.
+- **Bank organization.** Bank identity “Group / parent” uses a picker/bottom sheet of existing groups; import same-group conflicts use a group choice dropdown before applying.
+
+### Fixed
+
+- **QBank tab double-tap.** Top-level navigation now ignores taps when already on the destination and restores/pushes tabs with stable start-destination state to avoid needing a second tap.
+- **Single-module groups.** Module family groups with only one module are shown normally (no unnecessary hide/show wrapper).
+
+
 Notable changes to Osler, newest first. Versions follow [Semantic Versioning](https://semver.org/);
 the format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
