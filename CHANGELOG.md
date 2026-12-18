@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.3.8] — 2026-12-18
+
+### Added
+
+- **Delete notes in QBank and Library.** Inline note editors now offer a confirmed Delete action, with the same toast and logging as the Notebook note editor.
+
+### Fixed
+
+- **Glass cards no longer dark-tinted.** Restored translucent glass surfaces for cards and chips; only the navigation dock keeps the requested tint.
+- **MingMing-style export keeps the full schema.** Exports preserve the pack's complete manifest (`reader`, `appearance`, `files`, …) and normalize only the fields MingMing validates, instead of dropping every extra field.
+
 ## [1.3.7] — 2026-12-18
 
 ### Fixed

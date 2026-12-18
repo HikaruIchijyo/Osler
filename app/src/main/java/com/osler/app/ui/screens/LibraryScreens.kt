@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import android.util.Log
+import com.osler.app.data.AppLog
 import com.osler.app.data.CatalogRow
 import com.osler.app.data.LibraryDoc
 import com.osler.app.data.LibraryEntry
@@ -44,6 +45,7 @@ import com.osler.app.data.PackStore
 import com.osler.app.data.StudyStore
 import com.osler.app.data.Tone
 import com.osler.app.ui.components.*
+import com.osler.app.ui.theme.LocalOsler
 import com.osler.app.ui.theme.fade
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -428,9 +430,11 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
     var bookmarked by remember(folder, docId) { mutableStateOf(study.isBookmarked(folder, key)) }
     var note by remember(folder, docId) { mutableStateOf(study.note(folder, key)) }
     var editing by remember(folder, docId) { mutableStateOf(false) }
+    var confirmDeleteNote by remember(folder, docId) { mutableStateOf(false) }
     var noteBeforeEdit by remember(folder, docId) { mutableStateOf("") }
     var marks by remember(folder, docId) { mutableStateOf(study.highlights(folder, key)) }
     var marking by remember(folder, docId) { mutableStateOf(false) }
+    val toast = LocalToast.current
 
     LaunchedEffect(ready?.doc?.id) {
         ready?.doc?.let { d ->
@@ -558,6 +562,9 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.EditNote, null, Modifier.size(18.dp), tint = cs.primary)
                             Text("Your note", Modifier.padding(start = 8.dp).weight(1f), style = MaterialTheme.typography.labelLarge, color = cs.onSurface)
+                            if (study.note(folder, key).isNotBlank()) {
+                                TextButton(onClick = { confirmDeleteNote = true }) { Text("Delete", color = LocalOsler.current.tones.rose) }
+                            }
                             TextButton(onClick = {
                                 note = noteBeforeEdit
                                 study.setNote(folder, key, noteBeforeEdit)
@@ -601,6 +608,24 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
                 }
             }
         }
+    }
+    if (confirmDeleteNote) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteNote = false },
+            title = { Text("Delete note?") },
+            text = { Text("This removes the note from this device. The article stays.") },
+            confirmButton = {
+                TextButton({
+                    study.setNote(folder, key, "")
+                    note = ""
+                    editing = false
+                    confirmDeleteNote = false
+                    AppLog.i("Library", "Note deleted", "folder=$folder doc=$docId")
+                    toast.show("Note deleted.")
+                }) { Text("Delete", color = LocalOsler.current.tones.rose) }
+            },
+            dismissButton = { TextButton({ confirmDeleteNote = false }) { Text("Cancel") } },
+        )
     }
 }
 

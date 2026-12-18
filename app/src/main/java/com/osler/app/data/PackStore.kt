@@ -143,9 +143,10 @@ class PackStore(context: Context) {
     }
 
     /**
-     * Exports an installed pack as a zip in cache/shared. [mingmingStyle] writes MingMing's own
-     * canonical manifest schema (required fields only, resourceId equal to the zip folder);
-     * otherwise the manifest is Osler's superset (id/resourceId, title/displayName, etc.).
+     * Exports an installed pack as a zip in cache/shared. [mingmingStyle] keeps the pack's full
+     * MingMing manifest (reader/appearance/files/…) and normalizes only the fields MingMing's
+     * validator checks, so nothing in the schema is lost; otherwise the manifest is Osler's
+     * superset (id/resourceId, title/displayName, etc.).
      * The DB/content files are copied unchanged either way.
      */
     fun exportZip(pack: PackInfo, mingmingStyle: Boolean = false): File {
@@ -194,8 +195,8 @@ class PackStore(context: Context) {
             error("This pack has no database file, so it can't be saved in Mingming style.")
         }
         if (mingmingStyle) {
-            // MingMing's own schema: exactly its required fields, no Osler extras.
-            manifestObj.clear()
+            // MingMing's own schema: preserve the whole source manifest, then normalize only
+            // what its validator requires. Clearing it used to drop reader/appearance/files.
             manifestObj["manifestVersion"] = kotlinx.serialization.json.JsonPrimitive(1)
             manifestObj["resourceId"] = kotlinx.serialization.json.JsonPrimitive(folder)
             manifestObj["displayName"] = kotlinx.serialization.json.JsonPrimitive(pack.title.ifBlank { folder })
@@ -207,6 +208,28 @@ class PackStore(context: Context) {
             manifestObj["sizeBytes"] = kotlinx.serialization.json.JsonPrimitive(totalBytes)
             manifestObj["tags"] = kotlinx.serialization.json.JsonArray(tags.map { kotlinx.serialization.json.JsonPrimitive(it) })
             manifestObj["primaryDb"] = kotlinx.serialization.json.JsonPrimitive(primaryDb!!)
+            manifestObj["files"] = kotlinx.serialization.json.JsonArray(fileNames.map { kotlinx.serialization.json.JsonPrimitive(it) })
+            // appearance and reader.capabilities are fixed vocabularies in MingMing: unknown
+            // values stop the import. Keep every valid entry, drop only what it cannot read.
+            val appearance = (manifestObj["appearance"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+            if (appearance != null && appearance !in setOf("mingming", "nbme", "amboss")) manifestObj.remove("appearance")
+            val readerBlock = manifestObj["reader"] as? kotlinx.serialization.json.JsonObject
+            if (readerBlock != null) {
+                val capabilities = readerBlock["capabilities"] as? kotlinx.serialization.json.JsonArray
+                if (capabilities != null) {
+                    val known = setOf(
+                        "app-action-links", "external-graphics", "html-normalization", "embedded-shell",
+                        "toc-drilldown", "external-redirect-unwrap", "data-original-src",
+                        "reference-recommendations", "learning-card-recommendations",
+                    )
+                    val keep = capabilities.filter {
+                        (it as? kotlinx.serialization.json.JsonPrimitive)?.content in known
+                    }
+                    manifestObj["reader"] = kotlinx.serialization.json.JsonObject(readerBlock.toMutableMap().apply {
+                        put("capabilities", kotlinx.serialization.json.JsonArray(keep))
+                    })
+                }
+            }
             if (pack.description.isNotBlank()) manifestObj["description"] = kotlinx.serialization.json.JsonPrimitive(pack.description)
             if (pack.source.isNotBlank()) manifestObj["source"] = kotlinx.serialization.json.JsonPrimitive(pack.source)
         } else {

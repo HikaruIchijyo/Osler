@@ -158,6 +158,7 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
         mutableStateOf(if (studyKey.isBlank()) "" else study.note(session.folder, studyKey))
     }
     var editingNote by remember(session.folder, studyKey) { mutableStateOf(false) }
+    var confirmDeleteNote by remember(session.folder, studyKey) { mutableStateOf(false) }
     var marks by remember(session.folder, studyKey) { mutableStateOf(if (studyKey.isBlank()) emptySet() else study.highlights(session.folder, studyKey)) }
     var marking by remember(session.folder, studyKey) { mutableStateOf(false) }
     val latestNote by rememberUpdatedState(note)
@@ -286,6 +287,9 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.EditNote, null, Modifier.size(18.dp), tint = cs.primary)
                             Text("Your note", Modifier.padding(start = 8.dp).weight(1f), style = MaterialTheme.typography.labelLarge, color = cs.onSurface)
+                            if (studyKey.isNotBlank() && study.note(session.folder, studyKey).isNotBlank()) {
+                                TextButton(onClick = { confirmDeleteNote = true }) { Text("Delete", color = tones.rose) }
+                            }
                             TextButton(onClick = {
                                 note = if (studyKey.isNotBlank()) study.note(session.folder, studyKey) else ""
                                 editingNote = false
@@ -373,6 +377,24 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
             },
             onNext = { if (!session.advance()) onFinish() },
             modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+    if (confirmDeleteNote) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteNote = false },
+            title = { Text("Delete note?") },
+            text = { Text("This removes the note from this device. The question stays.") },
+            confirmButton = {
+                TextButton({
+                    study.setNote(session.folder, studyKey, "")
+                    note = ""
+                    editingNote = false
+                    confirmDeleteNote = false
+                    AppLog.i("QBank", "Note deleted", "folder=${session.folder} question=${question.id}")
+                    toast.show("Note deleted.")
+                }) { Text("Delete", color = tones.rose) }
+            },
+            dismissButton = { TextButton({ confirmDeleteNote = false }) { Text("Cancel") } },
         )
     }
 }

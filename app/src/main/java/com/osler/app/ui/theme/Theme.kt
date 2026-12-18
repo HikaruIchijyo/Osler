@@ -186,10 +186,11 @@ private fun dynamicTones(base: Tones, s: ColorScheme) = base.copy(
  * (surfaceContainer, surfaceContainerHigh) stay opaque so they remain readable.
  */
 private fun glassify(base: ColorScheme, dark: Boolean) = base.copy(
-    // Keep panels readable over the glow backdrop: translucent, but not washed out.
-    surfaceContainerLowest = if (dark) Color(0xFF12141A).copy(alpha = .92f) else Color.White.copy(alpha = .88f),
-    surfaceContainerLow = if (dark) Color(0xFF171A21).copy(alpha = .94f) else Color.White.copy(alpha = .92f),
-    surfaceContainerHighest = if (dark) Color(0xFF1E222B).copy(alpha = .96f) else Color(0xFFF4F1E8).copy(alpha = .96f),
+    // iOS-style glass: cards are translucent panels over the glow backdrop.
+    // These tokens are already glass — do not copy(alpha=) on them (DESIGN.md §4).
+    surfaceContainerLowest = Color.Transparent,
+    surfaceContainerLow = if (dark) Color.White.copy(alpha = .07f) else Color.White.copy(alpha = .58f),
+    surfaceContainerHighest = if (dark) Color.White.copy(alpha = .12f) else Color(0x1214150F),
     outlineVariant = if (dark) Color.White.copy(alpha = .16f) else Color(0x2214150F),
 )
 
