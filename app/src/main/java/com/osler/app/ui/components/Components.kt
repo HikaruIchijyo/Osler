@@ -33,6 +33,45 @@ import com.osler.app.data.of
 import com.osler.app.ui.theme.*
 import kotlinx.coroutines.delay
 
+class ToastHostState {
+    var message by mutableStateOf<String?>(null)
+        private set
+    private var version by mutableIntStateOf(0)
+    fun show(msg: String) {
+        version++
+        message = msg
+    }
+    suspend fun autoDismiss(current: String) {
+        val v = version
+        delay(2600)
+        if (version == v && message == current) message = null
+    }
+    fun dismiss() { message = null }
+}
+val LocalToast = staticCompositionLocalOf<ToastHostState> { error("ToastHost missing") }
+
+@Composable
+fun ToastOverlay(host: ToastHostState, modifier: Modifier = Modifier) {
+    val msg = host.message ?: return
+    LaunchedEffect(msg) { host.autoDismiss(msg) }
+    val cs = MaterialTheme.colorScheme
+    Box(modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), contentAlignment = Alignment.BottomCenter) {
+        Surface(
+            onClick = { host.dismiss() },
+            shape = RoundedCornerShape(16.dp),
+            color = cs.surfaceContainerHigh,
+            border = BorderStroke(1.dp, cs.outlineVariant),
+            shadowElevation = 6.dp,
+        ) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.CheckCircle, null, tint = cs.primary, modifier = Modifier.size(18.dp))
+                Text(msg, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
+            }
+        }
+    }
+}
+
+
 // ---------- Haptics + tap ----------
 enum class Tick { Select, Success, Dock }
 

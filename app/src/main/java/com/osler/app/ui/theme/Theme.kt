@@ -64,6 +64,9 @@ data class AppSettings(
     /** Exam plan selected qbank folder names (CSV). Empty means all qbank packs. */
     val examBankFolders: String = "",
     val examTemplate: String = "",
+    /** Multiple exam plans JSON + active plan id (active plan fields above stay in sync). */
+    val examPlansJson: String = "[]",
+    val activeExamPlanId: String = "",
     /** In-app diagnostics. Debug entries are recorded only when enabled. */
     val debugLogging: Boolean = false,
 )
@@ -183,9 +186,10 @@ private fun dynamicTones(base: Tones, s: ColorScheme) = base.copy(
  * (surfaceContainer, surfaceContainerHigh) stay opaque so they remain readable.
  */
 private fun glassify(base: ColorScheme, dark: Boolean) = base.copy(
-    surfaceContainerLowest = Color.Transparent,
-    surfaceContainerLow = if (dark) Color.White.copy(alpha = .07f) else Color.White.copy(alpha = .58f),
-    surfaceContainerHighest = if (dark) Color.White.copy(alpha = .12f) else Color(0x1214150F),
+    // Keep panels readable over the glow backdrop: translucent, but not washed out.
+    surfaceContainerLowest = if (dark) Color(0xFF12141A).copy(alpha = .92f) else Color.White.copy(alpha = .88f),
+    surfaceContainerLow = if (dark) Color(0xFF171A21).copy(alpha = .94f) else Color.White.copy(alpha = .92f),
+    surfaceContainerHighest = if (dark) Color(0xFF1E222B).copy(alpha = .96f) else Color(0xFFF4F1E8).copy(alpha = .96f),
     outlineVariant = if (dark) Color.White.copy(alpha = .16f) else Color(0x2214150F),
 )
 
@@ -246,7 +250,7 @@ fun OslerTheme(settings: AppSettings, content: @Composable () -> Unit) {
     val readerSize = settings.readerTextSize.coerceIn(0, 2)
     val black = mode == ThemeMode.Black
     val dockColor = when {
-        glass -> scheme.surfaceContainerLow
+        glass -> scheme.surfaceContainer // opaque so the bar stays readable over content
         !dark -> Color.White
         black -> if (stream) c(0xFF0B0C0F) else c(0xFF080A0B)
         else -> if (stream) c(0xFF101216) else c(0xFF0F181D)

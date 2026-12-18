@@ -46,6 +46,8 @@ object StudyBackup {
             put("qotdLastCorrect", settings.qotdLastCorrect)
             put("examBankFolders", settings.examBankFolders.take(2000))
             put("examTemplate", settings.examTemplate.take(64))
+            put("examPlansJson", settings.examPlansJson.take(20000))
+            put("activeExamPlanId", settings.activeExamPlanId.take(120))
             put("debugLogging", settings.debugLogging)
         })
 
@@ -130,6 +132,8 @@ object StudyBackup {
             qotdLastCorrect = s.optBoolean("qotdLastCorrect", current.qotdLastCorrect),
             examBankFolders = examBankFolders,
             examTemplate = examTemplate,
+            examPlansJson = s.optString("examPlansJson", current.examPlansJson).take(20000).ifBlank { current.examPlansJson },
+            activeExamPlanId = s.optString("activeExamPlanId", current.activeExamPlanId).take(120),
             debugLogging = s.optBoolean("debugLogging", current.debugLogging),
         )
     }

@@ -8,6 +8,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import com.osler.app.ui.components.OslerIcons as Icons
+import com.osler.app.data.AppLog
+import com.osler.app.ui.components.LocalToast
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
@@ -288,7 +290,11 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                                 editingNote = false
                             }) { Text("Cancel") }
                             TextButton(onClick = {
-                                if (studyKey.isNotBlank()) study.setNote(session.folder, studyKey, note)
+                                if (studyKey.isNotBlank()) {
+                                    study.setNote(session.folder, studyKey, note)
+                                    AppLog.i("QBank", "Note saved", "folder=${session.folder} question=${question.id}")
+                                    toast.show(if (note.isBlank()) "Note cleared." else "Note saved.")
+                                }
                                 editingNote = false
                             }) { Text("Save") }
                         }
@@ -383,6 +389,7 @@ private fun QuizActionBar(
 ) {
     val cs = MaterialTheme.colorScheme
     val haptic = rememberHaptic()
+    val toast = LocalToast.current
     if (LocalOsler.current.stream) {
         Row(
             modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 14.dp, vertical = 12.dp),

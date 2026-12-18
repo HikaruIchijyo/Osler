@@ -97,7 +97,7 @@ fun ToolsScreen(onOpen: (String) -> Unit) {
         if (nativeMatches.isEmpty() && lexiMatches.isEmpty()) {
             item {
                 Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    IconChip(Icons.Rounded.Calculate, Tone.Blue, size = 48.dp, radius = 18.dp)
+                    InitialsChip("?", Tone.Blue, size = 48.dp, radius = 18.dp)
                     Text("No calculator matches \"$query\"", Modifier.padding(top = 14.dp), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
                 }
             }
@@ -149,7 +149,7 @@ private fun MissingCalculator(onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         BackBar("Calculator", onBack)
         Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            IconChip(Icons.Rounded.Calculate, Tone.Blue, size = 52.dp, radius = 18.dp)
+            InitialsChip("?", Tone.Blue, size = 52.dp, radius = 18.dp)
             Text("Calculator not found", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium)
             Text("This calculator isn't part of this build.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         }
@@ -208,7 +208,7 @@ private fun LexiCalculatorBody(docId: Int, onBack: () -> Unit) {
 @Composable
 private fun MissingCalculatorContent() {
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        IconChip(Icons.Rounded.Calculate, Tone.Blue, size = 52.dp, radius = 18.dp)
+        InitialsChip("?", Tone.Blue, size = 52.dp, radius = 18.dp)
         Text("Calculator not found", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium)
         Text("This calculator isn't part of this build.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     }

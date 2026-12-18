@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.3.6] — 2026-12-18
+
+### Changed
+
+- **Readable surfaces.** Navigation dock and glass cards/sheets use more opaque surfaces so content stays readable over the backdrop.
+- **Progress details.** Weakest-subject, comeback, and suspended entries show detailed rows and open the relevant qbank/question directly. The QBank Progress card shows progress stats and opens the full Progress screen.
+- **Modules management.** Tapping a module opens a details sheet with Enable/Disable, Share, Save to folder, and Delete. Saving offers Osler-pack or MingMing-style export formats.
+- **Exam plans.** Saved exam plans show as a detail card and support editing plus multiple saved plans with a New exam plan flow.
+
+### Fixed
+
+- **QBank organize parent picker.** Parent/group choices list QBank packs only.
+- **Calculator icons.** Calculators use their initial letter instead of the same calculator icon.
+- **Action feedback.** Export, save, logs, settings, exam-plan, organize, and note actions show app-styled status toasts. Added progress-screen debug logging for empty/error/load states.
+
 ## [1.3.5] — 2026-12-17
 
 ### Added

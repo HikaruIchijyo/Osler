@@ -28,6 +28,7 @@ fun LogsScreen(onBack: () -> Unit) {
     androidx.compose.runtime.LaunchedEffect(Unit) { com.osler.app.data.AppLog.d("Logs", "Logs screen opened") }
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val toast = com.osler.app.ui.components.LocalToast.current
     var filter by remember { mutableStateOf<LogLevel?>(null) }
     var tick by remember { mutableIntStateOf(0) }
     val all = remember(tick) { AppLog.snapshot() }
@@ -51,9 +52,12 @@ fun LogsScreen(onBack: () -> Unit) {
                 clipData = android.content.ClipData.newRawUri("Osler logs", uri)
             }
             context.startActivity(Intent.createChooser(intent, "Share logs").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            toast.show("Share sheet opened.")
         }.onFailure {
             AppLog.e("Logs", "Share logs failed", it.message ?: "share failed", it)
-            copied = "Could not share logs: ${it.message}"
+            val msg = "Could not share logs: ${it.message}"
+            copied = msg
+            toast.show(msg)
         }
     }
 
@@ -73,9 +77,10 @@ fun LogsScreen(onBack: () -> Unit) {
                         TextButton(onClick = {
                             clipboard.setText(AnnotatedString(AppLog.asText(filter)))
                             copied = "Copied all logs"
+                            toast.show("Copied all logs.")
                         }) { Text("Copy all") }
                         TextButton(onClick = { shareLogs() }) { Text("Share file") }
-                        TextButton(onClick = { AppLog.clear(); tick++; copied = "Logs cleared" }) { Text("Clear") }
+                        TextButton(onClick = { AppLog.clear(); tick++; copied = "Logs cleared"; toast.show("Logs cleared.") }) { Text("Clear") }
                         TextButton(onClick = { tick++ }) { Text("Refresh") }
                     }
                     copied?.let {
@@ -104,6 +109,7 @@ fun LogsScreen(onBack: () -> Unit) {
                     onLongClick = {
                         clipboard.setText(AnnotatedString(line))
                         copied = "Copied log line"
+                        toast.show("Copied log line.")
                     }
                 )) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

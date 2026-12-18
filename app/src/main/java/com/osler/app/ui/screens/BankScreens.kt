@@ -132,18 +132,7 @@ fun QBankScreen(
         } else {
             item { BankTotals(list.size, total, done, list.sumOf { it.correct }) }
         }
-        item {
-            HairlineCard(onClick = onProgress) {
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                    Text("${list.sumOf { it.correct }} correct", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
-                    Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("${list.size} answered", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("${review.values.sum()} to review", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Text("${review.values.sum() + list.sumOf { it.correct }} due now", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                }
-            }
-        }
+        item { BankProgressCard(onProgress, list, done, review) }
         item { ReviewCard(review.values.sum(), onReview, "across your banks", Modifier.padding(top = 2.dp)) }
         item { BankSearch(query, { query = it }, Modifier.padding(top = 2.dp)) }
         item { Text("Tip: open a module for actions like reattempt/export. Manage installed modules from Settings > Modules.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
@@ -369,6 +358,66 @@ private fun CompactTotals(packs: Int, total: Int, done: Int, correct: Int) {
 }
 
 @Composable
+private fun BankProgressCard(
+    onProgress: () -> Unit,
+    packs: List<CatalogRow>,
+    done: Int,
+    review: Map<String, Int>,
+) {
+    val cs = MaterialTheme.colorScheme
+    val tones = LocalOsler.current.tones
+    val total = packs.sumOf { it.total }
+    val correct = packs.sumOf { it.correct }
+    val toReview = review.values.sum()
+    val fraction = if (total > 0) done.toFloat() / total else 0f
+    val acc = if (done == 0) 0 else (correct * 100f / done).toInt()
+    Surface(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).clickable(onClick = onProgress),
+        shape = RoundedCornerShape(22.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Progress", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                    Text(
+                        "${packs.size} pack${if (packs.size == 1) "" else "s"} · ${"%,d".format(total)} questions",
+                        Modifier.padding(top = 2.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = cs.onSurface,
+                    )
+                }
+                Text("Open progress →", style = MaterialTheme.typography.labelMedium, color = cs.primary)
+            }
+            ProgressHairline(fraction.coerceIn(0f, 1f), height = 5.dp, color = cs.primary)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BankProgressMetric("Answered", "$done / ${"%,d".format(total)}", tones.teal, Modifier.weight(1f))
+                BankProgressMetric("Accuracy", if (done == 0) "—" else "$acc%", tones.green, Modifier.weight(1f))
+                BankProgressMetric("To review", "$toReview", tones.amber, Modifier.weight(1f))
+                BankProgressMetric("Due now", "$toReview", tones.rose, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun BankProgressMetric(label: String, value: String, tone: Color, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = cs.surfaceContainerLow.fade(.72f),
+        border = BorderStroke(1.dp, cs.outlineVariant.fade(.6f)),
+    ) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 10.dp)) {
+            Text(value, style = MaterialTheme.typography.titleSmall, color = tone, maxLines = 1)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
+        }
+    }
+}
+
+@Composable
 private fun BankLoading() {
     val cs = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -535,32 +584,39 @@ fun SubjectsScreen(
         var wrongOnly by remember(d.pack.folderName) { mutableStateOf(false) }
         var showOrganize by remember(d.pack.folderName) { mutableStateOf(false) }
 
+        val toast = com.osler.app.ui.components.LocalToast.current
         val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
             val bytes = pending
             pending = null
             if (uri == null || bytes == null) {
-                exportStatus = "Export cancelled."
+                exportStatus = null
+                toast.show("Export cancelled.")
             } else scope.launch {
                 val ok = withContext(Dispatchers.IO) {
                     runCatching {
                         context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("no stream")
                     }.isSuccess
                 }
-                exportStatus = if (ok) "PDF saved." else "Could not write the PDF."
+                val msg = if (ok) "PDF saved." else "Could not write the PDF."
+                exportStatus = null
+                toast.show(msg)
             }
         }
         val ankiLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
             val bytes = pending
             pending = null
             if (uri == null || bytes == null) {
-                exportStatus = "Export cancelled."
+                exportStatus = null
+                toast.show("Export cancelled.")
             } else scope.launch {
                 val ok = withContext(Dispatchers.IO) {
                     runCatching {
                         context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("no stream")
                     }.isSuccess
                 }
-                exportStatus = if (ok) "Anki deck saved." else "Could not write the deck."
+                val msg = if (ok) "Anki deck saved." else "Could not write the deck."
+                exportStatus = null
+                toast.show(msg)
             }
         }
         val selectedSubjects = remember(d.pack.folderName) { mutableStateListOf<Int>() }
@@ -585,7 +641,8 @@ fun SubjectsScreen(
         fun startExport(anki: Boolean) {
             if (pool <= 0 || (wrongOnly && wrongIds.isEmpty())) return
             scope.launch {
-                exportStatus = "Preparing…"
+                exportStatus = "Preparing export…"
+                toast.show("Preparing export…")
                 val built = withContext(Dispatchers.IO) {
                     runCatching {
                         // Wrong answers are a whole-bank scope of their own: mixing them with the
@@ -613,7 +670,10 @@ fun SubjectsScreen(
                     pending = bytes
                     exportStatus = null
                     if (isPdf) pdfLauncher.launch(name) else ankiLauncher.launch(name)
-                }.onFailure { exportStatus = "Nothing to export with these filters." }
+                }.onFailure {
+                    exportStatus = null
+                    toast.show("Nothing to export with these filters.")
+                }
             }
         }
 
@@ -660,11 +720,15 @@ fun SubjectsScreen(
                                     metaStore.set(d.pack.folderName, updated)
                                     meta = updated
                                     showOrganize = false
+                                    AppLog.i("QBank", "Saved qbank details", "folder=${d.pack.folderName} name=${updated.displayName} group=${updated.group}")
+                                    toast.show("QBank details saved.")
                                 },
                                 onReset = {
                                     metaStore.clear(d.pack.folderName)
                                     meta = com.osler.app.data.PackMeta()
                                     showOrganize = false
+                                    AppLog.i("QBank", "Reset qbank details", "folder=${d.pack.folderName}")
+                                    toast.show("QBank details reset.")
                                 },
                             )
                         }
@@ -956,7 +1020,9 @@ private fun BankOrganizeCard(
     var group by remember(meta) { mutableStateOf(meta.group.ifBlank { familyOf(pack, null) }) }
     var sourceLabel by remember(meta) { mutableStateOf(meta.sourceLabel.ifBlank { pack.sourceLabel() }) }
     val knownGroups = remember(allPacks, group) {
-        (allPacks.map { row -> familyOf(row.pack, metaStore.get(row.pack.folderName)) } + group)
+        (allPacks
+            .filter { it.kind == com.osler.app.data.PackKind.QBank }
+            .map { row -> familyOf(row.pack, metaStore.get(row.pack.folderName)) } + group)
             .map { it.trim() }
             .filter { it.isNotBlank() }
             .distinct()

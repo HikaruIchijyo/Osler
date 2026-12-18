@@ -64,6 +64,7 @@ fun SettingsScreen(
     androidx.compose.runtime.LaunchedEffect(Unit) { com.osler.app.data.AppLog.d("Settings", "Settings screen opened") }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val toast = com.osler.app.ui.components.LocalToast.current
     var backupStatus by remember { mutableStateOf<String?>(null) }
     var fonts by remember { mutableStateOf(FontStore.list(context)) }
     var fontStatus by remember { mutableStateOf<String?>(null) }
@@ -73,11 +74,15 @@ fun SettingsScreen(
         scope.launch {
             val name = withContext(Dispatchers.IO) { FontStore.import(context, uri) }
             if (name == null) {
-                fontStatus = "That file isn't a .ttf or .otf font."
+                val msg = "That file isn't a .ttf or .otf font."
+                fontStatus = msg
+                toast.show(msg)
             } else {
                 fonts = FontStore.list(context)
                 onChange(s.copy(contentFont = name))
-                fontStatus = "Using $name for article and question text."
+                val msg = "Using $name for article and question text."
+                fontStatus = msg
+                toast.show(msg)
             }
         }
     }
@@ -93,7 +98,9 @@ fun SettingsScreen(
                     } ?: error("no stream")
                 }.isSuccess
             }
-            backupStatus = if (ok) "Backup saved." else "Could not write the backup."
+            val msg = if (ok) "Backup saved." else "Could not write the backup."
+            backupStatus = msg
+            toast.show(msg)
         }
     }
 
@@ -110,10 +117,14 @@ fun SettingsScreen(
                 }.getOrNull()
             }
             if (result == null) {
-                backupStatus = "That file is not an Osler backup."
+                val msg = "That file is not an Osler backup."
+                backupStatus = msg
+                toast.show(msg)
             } else {
                 onChange(result.first)
-                backupStatus = "Restored ${result.second} pack(s) from the backup."
+                val msg = "Restored ${result.second} pack(s) from the backup."
+                backupStatus = msg
+                toast.show(msg)
             }
         }
     }
@@ -357,7 +368,9 @@ fun SettingsScreen(
                                 withContext(Dispatchers.IO) { FontStore.delete(context, name) }
                                 fonts = FontStore.list(context)
                                 if (s.contentFont == name) onChange(s.copy(contentFont = ""))
-                                fontStatus = "Removed ${name.substringBeforeLast('.')}."
+                                val msg = "Removed ${name.substringBeforeLast('.')}."
+                                fontStatus = msg
+                                toast.show(msg)
                             }
                         },
                     )

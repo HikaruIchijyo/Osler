@@ -1,5 +1,6 @@
 package com.osler.app.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,6 +19,7 @@ import com.osler.app.data.ProgressStore
 import com.osler.app.data.SettingsStore
 import com.osler.app.data.StudyInsights
 import com.osler.app.ui.components.HairlineCard
+import com.osler.app.ui.components.LocalToast
 import com.osler.app.ui.components.PillButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -27,6 +29,44 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 private data class ExamTemplate(val key: String, val label: String, val defaultQuestions: Int)
+
+private data class ExamPlanEntry(
+    val id: String,
+    val name: String,
+    val dateEpochDay: Long,
+    val targetQuestions: Int,
+    val bankFolders: String,
+    val template: String,
+)
+
+private fun parseExamPlans(json: String): List<ExamPlanEntry> = runCatching {
+    val arr = org.json.JSONArray(json.ifBlank { "[]" })
+    (0 until arr.length()).mapNotNull { i ->
+        val o = arr.optJSONObject(i) ?: return@mapNotNull null
+        val id = o.optString("id").trim().ifBlank { return@mapNotNull null }
+        ExamPlanEntry(
+            id = id,
+            name = o.optString("name").trim(),
+            dateEpochDay = o.optLong("dateEpochDay", -1L),
+            targetQuestions = o.optInt("targetQuestions", 0).coerceAtLeast(0),
+            bankFolders = o.optString("bankFolders", ""),
+            template = o.optString("template", "custom"),
+        )
+    }
+}.getOrDefault(emptyList())
+
+private fun encodeExamPlans(plans: List<ExamPlanEntry>): String = org.json.JSONArray().also { arr ->
+    plans.forEach { p ->
+        arr.put(org.json.JSONObject().apply {
+            put("id", p.id)
+            put("name", p.name)
+            put("dateEpochDay", p.dateEpochDay)
+            put("targetQuestions", p.targetQuestions)
+            put("bankFolders", p.bankFolders)
+            put("template", p.template)
+        })
+    }
+}.toString()
 
 private val EXAM_TEMPLATES = listOf(
     ExamTemplate("fcps_part1", "FCPS Part 1", 5000),
@@ -49,6 +89,7 @@ fun ExamPlanScreen(
     val store = remember { SettingsStore(context) }
     val settings by store.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
     val scope = rememberCoroutineScope()
+    val toast = LocalToast.current
     var name by remember(settings.examName) { mutableStateOf(settings.examName) }
     var date by remember(settings.examDateEpochDay) {
         mutableStateOf(settings.examDateEpochDay.takeIf { it > 0 }?.let { LocalDate.ofEpochDay(it).toString() } ?: "")
@@ -56,10 +97,19 @@ fun ExamPlanScreen(
     var target by remember(settings.examQuestionsTarget) { mutableStateOf(settings.examQuestionsTarget.takeIf { it > 0 }?.toString() ?: "") }
     var template by remember(settings.examTemplate) { mutableStateOf(settings.examTemplate.ifBlank { "custom" }) }
     var selectedBanks by remember(settings.examBankFolders) { mutableStateOf(StudyInsights.selectedExamBankFolders(settings)) }
+    var editingPlanId by remember(settings.activeExamPlanId) { mutableStateOf(settings.activeExamPlanId) }
     var showDatePicker by remember { mutableStateOf(false) }
     // Saved plan summary expands on tap; the setup form below stays the editor.
     var showPlanDetails by remember { mutableStateOf(false) }
-    val hasSavedPlan = settings.examDateEpochDay > 0 || settings.examQuestionsTarget > 0
+    val savedPlans = remember(settings.examPlansJson, settings.examName, settings.examDateEpochDay, settings.examQuestionsTarget, settings.examBankFolders, settings.examTemplate, settings.activeExamPlanId) {
+        val parsed = parseExamPlans(settings.examPlansJson)
+        if (parsed.isNotEmpty()) parsed
+        else if (settings.examDateEpochDay > 0 || settings.examQuestionsTarget > 0 || settings.examName.isNotBlank()) {
+            listOf(ExamPlanEntry(id = settings.activeExamPlanId.ifBlank { "legacy_exam_plan" }, name = settings.examName, dateEpochDay = settings.examDateEpochDay, targetQuestions = settings.examQuestionsTarget, bankFolders = settings.examBankFolders, template = settings.examTemplate))
+        } else emptyList()
+    }
+    val hasSavedPlan = settings.examDateEpochDay > 0 || settings.examQuestionsTarget > 0 || savedPlans.isNotEmpty()
+    var editing by remember(hasSavedPlan, editingPlanId) { mutableStateOf(!hasSavedPlan) }
     val datePickerState = rememberDatePickerState(
         initialSelectedDateMillis = settings.examDateEpochDay.takeIf { it > 0 }?.let { LocalDate.ofEpochDay(it).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli() }
     )
@@ -131,41 +181,106 @@ fun ExamPlanScreen(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (preview == null) {
+                if (!hasSavedPlan) {
                     Text(
-                        "No exam plan saved yet.",
+                        "No exam plan saved yet. Create one below.",
                         Modifier.padding(top = 4.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    Text(preview.name, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                    Text(StudyInsights.countdownLabel(preview.daysLeft), Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    val planTitle = settings.examName.ifBlank { EXAM_TEMPLATES.firstOrNull { it.key == settings.examTemplate }?.label ?: "Exam plan" }
+                    val planDate = settings.examDateEpochDay.takeIf { it > 0 }?.let { LocalDate.ofEpochDay(it).toString() } ?: "No date"
+                    val planTarget = if (settings.examQuestionsTarget > 0) "${settings.examQuestionsTarget} questions" else "No target"
+                    val planBanks = settings.examBankFolders.split(',').map { it.trim() }.filter { it.isNotBlank() }
+                    val bankCount = if (planBanks.isEmpty()) "All qbanks" else "${planBanks.size} qbank${if (planBanks.size == 1) "" else "s"}"
+                    val savedPreview = StudyInsights.examPlan(settings, answeredTotal = answered)
+                    Text(planTitle, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                     Text(
-                        "${preview.answered} of ${preview.targetQuestions} answered · ${preview.remaining} remaining",
-                        Modifier.padding(top = 4.dp),
+                        "$planDate · $planTarget · $bankCount · ${savedPreview?.let { StudyInsights.countdownLabel(it.daysLeft) } ?: "Set a date"}",
+                        Modifier.padding(top = 2.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (preview.targetQuestions > 0 && preview.daysLeft >= 0 && preview.remaining > 0) {
-                        Text("Pace: ${preview.pacePerDay} questions/day", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (selectedBanks.isNotEmpty()) {
-                        Text("Banks selected: ${selectedBanks.size}", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (savedPreview != null && savedPreview.targetQuestions > 0 && savedPreview.daysLeft >= 0 && savedPreview.remaining > 0) {
+                        Text("Pace: ${savedPreview.pacePerDay} questions/day", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (showPlanDetails) {
-                        Text("Template: ${EXAM_TEMPLATES.firstOrNull { it.key == template }?.label ?: template}", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("Edit the fields below and save, or start a new plan.", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            TextButton(onClick = {
-                                name = ""; date = ""; target = ""; template = "custom"; selectedBanks = emptySet()
-                                showPlanDetails = false
-                            }) { Text("New plan") }
+                        Spacer(Modifier.height(10.dp))
+                        Text("Answered in selection: ${savedPreview?.answered ?: answered}${if ((savedPreview?.targetQuestions ?: 0) > 0) " / ${savedPreview?.targetQuestions}" else ""}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Remaining: ${savedPreview?.remaining ?: 0}", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val pace = when {
+                            savedPreview == null -> "Set a valid target date to calculate pace."
+                            savedPreview.targetQuestions <= 0 -> "Set a target question count to calculate pace."
+                            savedPreview.remaining == 0 -> "Target reached."
+                            savedPreview.daysLeft < 0 -> "Target date passed. ${savedPreview.remaining} questions still remaining."
+                            savedPreview.daysLeft == 0 -> "Exam is today. ${savedPreview.remaining} questions remain."
+                            else -> "Pace: ${savedPreview.pacePerDay} questions/day to finish on time."
                         }
+                        Text(pace, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PillButton(if (editing) "Editing" else "Edit plan", { editing = true; showPlanDetails = true }, height = 38.dp)
+                            TextButton(onClick = {
+                                val nextTemplate = if (template == "custom") "fcps_part1" else "custom"
+                                template = nextTemplate
+                                name = EXAM_TEMPLATES.firstOrNull { it.key == nextTemplate }?.label ?: "New exam plan"
+                                date = ""; target = ""; selectedBanks = emptySet(); editingPlanId = ""
+                                editing = true; showPlanDetails = false
+                                toast.show("New exam plan draft ready.")
+                            }) { Text("New exam plan") }
+                        }
+                        if (savedPlans.isNotEmpty()) {
+                            Text("Saved plans", Modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                            savedPlans.forEach { plan ->
+                                val active = plan.id == settings.activeExamPlanId || (settings.activeExamPlanId.isBlank() && plan.id == savedPlans.first().id)
+                                Row(
+                                    Modifier.fillMaxWidth().clickable {
+                                        editingPlanId = plan.id
+                                        name = plan.name; date = plan.dateEpochDay.takeIf { it > 0 }?.let { LocalDate.ofEpochDay(it).toString() } ?: ""
+                                        target = plan.targetQuestions.takeIf { it > 0 }?.toString() ?: ""; template = plan.template.ifBlank { "custom" }
+                                        selectedBanks = plan.bankFolders.split(',').map { it.trim() }.filter { it.isNotBlank() }.toSet()
+                                        editing = true
+                                        scope.launch { runCatching { store.update(settings.copy(examName = plan.name, examDateEpochDay = plan.dateEpochDay, examQuestionsTarget = plan.targetQuestions, examBankFolders = plan.bankFolders, examTemplate = plan.template, activeExamPlanId = plan.id)) } }
+                                        toast.show("Opened ${plan.name.ifBlank { "exam plan" }}.")
+                                    }.padding(vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(plan.name.ifBlank { "Exam plan" }, style = MaterialTheme.typography.bodyMedium, color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                                        Text(
+                                            listOfNotNull(plan.dateEpochDay.takeIf { it > 0 }?.let { LocalDate.ofEpochDay(it).toString() }, plan.targetQuestions.takeIf { it > 0 }?.let { "$it questions" }).joinToString(" · ").ifBlank { "No details" },
+                                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    if (active) Text("Active", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                        Text("Tap card to hide details.", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        Text("Tap to see full plan details.", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
 
+            if (hasSavedPlan && !editing) {
+                HairlineCard {
+                    Text("Plan saved", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Open details above to edit this plan or start a new one.", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PillButton("Edit plan", { editing = true; showPlanDetails = true }, height = 38.dp)
+                        TextButton(onClick = {
+                            val nextTemplate = if (template == "custom") "fcps_part1" else "custom"
+                            template = nextTemplate
+                            name = EXAM_TEMPLATES.firstOrNull { it.key == nextTemplate }?.label ?: "New exam plan"
+                            date = ""; target = ""; selectedBanks = emptySet(); editingPlanId = ""
+                            editing = true; showPlanDetails = false
+                            toast.show("New exam plan draft ready.")
+                        }) { Text("New exam plan") }
+                    }
+                }
+            } else {
             HairlineCard {
                 Text("Setup", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                 Text(
@@ -327,41 +442,71 @@ fun ExamPlanScreen(
             if (savedMsg != null) {
                 Text(savedMsg!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (editing || !hasSavedPlan) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PillButton(if (saving) "Saving…" else "Save plan", {
                     if (saving) return@PillButton
                     val d = runCatching { if (date.isBlank()) -1L else LocalDate.parse(date.trim()).toEpochDay() }.getOrDefault(-1L)
+                    val id = editingPlanId.ifBlank { "plan_${System.currentTimeMillis()}" }
+                    val entry = ExamPlanEntry(id = id, name = name.trim(), dateEpochDay = d, targetQuestions = target.toIntOrNull()?.coerceAtLeast(0) ?: 0, bankFolders = selectedBanks.joinToString(","), template = template)
+                    val nextPlans = (savedPlans.filterNot { it.id == id } + entry).sortedByDescending { it.dateEpochDay }
                     val next = settings.copy(
-                        examName = name.trim(),
-                        examDateEpochDay = d,
-                        examQuestionsTarget = target.toIntOrNull()?.coerceAtLeast(0) ?: 0,
-                        examBankFolders = selectedBanks.joinToString(","),
-                        examTemplate = template,
+                        examName = entry.name,
+                        examDateEpochDay = entry.dateEpochDay,
+                        examQuestionsTarget = entry.targetQuestions,
+                        examBankFolders = entry.bankFolders,
+                        examTemplate = entry.template,
+                        examPlansJson = encodeExamPlans(nextPlans),
+                        activeExamPlanId = id,
                     )
                     saving = true
                     scope.launch {
                         runCatching { store.update(next) }
                             .onSuccess {
-                                AppLog.i("ExamPlan", "Saved exam plan", "name=${next.examName} date=${next.examDateEpochDay} target=${next.examQuestionsTarget} banks=${selectedBanks.size}/${allBanks.size} template=$template")
+                                AppLog.i("ExamPlan", "Saved exam plan", "id=$id name=${next.examName} date=${next.examDateEpochDay} target=${next.examQuestionsTarget} banks=${selectedBanks.size}/${allBanks.size} template=$template plans=${nextPlans.size}")
                                 savedMsg = "Exam plan saved."
-                                onBack()
+                                toast.show("Exam plan saved.")
+                                editingPlanId = id
+                                editing = false
+                                showPlanDetails = true
+                                saving = false
                             }
                             .onFailure {
                                 AppLog.e("ExamPlan", "Save failed", it.message ?: "unknown", it)
                                 savedMsg = "Could not save plan: ${it.message}"
+                                toast.show("Could not save exam plan.")
                                 saving = false
                             }
                     }
                 }, enabled = !saving)
                 TextButton(enabled = !saving, onClick = {
-                    name = ""; date = ""; target = ""; selectedBanks = emptySet(); template = "custom"
+                    name = ""; date = ""; target = ""; selectedBanks = emptySet(); template = "custom"; editingPlanId = ""
+                    editing = true
+                    toast.show("New exam plan draft ready.")
+                }) { Text("New plan") }
+                TextButton(enabled = !saving, onClick = {
+                    val remaining = savedPlans.filterNot { it.id == editingPlanId && editingPlanId.isNotBlank() }
+                    val active = remaining.firstOrNull()
                     saving = true
                     scope.launch {
-                        runCatching { store.update(settings.copy(examName = "", examDateEpochDay = -1L, examQuestionsTarget = 0, examBankFolders = "", examTemplate = "")) }
-                            .onSuccess { AppLog.i("ExamPlan", "Cleared exam plan"); savedMsg = "Exam plan cleared."; onBack() }
-                            .onFailure { AppLog.e("ExamPlan", "Clear failed", it.message ?: "unknown", it); savedMsg = "Could not clear plan."; saving = false }
+                        runCatching {
+                            store.update(settings.copy(
+                                examName = active?.name ?: "", examDateEpochDay = active?.dateEpochDay ?: -1L,
+                                examQuestionsTarget = active?.targetQuestions ?: 0, examBankFolders = active?.bankFolders ?: "",
+                                examTemplate = active?.template ?: "", examPlansJson = encodeExamPlans(remaining), activeExamPlanId = active?.id ?: "",
+                            ))
+                        }
+                            .onSuccess {
+                                AppLog.i("ExamPlan", "Cleared exam plan", "remaining=${remaining.size}")
+                                savedMsg = if (active == null) "Exam plans cleared." else "Exam plan removed."
+                                toast.show(savedMsg!!)
+                                if (active == null) { name=""; date=""; target=""; selectedBanks=emptySet(); template="custom"; editingPlanId=""; editing=true } else {
+                                    editingPlanId = active.id; name = active.name; date = active.dateEpochDay.takeIf { it > 0 }?.let { LocalDate.ofEpochDay(it).toString() } ?: ""; target = active.targetQuestions.takeIf { it > 0 }?.toString() ?: ""; selectedBanks = active.bankFolders.split(',').map { it.trim() }.filter { it.isNotBlank() }.toSet(); template = active.template
+                                }
+                                saving = false
+                            }
+                            .onFailure { AppLog.e("ExamPlan", "Clear failed", it.message ?: "unknown", it); toast.show("Could not clear plan."); saving = false }
                     }
-                }) { Text("Clear") }
+                }) { Text(if (editingPlanId.isNotBlank() && savedPlans.any { it.id == editingPlanId }) "Remove plan" else "Clear all") }
             }
             Spacer(Modifier.height(24.dp))
         }

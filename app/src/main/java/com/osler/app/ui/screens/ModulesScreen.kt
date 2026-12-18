@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.osler.app.ui.components.OslerIcons as Icons
 import androidx.compose.material3.*
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +36,7 @@ import kotlinx.coroutines.withContext
 fun ModulesScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
+    val toast = LocalToast.current
     androidx.compose.runtime.LaunchedEffect(Unit) { com.osler.app.data.AppLog.d("Modules", "Modules screen opened") }
     val store = remember { ModuleStore(context) }
     val packStore = remember { PackStore(context) }
@@ -47,6 +49,7 @@ fun ModulesScreen(onBack: () -> Unit) {
     var notice by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     val expandedGroups = remember { mutableStateMapOf<String, Boolean>() }
+    var selected by remember { mutableStateOf<CatalogRow?>(null) }
 
     val pendingSaveFile = remember { mutableStateOf<java.io.File?>(null) }
     val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
@@ -59,17 +62,17 @@ fun ModulesScreen(onBack: () -> Unit) {
                             file.inputStream().use { inp -> inp.copyTo(out) }
                         } ?: error("Could not open destination")
                     }
-                    notice = "Saved module to selected folder."
+                    toast.show("Saved to folder"); notice = null
                     AppLog.i("Modules", "Saved module export", file.name)
                 }.onFailure {
                     AppLog.e("Modules", "Save export failed", file.name, it)
-                    notice = "Save failed: ${it.message ?: "unknown error"}"
+                    toast.show("Save failed"); notice = null
                 }
                 pendingSaveFile.value = null
                 exporting = null
             }
         } else {
-            if (file != null) notice = "Save cancelled."
+            if (file != null) toast.show("Save cancelled"); notice = null
             pendingSaveFile.value = null
             exporting = null
         }
@@ -91,10 +94,10 @@ fun ModulesScreen(onBack: () -> Unit) {
                     clipData = android.content.ClipData.newRawUri(row.pack.title, uri)
                 }
                 context.startActivity(Intent.createChooser(intent, "Share module").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                notice = "Export ready: ${row.pack.title}"
+                toast.show("Export ready"); notice = null
             }.onFailure {
                 AppLog.e("Modules", "Export failed", row.pack.folderName, it)
-                notice = "Export failed: ${it.message ?: "unknown error"}"
+                toast.show("Export failed") ; notice = null
             }
             exporting = null
         }
@@ -117,10 +120,10 @@ fun ModulesScreen(onBack: () -> Unit) {
                 val file = withContext(Dispatchers.IO) { packStore.exportZip(row.pack, mingmingStyle = mingmingStyle) }
                 pendingSaveFile.value = file
                 saveLauncher.launch(file.name)
-                notice = if (mingmingStyle) "Choose where to save Mingming-style ${row.pack.title}." else "Choose where to save ${row.pack.title}."
+                toast.show(if (mingmingStyle) "Choose folder for MingMing export" else "Choose folder to save") ; notice = null
             }.onFailure {
                 AppLog.e("Modules", "Export for save failed", row.pack.folderName, it)
-                notice = "Export failed: ${it.message ?: "unknown error"}"
+                toast.show("Export failed") ; notice = null
                 pendingSaveFile.value = null
                 exporting = null
             }
@@ -165,6 +168,7 @@ fun ModulesScreen(onBack: () -> Unit) {
                         }
                         disabled = store.disabled()
                         revision++
+                        toast.show("Module deleted")
                     }
                 }) { Text("Delete", color = cs.error) }
             },
@@ -182,6 +186,54 @@ fun ModulesScreen(onBack: () -> Unit) {
         )
     }
 
+
+    val selectedRow = selected
+    if (selectedRow != null) {
+        val on = selectedRow.pack.folderName !in disabled
+        val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        androidx.compose.material3.ModalBottomSheet(
+            onDismissRequest = { selected = null },
+            sheetState = sheetState,
+            containerColor = cs.surfaceContainer,
+            contentColor = cs.onSurface,
+        ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(selectedRow.pack.displayTitle(), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                Text(
+                    when (selectedRow.kind) {
+                        PackKind.QBank -> "${"%,d".format(selectedRow.total)} questions · ${if (on) "Enabled" else "Disabled"}"
+                        PackKind.Flashcards -> "Flashcards · ${if (on) "Enabled" else "Disabled"}"
+                        PackKind.Library -> "Library · ${if (on) "Enabled" else "Disabled"}"
+                        PackKind.Other -> "${selectedRow.pack.type.ifBlank { "Pack" }} · ${if (on) "Enabled" else "Disabled"}"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Enabled", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = cs.onSurface)
+                    Switch(checked = on, onCheckedChange = {
+                        val next = !on
+                        store.setEnabled(selectedRow.pack.folderName, next)
+                        disabled = store.disabled()
+                        revision++
+                        toast.show(if (next) "Module enabled" else "Module disabled")
+                        AppLog.i("Modules", "Module toggled", "${selectedRow.pack.folderName} enabled=$next")
+                    })
+                }
+                HorizontalDivider(color = cs.outlineVariant)
+                ModuleActionRow("Share module", Icons.Rounded.Share, cs.primary, loading = exporting == selectedRow.pack.folderName) {
+                    val row = selectedRow; selected = null; exportShare(row)
+                }
+                ModuleActionRow("Save to folder", Icons.Rounded.SaveAlt, cs.primary, loading = exporting == selectedRow.pack.folderName) {
+                    val row = selectedRow; selected = null; exportSave(row)
+                }
+                ModuleActionRow("Delete module", Icons.Rounded.DeleteOutline, cs.error) {
+                    pendingDelete = selectedRow; selected = null
+                }
+                Spacer(Modifier.height(18.dp))
+            }
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         BackBar("Modules", onBack)
         val list = rows
@@ -225,7 +277,7 @@ fun ModulesScreen(onBack: () -> Unit) {
                     label = { Text("Search modules") },
                     shape = RoundedCornerShape(16.dp)
                 )
-                notice?.let { Text(it, Modifier.padding(top = 8.dp, start = 4.dp), style = MaterialTheme.typography.labelMedium, color = cs.primary) }
+                // feedback shown via toast
             }
             if (list.isEmpty()) {
                 item {
@@ -262,15 +314,7 @@ fun ModulesScreen(onBack: () -> Unit) {
                                 row = row,
                                 enabled = on,
                                 exporting = exporting == row.pack.folderName,
-                                onToggle = {
-                                    val next = !on
-                                    store.setEnabled(row.pack.folderName, next)
-                                    disabled = store.disabled()
-                                    revision++
-                                },
-                                onExportShare = { exportShare(row) },
-                                onExportSave = { exportSave(row) },
-                                onDelete = { pendingDelete = row }
+                                onClick = { selected = row },
                             )
                         }
                     }
@@ -281,7 +325,23 @@ fun ModulesScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun ModuleRow(row: CatalogRow, enabled: Boolean, exporting: Boolean, onToggle: () -> Unit, onExportShare: () -> Unit, onExportSave: () -> Unit, onDelete: () -> Unit) {
+private fun ModuleActionRow(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: androidx.compose.ui.graphics.Color, loading: Boolean = false, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = cs.surfaceContainerHigh,
+        contentColor = cs.onSurface,
+    ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(icon, null, tint = tint)
+            Text(label, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge, color = cs.onSurface)
+        }
+    }
+}
+
+@Composable
+private fun ModuleRow(row: CatalogRow, enabled: Boolean, exporting: Boolean, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val tone = when (row.kind) {
         PackKind.QBank -> Tone.Teal
@@ -295,6 +355,7 @@ private fun ModuleRow(row: CatalogRow, enabled: Boolean, exporting: Boolean, onT
         else -> Icons.Rounded.Tune
     }
     Surface(
+        onClick = onClick,
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = cs.surfaceContainerLow,
@@ -321,17 +382,12 @@ private fun ModuleRow(row: CatalogRow, enabled: Boolean, exporting: Boolean, onT
                     maxLines = 1,
                 )
             }
-            IconButton(onClick = onExportSave, enabled = !exporting) {
-                Icon(Icons.Rounded.SaveAlt, contentDescription = "Save module to folder", tint = cs.primary)
+            if (exporting) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            } else {
+                Text(if (enabled) "On" else "Off", style = MaterialTheme.typography.labelMedium, color = if (enabled) cs.primary else cs.onSurfaceVariant)
             }
-            IconButton(onClick = onExportShare, enabled = !exporting) {
-                if (exporting) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                else Icon(Icons.Rounded.Share, contentDescription = "Share module", tint = cs.primary)
-            }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete module", tint = cs.error.copy(alpha = 0.85f))
-            }
-            Switch(checked = enabled, onCheckedChange = { onToggle() })
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.padding(start = 6.dp).size(18.dp), tint = cs.onSurfaceVariant)
         }
     }
 }

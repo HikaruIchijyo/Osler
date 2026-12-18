@@ -51,7 +51,11 @@ private data class PackProgress(
  * is a made-up number.
  */
 @Composable
-fun ProgressScreen(onBack: () -> Unit, onOpenBank: (String) -> Unit) {
+fun ProgressScreen(
+    onBack: () -> Unit,
+    onOpenBank: (String) -> Unit,
+    onOpenQuestion: (folder: String, questionId: Int, title: String) -> Unit = { f, _, _ -> onOpenBank(f) },
+) {
     val context = LocalContext.current
     val settingsStore = remember { SettingsStore(context) }
     val settings by settingsStore.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
@@ -137,6 +141,16 @@ fun ProgressScreen(onBack: () -> Unit, onOpenBank: (String) -> Unit) {
     val accuracy = if (answered == 0) 0 else (correct * 100f / answered).toInt()
     val examPlan = StudyInsights.examPlan(settings, answered)
     LaunchedEffect(Unit) { AppLog.d("Progress", "Screen opened", "examPlan=${examPlan != null}") }
+    LaunchedEffect(loading, packs.size, answered, loadError) {
+        if (!loading) {
+            when {
+                loadError != null -> AppLog.w("Progress", "Progress screen shows error", loadError ?: "unknown")
+                packs.isEmpty() -> AppLog.i("Progress", "Progress screen empty", "no qbank packs with tracked progress; import a qbank and answer questions")
+                answered == 0 -> AppLog.i("Progress", "Progress screen has packs but no answers", "packs=${packs.size}")
+                else -> AppLog.d("Progress", "Progress screen ready", "packs=${packs.size} answered=$answered due=$due")
+            }
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         BackBar("Progress", onBack)
@@ -260,14 +274,27 @@ fun ProgressScreen(onBack: () -> Unit, onOpenBank: (String) -> Unit) {
                     packs.forEach { p ->
                         if (p.weakest.isNotEmpty()) {
                             item(key = "weak-${p.row.pack.folderName}") {
-                                HairlineCard {
+                                HairlineCard(padding = 14.dp) {
                                     Text(p.row.pack.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                                    Spacer(Modifier.height(8.dp))
                                     p.weakest.forEach { st ->
-                                        Text(
-                                            "  ${st.name} — ${st.accuracy}% correct · ${st.missed} missed",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                                        Surface(
+                                            onClick = { onOpenBank(p.row.pack.folderName) },
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        ) {
+                                            Row(
+                                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(st.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                    Text("${st.accuracy}% correct · ${st.missed} missed · ${st.answered} answered", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        }
+                                        Spacer(Modifier.height(6.dp))
                                     }
                                 }
                             }
@@ -279,32 +306,35 @@ fun ProgressScreen(onBack: () -> Unit, onOpenBank: (String) -> Unit) {
                     packs.forEach { p ->
                         if (p.comeback.isNotEmpty() || p.comebackDue > 0) {
                             item(key = "comeback-${p.row.pack.folderName}") {
-                                HairlineCard(
-                                    onClick = { onOpenBank(p.row.pack.folderName) }
-                                ) {
-                                    Text(
-                                        "${p.comeback.size} to redo · ${p.comebackDue} due now",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    p.comeback.forEach { id ->
-                                        val label = p.labels[id]
-                                        Row(
-                                            Modifier.fillMaxWidth().padding(top = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                        ) {
-                                            Text(
-                                                "Question $id — ${label ?: "unknown"}",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            // Open bank on tap instead of "Suspend" button
+                                HairlineCard(padding = 14.dp) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(p.row.pack.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                                            Text("${p.comeback.size} to redo · ${p.comebackDue} due now", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
+                                        TextButton(onClick = { onOpenBank(p.row.pack.folderName) }) { Text("Open bank") }
                                     }
-                                    // Suspend moved to long-press on the card
+                                    Spacer(Modifier.height(6.dp))
+                                    p.comeback.forEach { id ->
+                                        val label = p.labels[id]?.takeIf { it.isNotBlank() } ?: "Question $id"
+                                        Surface(
+                                            onClick = { onOpenQuestion(p.row.pack.folderName, id, "Question $id") },
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        ) {
+                                            Row(
+                                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Text("Question $id", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                                    Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                }
+                                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        }
+                                        Spacer(Modifier.height(6.dp))
+                                    }
                                 }
                             }
                         }
@@ -315,25 +345,34 @@ fun ProgressScreen(onBack: () -> Unit, onOpenBank: (String) -> Unit) {
                     packs.forEach { p ->
                         if (p.masteredWrong.isNotEmpty()) {
                             item(key = "suspended-${p.row.pack.folderName}") {
-                                HairlineCard(
-                                    onClick = { onOpenBank(p.row.pack.folderName) }
-                                ) {
-                                    Text(p.row.pack.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                                p.masteredWrong.forEach { id ->
-                                    val label = p.labels[id]
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(top = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Text(
-                                            "Question $id — ${label ?: "unknown"}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        // Resume moved to long-press on the card
+                                HairlineCard(padding = 14.dp) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(p.row.pack.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                                            Text("Marked as known — not in comeback loop", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        TextButton(onClick = { onOpenBank(p.row.pack.folderName) }) { Text("Open bank") }
+                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                    p.masteredWrong.forEach { id ->
+                                        val label = p.labels[id]?.takeIf { it.isNotBlank() } ?: "Question $id"
+                                        Surface(
+                                            onClick = { onOpenQuestion(p.row.pack.folderName, id, "Question $id") },
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        ) {
+                                            Row(
+                                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Text("Question $id", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                                    Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                }
+                                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        }
+                                        Spacer(Modifier.height(6.dp))
                                     }
                                 }
                             }

@@ -49,6 +49,8 @@ class SettingsStore(context: Context) {
         val qotdLastCorrect = booleanPreferencesKey("qotd_last_correct")
         val examBankFolders = stringPreferencesKey("exam_bank_folders")
         val examTemplate = stringPreferencesKey("exam_template")
+        val examPlansJson = stringPreferencesKey("exam_plans_json")
+        val activeExamPlanId = stringPreferencesKey("active_exam_plan_id")
         val debugLogging = booleanPreferencesKey("debug_logging")
     }
 
@@ -83,6 +85,8 @@ class SettingsStore(context: Context) {
                 qotdLastCorrect = p[Keys.qotdLastCorrect] ?: false,
                 examBankFolders = p[Keys.examBankFolders] ?: "",
                 examTemplate = p[Keys.examTemplate] ?: "",
+                examPlansJson = p[Keys.examPlansJson] ?: "[]",
+                activeExamPlanId = p[Keys.activeExamPlanId] ?: "",
                 debugLogging = p[Keys.debugLogging] ?: false,
             )
         }
@@ -116,6 +120,8 @@ class SettingsStore(context: Context) {
             p[Keys.qotdLastCorrect] = settings.qotdLastCorrect
             p[Keys.examBankFolders] = settings.examBankFolders
             p[Keys.examTemplate] = settings.examTemplate
+            p[Keys.examPlansJson] = settings.examPlansJson
+            p[Keys.activeExamPlanId] = settings.activeExamPlanId
             p[Keys.debugLogging] = settings.debugLogging
         }
     }

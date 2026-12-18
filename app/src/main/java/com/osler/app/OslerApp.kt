@@ -180,11 +180,13 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
             }
         }
 
+        val toast = remember { ToastHostState() }
         Box(Modifier.fillMaxSize().oslerGround()) {
             // Dock inset is applied only while a top-level destination is showing; secondary screens get 0.
             CompositionLocalProvider(
                 LocalDockInset provides if (top != null && !dockHidden) dockInset else androidx.compose.ui.unit.Dp(0f),
                 LocalDockTop provides (dockAtTop && !dockHidden),
+                LocalToast provides toast,
             ) {
                 NavHost(nav, TopDest.Shelf.route, Modifier.fillMaxSize(),
                     enterTransition = { fadeIn(tween(ms)) + if (settings.reduceMotion) EnterTransition.None else slideInHorizontally(tween(ms)) { it / 12 } },
@@ -357,6 +359,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                         ProgressScreen(
                             onBack = { nav.popBackStack() },
                             onOpenBank = { folder -> nav.navigate("bank/$folder") },
+                            onOpenQuestion = { folder, id, title -> startReview(folder, listOf(id), title) },
                         )
                     }
                     composable(Routes.ExamPlan) {
@@ -417,6 +420,10 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
             ) {
                 OslerDock(dockItems, lastTop, onSelect = ::go, atTop = dockAtTop)
             }
+            ToastOverlay(
+                toast,
+                Modifier.align(Alignment.BottomCenter).padding(bottom = if (top != null && !dockHidden && !dockAtTop) dockInset else 0.dp),
+            )
         }
     }
 }
