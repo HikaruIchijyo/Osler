@@ -80,23 +80,34 @@ fun ModulesScreen(onBack: () -> Unit) {
         }
     }
 
+    // Share asks which format first, exactly like Save does.
+    var shareFormatFor by remember { mutableStateOf<CatalogRow?>(null) }
+
     fun exportShare(row: CatalogRow) {
+        if (exporting != null) return
+        shareFormatFor = row
+    }
+
+    fun startShare(row: CatalogRow, mingmingStyle: Boolean) {
+        shareFormatFor = null
         if (exporting != null) return
         exporting = row.pack.folderName
         scope.launch {
             runCatching {
-                val file = withContext(Dispatchers.IO) { packStore.exportZip(row.pack) }
+                val file = withContext(Dispatchers.IO) { packStore.exportZip(row.pack, mingmingStyle = mingmingStyle) }
                 val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+                val label = if (mingmingStyle) "Osler MingMing-style module export: " else "Osler module export: "
                 val intent = Intent(Intent.ACTION_SEND).apply {
                     type = "application/zip"
                     putExtra(Intent.EXTRA_STREAM, uri)
                     putExtra(Intent.EXTRA_SUBJECT, row.pack.title)
-                    putExtra(Intent.EXTRA_TEXT, "Osler module export: ${row.pack.title}")
+                    putExtra(Intent.EXTRA_TEXT, label + row.pack.title)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     clipData = android.content.ClipData.newRawUri(row.pack.title, uri)
                 }
                 context.startActivity(Intent.createChooser(intent, "Share module").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 toast.show("Export ready"); notice = null
+                AppLog.i("Modules", "Shared module export", "${file.name} mingming=$mingmingStyle")
             }.onFailure {
                 AppLog.e("Modules", "Export failed", row.pack.folderName, it)
                 toast.show("Export failed") ; notice = null
@@ -188,6 +199,15 @@ fun ModulesScreen(onBack: () -> Unit) {
         )
     }
 
+    shareFormatFor?.let { row ->
+        AlertDialog(
+            onDismissRequest = { shareFormatFor = null },
+            title = { Text("Share format") },
+            text = { Text("Choose the export format for ${row.pack.title}:") },
+            confirmButton = { TextButton(onClick = { startShare(row, mingmingStyle = false) }) { Text("Osler pack") } },
+            dismissButton = { TextButton(onClick = { startShare(row, mingmingStyle = true) }) { Text("Mingming style") } },
+        )
+    }
 
     val selectedRow = selected
     if (selectedRow != null) {
@@ -264,7 +284,7 @@ fun ModulesScreen(onBack: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconChip(Icons.Rounded.Tune, Tone.Violet, size = 36.dp, radius = 12.dp)
                         Text(
-                            "Switch a module off to hide it without deleting files. Export/share makes a MingMing-compatible zip for this module. Delete removes imported files from this device.",
+                            "Switch a module off to hide it without deleting files. Save or share offers an Osler pack or a MingMing-compatible zip. Delete removes imported files from this device.",
                             Modifier.padding(start = 12.dp),
                             style = MaterialTheme.typography.bodyMedium,
                             color = cs.onSurfaceVariant,

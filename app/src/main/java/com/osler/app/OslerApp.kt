@@ -378,6 +378,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                     composable(Routes.Search) {
                         // Pinned in the bar, Search is a root destination (no back bar, dock stays);
                         // opened from a hub tile while unpinned it keeps its back bar.
+                        com.osler.app.data.AppLog.i("Nav", "Open search", "pinned=${TopDest.Search in dockItems}")
                         SearchScreen(
                             onBack = { nav.popBackStack() },
                             onOpenQuestion = { folder, id, title -> startReview(folder, listOf(id), title) },

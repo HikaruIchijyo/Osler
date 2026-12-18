@@ -1,30 +1,36 @@
 package com.osler.app.ui.screens
 
+import android.os.SystemClock
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.osler.app.ui.components.OslerIcons as Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Medication
-import androidx.compose.material.icons.rounded.Quiz
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.osler.app.data.AppLog
 import com.osler.app.data.CatalogRow
 import com.osler.app.data.PackCatalog
 import com.osler.app.data.PackKind
 import com.osler.app.data.PackRepository
+import com.osler.app.data.SearchHistoryStore
 import com.osler.app.data.Tone
 import com.osler.app.ui.components.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 private data class Hit(
     val folder: String,
@@ -37,9 +43,19 @@ private data class Hit(
     enum class Kind { Question, Article, Drug }
 }
 
+// Short enough to feel instant, long enough that typing fast doesn't start a scan per keystroke.
+private const val DEBOUNCE_MS = 90L
+// One slow/broken pack must never pin the spinner forever; skip it and keep the other results.
+private const val PACK_TIMEOUT_MS = 8_000L
+
 /**
  * Global search across every installed pack: question stems, library articles and drug
  * monographs. Results open the exact item instead of dropping you at the pack's front page.
+ *
+ * Results are written to state after each pack, so the first answers appear as soon as they are
+ * found; a previous result set stays on screen while a newer query is running. Every step is
+ * cancellable and logged to the in-app log — a cancelled or failed read can no longer leave the
+ * "Searching…" card up forever with nothing in Logs.
  */
 @Composable
 fun SearchScreen(
@@ -50,56 +66,101 @@ fun SearchScreen(
     root: Boolean = false,
 ) {
     val context = LocalContext.current
-    var query by remember { mutableStateOf("") }
+    val cs = MaterialTheme.colorScheme
+    val toast = LocalToast.current
+    val repo = remember(context) { PackRepository(context) }
+    val historyStore = remember(context) { SearchHistoryStore(context) }
+    var query by rememberSaveable { mutableStateOf("") }
     var rows by remember { mutableStateOf<List<CatalogRow>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
+    // Results are re-derived from the saved query on recreation, so they need no custom saver.
     var results by remember { mutableStateOf<List<Hit>>(emptyList()) }
     var ranFor by remember { mutableStateOf("") }
+    var historyVersion by remember { mutableIntStateOf(0) }
+    val history = remember(historyVersion) { historyStore.all() }
 
     LaunchedEffect(Unit) {
-        rows = withContext(Dispatchers.IO) { PackCatalog.rows(context) }
+        AppLog.i("Search", "Search screen opened", "restored=${results.size}")
+        runCatching { withContext(Dispatchers.IO) { PackCatalog.rows(context) } }
+            .onSuccess { rows = it; AppLog.i("Search", "Catalog loaded", "packs=${it.size}") }
+            .onFailure { AppLog.e("Search", "Catalog load failed", it.message.orEmpty(), it) }
     }
 
     LaunchedEffect(query, rows) {
         val q = query.trim()
         if (q.length < 2) {
-            results = emptyList(); ranFor = ""; searching = false
+            results = emptyList()
+            ranFor = ""
+            searching = false
             return@LaunchedEffect
         }
         searching = true
-        delay(280)
-        val found = withContext(Dispatchers.IO) {
-            val repo = PackRepository(context)
-            val out = mutableListOf<Hit>()
-            rows.forEach { row ->
-                when {
-                    row.kind == PackKind.QBank || row.kind == PackKind.Flashcards -> {
-                        repo.searchQuestions(row.pack, q, limit = 15).forEach { hit ->
-                            out += Hit(
-                                row.pack.folderName, row.pack.title, hit.id,
-                                hit.title.ifBlank { "Question ${hit.id}" },
-                                hit.stem.take(180), Hit.Kind.Question,
-                            )
-                        }
-                    }
-                    row.kind == PackKind.Library -> {
-                        if (repo.isLexiDatabase(row.pack)) {
-                            repo.searchDrugs(row.pack, q, limit = 15).forEach { drug ->
-                                out += Hit(row.pack.folderName, row.pack.title, drug.id, drug.title, "Drug monograph", Hit.Kind.Drug)
+        val started = SystemClock.elapsedRealtime()
+        AppLog.i("Search", "Search started", "q=$q packs=${rows.size}")
+        delay(DEBOUNCE_MS)
+        val out = mutableListOf<Hit>()
+        var packsDone = 0
+        var failed = 0
+        try {
+            withContext(Dispatchers.IO) {
+                for (row in rows) {
+                    currentCoroutineContext().ensureActive()
+                    val packHits: List<Hit> = try {
+                        withTimeout(PACK_TIMEOUT_MS) {
+                            when {
+                                row.kind == PackKind.QBank || row.kind == PackKind.Flashcards ->
+                                    repo.searchQuestions(row.pack, q, limit = 15).map { hit ->
+                                        Hit(
+                                            row.pack.folderName, row.pack.title, hit.id,
+                                            hit.title.ifBlank { "Question ${hit.id}" },
+                                            hit.stem.take(180), Hit.Kind.Question,
+                                        )
+                                    }
+                                row.kind == PackKind.Library && repo.isLexiDatabase(row.pack) ->
+                                    repo.searchDrugs(row.pack, q, limit = 15).map { drug ->
+                                        Hit(row.pack.folderName, row.pack.title, drug.id, drug.title, "Drug monograph", Hit.Kind.Drug)
+                                    }
+                                row.kind == PackKind.Library ->
+                                    repo.searchLibrary(row.pack, q).take(15).map { doc ->
+                                        Hit(row.pack.folderName, row.pack.title, doc.id, doc.title, doc.body.take(160), Hit.Kind.Article)
+                                    }
+                                else -> emptyList()
                             }
-                        } else {
-                            repo.searchLibrary(row.pack, q).take(15).forEach { doc ->
-                                out += Hit(row.pack.folderName, row.pack.title, doc.id, doc.title, doc.body.take(160), Hit.Kind.Article)
-                            }
                         }
+                    } catch (ce: CancellationException) {
+                        // A new keystroke cancelled us — let it take over instead of swallowing this.
+                        if (!currentCoroutineContext().isActive) throw ce
+                        failed++
+                        AppLog.w("Search", "Pack search timed out", "q=$q pack=${row.pack.folderName}")
+                        emptyList()
+                    } catch (t: Throwable) {
+                        failed++
+                        AppLog.w("Search", "Pack search failed", "q=$q pack=${row.pack.folderName}: ${t.message}", t)
+                        emptyList()
                     }
+                    out += packHits
+                    packsDone++
+                    // Publish what we have so results appear pack by pack, not only at the very end.
+                    withContext(Dispatchers.Main) { results = out.toList() }
                 }
             }
-            out
+            ranFor = q
+            historyStore.add(q)
+            historyVersion++
+            val ms = SystemClock.elapsedRealtime() - started
+            AppLog.i("Search", "Search finished", "q=$q packs=$packsDone failed=$failed hits=${out.size} ms=$ms")
+        } catch (ce: CancellationException) {
+            AppLog.i("Search", "Search cancelled", "q=$q hits=${out.size}")
+            throw ce
+        } catch (t: Throwable) {
+            AppLog.e("Search", "Search failed", "q=$q: ${t.message}", t)
+            toast.show("Search failed")
+            ranFor = q
+        } finally {
+            // Only the run that still owns the effect may clear the spinner; a cancelled one must not
+            // reset it for the replacement search that just started.
+            if (currentCoroutineContext().isActive) searching = false
         }
-        results = found
-        ranFor = q
-        searching = false
     }
 
     val dockAtTop = com.osler.app.ui.theme.LocalDockTop.current
@@ -128,50 +189,32 @@ fun SearchScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                ) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Search, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextField(
-                            query,
-                            { query = it },
-                            Modifier.weight(1f),
-                            placeholder = { Text("Questions, articles, drugs") },
-                            singleLine = true,
-                            colors = TextFieldDefaults.colors(
-                                focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                                unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                                focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                                unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                            ),
-                        )
-                        if (query.isNotEmpty()) {
-                            RoundIconButton(Icons.Rounded.Close, "Clear", { query = "" })
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    placeholder = { Text("Questions, articles, drugs", style = MaterialTheme.typography.bodyMedium) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, null, tint = cs.onSurfaceVariant) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) IconButton({ query = "" }) {
+                            Icon(Icons.Rounded.Close, "Clear search", tint = cs.onSurfaceVariant)
                         }
-                    }
-                }
+                    },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = cs.primary,
+                        unfocusedBorderColor = cs.outlineVariant,
+                        focusedContainerColor = cs.surfaceContainerLow,
+                        unfocusedContainerColor = cs.surfaceContainerLow,
+                    ),
+                )
             }
 
             when {
-                searching -> item { LoadingCard("Searching…") }
-                query.trim().length < 2 -> item {
-                    HairlineCard {
-                        Text("Search everything", style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            "Type at least two letters. Osler looks through question stems, library articles and drug monographs in every module you have installed.",
-                            Modifier.padding(top = 4.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                results.isEmpty() && ranFor.isNotEmpty() -> item {
-                    HairlineCard { Text("No matches for \"$ranFor\".", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                }
-                else -> {
+                // Keep the last answer set visible while the next query runs — the spinner must
+                // never mask results that are already on screen.
+                results.isNotEmpty() -> {
                     val groups = listOf(
                         Hit.Kind.Question to "Questions",
                         Hit.Kind.Article to "Articles",
@@ -185,7 +228,7 @@ fun SearchScreen(
                                 val hit = inGroup[i]
                                 val icon = when (kind) {
                                     Hit.Kind.Question -> Icons.Rounded.Quiz
-                                    Hit.Kind.Article -> Icons.AutoMirrored.Rounded.MenuBook
+                                    Hit.Kind.Article -> Icons.Rounded.MenuBook
                                     Hit.Kind.Drug -> Icons.Rounded.Medication
                                 }
                                 val tone = when (kind) {
@@ -218,6 +261,45 @@ fun SearchScreen(
                             }
                         }
                     }
+                    if (searching) {
+                        item(key = "refreshing") { LoadingCard("Refreshing…") }
+                    }
+                }
+                searching -> item { LoadingCard("Searching…") }
+                query.trim().length < 2 -> item {
+                    Column {
+                        HairlineCard {
+                            Text("Search everything", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Type at least two letters. Osler looks through question stems, library articles and drug monographs in every module you have installed.",
+                                Modifier.padding(top = 4.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (history.isNotEmpty()) {
+                            SectionLabel(
+                                "Recent searches",
+                                Modifier.padding(top = 12.dp),
+                                action = "Clear",
+                                onAction = { historyStore.clear(); historyVersion++ },
+                            )
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                history.forEach { term ->
+                                    FilterPill(term, selected = false) { query = term }
+                                }
+                            }
+                        }
+                    }
+                }
+                ranFor.isNotEmpty() -> item {
+                    HairlineCard { Text("No matches for \"$ranFor\".", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+                else -> item {
+                    HairlineCard { Text("Search everything", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
         }

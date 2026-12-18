@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.3.9] — 2026-12-18
+
+### Added
+
+- **Recent searches.** Global Search remembers your last eight terms on this device and offers them as tappable chips (with Clear) on the empty screen.
+- **Share format choice.** Sharing a module now asks for Osler pack or Mingming style, the same as saving.
+
+### Fixed
+
+- **Search shows results instantly.** Results appear pack by pack instead of after a full scan, the previous answer set stays visible while a new query runs, and a slow or broken pack can no longer leave "Searching…" spinning forever.
+- **Search logs now show up.** Search start/finish/cancel/fail, per-pack failures and slow reads are written to the in-app Logs screen; cancelling a query no longer gets swallowed by database reads.
+
 ## [1.3.8] — 2026-12-18
 
 ### Added

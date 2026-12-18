@@ -5,8 +5,25 @@ import android.database.sqlite.SQLiteDatabase
 import android.util.Log
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.CancellationException
 
 private const val PACK_LOG = "OslerPack"
+
+/** Keep logcat output and the in-app Logs screen in sync — search failures must be visible there. */
+private fun packW(what: String, detail: String = "", tr: Throwable? = null) {
+    Log.w(PACK_LOG, if (detail.isBlank()) what else "$what: $detail", tr)
+    AppLog.w("Pack", what, detail, tr)
+}
+
+private fun packE(what: String, detail: String = "", tr: Throwable? = null) {
+    Log.e(PACK_LOG, if (detail.isBlank()) what else "$what: $detail", tr)
+    AppLog.e("Pack", what, detail, tr)
+}
+
+private fun packI(what: String, detail: String = "") {
+    Log.i(PACK_LOG, if (detail.isBlank()) what else "$what: $detail")
+    AppLog.i("Pack", what, detail)
+}
 
 /** A subject inside a pack's question database. */
 data class PackSubject(val id: Int, val name: String, val count: Int)
@@ -550,7 +567,7 @@ class PackRepository(context: Context) {
                     db.rawQuery("SELECT $select FROM \"$search\" WHERE \"$search\" MATCH ? LIMIT 60", arrayOf(ftsQuery(q))).use { c ->
                         while (c.moveToNext()) rows += Triple(c.getInt(0), c.getString(1).orEmpty(), c.getString(2).orEmpty())
                     }
-                }.onFailure { Log.w(PACK_LOG, "Search MATCH failed on $search: ${it.message}") }
+                }.onFailure { packW("Search MATCH failed", "table=$search: ${it.message}", it) }
             }
             if (rows.isEmpty() && textCol != null) {
                 db.rawQuery("SELECT $select FROM \"$search\" WHERE \"$textCol\" LIKE ? LIMIT 60", arrayOf("%$q%")).use { c ->
@@ -573,7 +590,7 @@ class PackRepository(context: Context) {
                         if (docId > 0) add(docId, c.getString(1).orEmpty(), "")
                     }
                 }
-            }.onFailure { Log.w(PACK_LOG, "TOC MATCH failed on $tocFts: ${it.message}") }
+            }.onFailure { packW("TOC MATCH failed", "table=$tocFts: ${it.message}", it) }
         }
         if (out.size >= 60) return@withDb out.values.toList()
 
@@ -864,30 +881,42 @@ class PackRepository(context: Context) {
         return try {
             SQLiteDatabase.openDatabase(file.path, null, flags)
         } catch (t: Throwable) {
-            Log.w(PACK_LOG, "Could not open ${file.name} (flags=$flags): ${t.message}", t)
+            packW("Could not open db", "${file.name} flags=$flags: ${t.message}", t)
             if (!writable) return null
             try {
                 SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY)
             } catch (t2: Throwable) {
-                Log.e(PACK_LOG, "Could not open ${file.name} read-only either: ${t2.message}", t2)
+                packE("Could not open db read-only", "${file.name}: ${t2.message}", t2)
                 null
             }
         }
     }
 
     private inline fun <T> withDb(pack: PackInfo, block: (SQLiteDatabase) -> T): T? {
-        val file = pack.databaseFile() ?: return null
-        val db = openPackDb(file) ?: return null
+        val file = pack.databaseFile()
+        if (file == null) {
+            packW("db missing", "${pack.folderName} dbName=${pack.dbName}")
+            return null
+        }
+        val db = openPackDb(file)
+        if (db == null) {
+            packW("db open failed", "${file.path} exists=${file.exists()} size=${file.length()}")
+            return null
+        }
         val started = android.os.SystemClock.elapsedRealtime()
         return try {
             block(db)
+        } catch (ce: CancellationException) {
+            // Never swallow coroutine cancellation: global search relies on it to stop scanning and
+            // to clear its spinner in `finally`. Swallowing it here used to leave "Searching…" forever.
+            throw ce
         } catch (t: Throwable) {
-            Log.w(PACK_LOG, "Query failed on ${file.name}: ${t.message}", t)
+            packW("Query failed", "${file.name}: ${t.message}", t)
             null
         } finally {
             runCatching { db.close() }
             val took = android.os.SystemClock.elapsedRealtime() - started
-            if (took >= 500) Log.i(PACK_LOG, "${file.name}: read took $took ms")
+            if (took >= 500) packI("Slow pack read", "${file.name}: $took ms")
         }
     }
 
@@ -895,12 +924,12 @@ class PackRepository(context: Context) {
     private inline fun <T> withDbThrow(pack: PackInfo, block: (SQLiteDatabase) -> T): T {
         val file = pack.databaseFile()
         if (file == null) {
-            Log.w(PACK_LOG, "db missing for ${pack.folderName} dbName=${pack.dbName}")
+            packW("db missing", "${pack.folderName} dbName=${pack.dbName}")
             error("This pack's database file is missing from this device.")
         }
         val db = openPackDb(file)
         if (db == null) {
-            Log.w(PACK_LOG, "db open failed for ${file.path} exists=${file.exists()} size=${file.length()}")
+            packW("db open failed", "${file.path} exists=${file.exists()} size=${file.length()}")
             error("This pack's database couldn't be opened.")
         }
         val started = android.os.SystemClock.elapsedRealtime()
@@ -909,7 +938,7 @@ class PackRepository(context: Context) {
         } finally {
             runCatching { db.close() }
             val took = android.os.SystemClock.elapsedRealtime() - started
-            if (took >= 500) Log.i(PACK_LOG, "${file.name}: read took $took ms")
+            if (took >= 500) packI("Slow pack read", "${file.name}: $took ms")
         }
     }
 }
