@@ -75,6 +75,8 @@ fun SearchScreen(
     var searching by remember { mutableStateOf(false) }
     // Results are re-derived from the saved query on recreation, so they need no custom saver.
     var results by remember { mutableStateOf<List<Hit>>(emptyList()) }
+    // Modules whose full hit list is open. Keyed by folder so a new query keeps the user's choices.
+    var expanded by remember { mutableStateOf<Set<String>>(emptySet()) }
     var ranFor by remember { mutableStateOf("") }
     var historyVersion by remember { mutableIntStateOf(0) }
     val history = remember(historyVersion) { historyStore.all() }
@@ -215,47 +217,53 @@ fun SearchScreen(
                 // Keep the last answer set visible while the next query runs — the spinner must
                 // never mask results that are already on screen.
                 results.isNotEmpty() -> {
-                    val groups = listOf(
-                        Hit.Kind.Question to "Questions",
-                        Hit.Kind.Article to "Articles",
-                        Hit.Kind.Drug to "Drugs",
-                    )
-                    groups.forEach { (kind, label) ->
-                        val inGroup = results.filter { it.kind == kind }
-                        if (inGroup.isNotEmpty()) {
-                            item { SectionLabel(label, Modifier.padding(top = 8.dp)) }
-                            items(inGroup.size) { i ->
-                                val hit = inGroup[i]
-                                val icon = when (kind) {
-                                    Hit.Kind.Question -> Icons.Rounded.Quiz
-                                    Hit.Kind.Article -> Icons.Rounded.MenuBook
-                                    Hit.Kind.Drug -> Icons.Rounded.Medication
+                    // One section per module (pack), in the order packs were scanned. Each shows its
+                    // best hit first; the rest stay one tap away behind that module's "Show all".
+                    results.groupBy { it.folder }.forEach { (folder, hits) ->
+                        val open = folder in expanded
+                        item(key = "module-$folder") {
+                            SectionLabel(
+                                text = "${hits.first().packTitle} · ${hits.size} ${if (hits.size == 1) "hit" else "hits"}",
+                                modifier = Modifier.padding(top = 8.dp),
+                                action = if (hits.size == 1) null else if (open) "Show less" else "Show all (${hits.size})",
+                                onAction = {
+                                    expanded = if (open) expanded - folder else expanded + folder
+                                    AppLog.i("Search", "Module results toggled", "folder=$folder expanded=${!open} hits=${hits.size}")
+                                },
+                            )
+                        }
+                        val visible = if (open) hits else hits.take(1)
+                        items(visible.size, key = { i -> "hit-$folder-$i" }) { i ->
+                            val hit = visible[i]
+                            val icon = when (hit.kind) {
+                                Hit.Kind.Question -> Icons.Rounded.Quiz
+                                Hit.Kind.Article -> Icons.Rounded.MenuBook
+                                Hit.Kind.Drug -> Icons.Rounded.Medication
+                            }
+                            val tone = when (hit.kind) {
+                                Hit.Kind.Question -> Tone.Teal
+                                Hit.Kind.Article -> Tone.Blue
+                                Hit.Kind.Drug -> Tone.Violet
+                            }
+                            HairlineCard(onClick = {
+                                when (hit.kind) {
+                                    Hit.Kind.Question -> onOpenQuestion(hit.folder, hit.id, hit.title)
+                                    Hit.Kind.Article -> onOpenArticle(hit.folder, hit.id)
+                                    Hit.Kind.Drug -> onOpenDrug(hit.folder, hit.id)
                                 }
-                                val tone = when (kind) {
-                                    Hit.Kind.Question -> Tone.Teal
-                                    Hit.Kind.Article -> Tone.Blue
-                                    Hit.Kind.Drug -> Tone.Violet
-                                }
-                                HairlineCard(onClick = {
-                                    when (kind) {
-                                        Hit.Kind.Question -> onOpenQuestion(hit.folder, hit.id, hit.title)
-                                        Hit.Kind.Article -> onOpenArticle(hit.folder, hit.id)
-                                        Hit.Kind.Drug -> onOpenDrug(hit.folder, hit.id)
-                                    }
-                                }) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        IconChip(icon, tone, size = 40.dp, radius = 13.dp)
-                                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                            Text(hit.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text(
-                                                hit.packTitle + (if (hit.snippet.isNotBlank()) " · ${hit.snippet}" else ""),
-                                                Modifier.padding(top = 2.dp),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
+                            }) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconChip(icon, tone, size = 40.dp, radius = 13.dp)
+                                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                        Text(hit.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            hit.packTitle + (if (hit.snippet.isNotBlank()) " · ${hit.snippet}" else ""),
+                                            Modifier.padding(top = 2.dp),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = cs.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                     }
                                 }
                             }

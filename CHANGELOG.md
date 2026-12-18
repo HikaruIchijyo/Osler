@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.4.0] — 2026-12-18
+
+### Changed
+
+- **Search results are grouped by module.** Each installed module now shows its single best match with its hit count; tap *Show all (N)* on a module to expand its remaining results, or *Show less* to collapse them again. Your expanded/collapsed choices carry over to the next query.
+
 ## [1.3.9] — 2026-12-18
 
 ### Added
