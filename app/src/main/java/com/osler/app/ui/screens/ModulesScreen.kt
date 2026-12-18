@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.osler.app.data.AppLog
 import com.osler.app.data.CatalogRow
+import com.osler.app.data.displayTitle
 import com.osler.app.data.ModuleStore
 import com.osler.app.data.PackCache
 import com.osler.app.data.PackCatalog
@@ -32,6 +33,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Settings → Modules: all installed packs, switched on/off or deleted. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModulesScreen(onBack: () -> Unit) {
     val context = LocalContext.current

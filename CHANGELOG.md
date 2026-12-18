@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.3.7] — 2026-12-18
+
+### Fixed
+- **Build fix.** Fixed missing imports/brace from the 1.3.6 UI changes so CI builds and releases successfully.
+
 ## [1.3.6] — 2026-12-18
 
 ### Changed

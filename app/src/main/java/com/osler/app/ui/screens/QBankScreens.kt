@@ -148,6 +148,7 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
     val study = remember { StudyStore(context) }
     val cs = MaterialTheme.colorScheme
     val tones = LocalOsler.current.tones
+    val toast = LocalToast.current
     val question = session.current
     val studyKey = question?.let { "q:${it.id}" }.orEmpty()
     var bookmarked by remember(session.folder, studyKey) {

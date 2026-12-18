@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.osler.app.data.AppLog
 import com.osler.app.data.AnkiExport
 import com.osler.app.data.CatalogRow
 import com.osler.app.data.PackCatalog

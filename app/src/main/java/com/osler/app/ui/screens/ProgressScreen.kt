@@ -383,7 +383,6 @@ fun ProgressScreen(
         }
     }
 }
-}
 
 @Composable
 private fun Metric(label: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tone: Tone, modifier: Modifier = Modifier) {

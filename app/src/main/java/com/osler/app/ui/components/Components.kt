@@ -384,10 +384,16 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier, action: String? =
 }
 
 @Composable
-fun InitialsChip(text: String, tone: Tone, modifier: Modifier = Modifier) {
+fun InitialsChip(
+    text: String,
+    tone: Tone,
+    modifier: Modifier = Modifier,
+    size: Dp = 44.dp,
+    radius: Dp = 15.dp,
+) {
     val fg = LocalOsler.current.tones.of(tone)
     Box(
-        modifier.size(44.dp).clip(RoundedCornerShape(15.dp))
+        modifier.size(size).clip(RoundedCornerShape(radius))
             .background(Brush.linearGradient(listOf(fg.copy(alpha = .22f), fg.copy(alpha = .10f)))),
         Alignment.Center,
     ) {
