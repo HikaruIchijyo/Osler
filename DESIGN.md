@@ -79,6 +79,7 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
 - `rememberModalBottomSheetState(skipPartiallyExpanded = true)`; set `containerColor = MaterialTheme.colorScheme.surfaceContainer` and `contentColor = MaterialTheme.colorScheme.onSurface` so sheets stay readable in Glass mode.
 - Content: 20dp horizontal padding, clear title (`titleSmall`/`titleMedium`) + muted helper text, action rows/switches/dividers with >=44dp touch targets; dismiss on selection when appropriate.
 - Prefer inline cards for persistent controls (e.g. export scope); use sheets for secondary/contextual actions.
+- **Module save/share format chooser**: when saving/sharing a module, show a small `AlertDialog` with `Osler pack` / `Mingming style` choices (confirm/dismiss actions) before launching the document picker/share sheet.
 
 ## 6. Screen recipes
 - **List screen** (library TOC, drugs, tools): `BackBar`/`TopLevelScreen` → search field (pill) →
