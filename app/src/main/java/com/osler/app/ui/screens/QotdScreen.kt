@@ -17,7 +17,7 @@ import com.osler.app.data.StudyInsights
 import com.osler.app.ui.components.HairlineCard
 
 @Composable
-fun QotdScreen(onBack: () -> Unit, onStart: (String, List<Int>, String) -> Unit) {
+fun QotdScreen(onBack: () -> Unit, onStart: (String, List<Int>, String) -> Unit, onReport: () -> Unit = {}) {
     val context = LocalContext.current
     val store = remember { SettingsStore(context) }
     val settings by store.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
@@ -30,7 +30,7 @@ fun QotdScreen(onBack: () -> Unit, onStart: (String, List<Int>, String) -> Unit)
             if (answeredToday) {
                 val resultLabel = if (settings.qotdLastCorrect) "Correct" else "Incorrect"
                 val resultColor = if (settings.qotdLastCorrect) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                HairlineCard {
+                HairlineCard(onClick = onReport) {
                     Text("You've done today's question", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                     Text(
                         "Result: $resultLabel · Streak ${settings.qotdStreak}.",
@@ -39,14 +39,14 @@ fun QotdScreen(onBack: () -> Unit, onStart: (String, List<Int>, String) -> Unit)
                         color = resultColor,
                     )
                     Text(
-                        "Come back tomorrow for a new question.",
+                        "Tap to see your streak and monthly analysis.",
                         Modifier.padding(top = 4.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             } else {
-                QotdCard(onStart = onStart)
+                QotdCard(onStart = onStart, onReport = onReport)
             }
             HairlineCard {
                 Text("How it works", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)

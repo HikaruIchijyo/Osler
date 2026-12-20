@@ -74,6 +74,12 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
 | Bottom nav | `OslerDock` (2–5 destinations; contents and edge from Settings › Navigation; icon-only lime circle in Stream) |
 | Hero (Home, bank page) | glow backdrop + `displaySmall` title + one lime pill CTA |
 
+### Bottom sheets
+- Use Material 3 `ModalBottomSheet` for contextual actions/pickers (module actions, bank group picker).
+- `rememberModalBottomSheetState(skipPartiallyExpanded = true)`; set `containerColor = MaterialTheme.colorScheme.surfaceContainer` and `contentColor = MaterialTheme.colorScheme.onSurface` so sheets stay readable in Glass mode.
+- Content: 20dp horizontal padding, clear title (`titleSmall`/`titleMedium`) + muted helper text, action rows/switches/dividers with >=44dp touch targets; dismiss on selection when appropriate.
+- Prefer inline cards for persistent controls (e.g. export scope); use sheets for secondary/contextual actions.
+
 ## 6. Screen recipes
 - **List screen** (library TOC, drugs, tools): `BackBar`/`TopLevelScreen` → search field (pill) →
   optional `FilterPill` row → `HairlineCard` rows: `InitialsChip` + title (`titleMedium`) +
@@ -111,6 +117,36 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
   side by side (primary PDF, `tonal` Anki), a muted footer hint and an inline status line in
   `primary`. Never a sheet: scope and count stay visible, and the card disables itself when the
   filtered pool is empty.
+
+- **Search results grouped by source**: `TopLevelScreen("Search")` with a pill `OutlinedTextField`
+  (52dp min height, leading search icon, trailing clear 44dp icon when non-empty, `ImeAction.Search`,
+  focus on open). Below it, horizontal `FilterPill` scope chips (All + kinds present in cached
+  results) with counts; chips filter cached results only (no rerun). A summary line shows
+  `"N results in M sources"` plus an `Expand all` / `Collapse all` text action. Results are grouped
+  into collapsible `HairlineCard` source groups: 40dp tinted `IconChip` (kind tone), pack name,
+  match count, chevron (`expandVertically + fadeIn`). Each group shows up to 3 hit rows; hits use
+  case-insensitive `Regex.escape` query highlighting via `AnnotatedString` with
+  `primary.fade(.30f)` background. `"Show all N"` opens the full source-results view. First 2
+  groups expanded by default; expanded/show-all state is `rememberSaveable`. Empty-query state shows
+  last 8 recent searches (tap reruns, long-press/X removes, Clear action) and "Search in" chips;
+  no-results state shows a calm `HairlineCard` message. `LazyColumn` stable keys, no nested
+  vertical scroll, IME-safe layout, bottom spacer respects dock inset; qbank/question results are
+  excluded from global search.
+- **Bookmarks** (Study → Bookmarks): `BackBar` → search field (pill) → `HairlineCard` rows with
+  `IconChip` + title + meta (`type · pack`). Tap opens a detail `HairlineCard` with Open/Remove
+  actions; Open routes to the saved question/article/drug/flashcard target. Empty state uses the
+  shared calm icon+title+body pattern. Bookmark toggles across question/reader/drug/flashcard show a
+  short toast for saved/removed feedback.
+- **QOTD streak report**: answered QOTD opens a `BackBar("QOTD streak")` report screen (not the quiz
+  results screen). Summary `HairlineCard` shows streak + 30-day accuracy; a monthly calendar grid
+  uses small day cells (`primary`/tones for correct, `rose` for incorrect/missed, muted for no data)
+  with a compact legend; an Analysis `HairlineCard` gives a short plain-language summary. A single
+  QOTD question uses an `Analysis`/`Done` action (never "See results"); only bank sessions show
+  results.
+- **Native text selection**: long-form readable text (question stem, reader body, drug section body,
+  flashcard text) uses `OslerSelectionContainer` (`SelectionContainer` + Android floating selection
+  ActionMode) so long-press shows native handles with Copy/Search/Highlight actions where supported.
+  Selection highlight uses `primary.fade(.30f)`; no `copy(alpha=...)` on theme tokens.
 
 ## 7. Colour usage checklist
 - Selected / progress / CTA → `primary`. Text on it → `onPrimary`.

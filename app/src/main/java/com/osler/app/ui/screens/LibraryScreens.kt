@@ -457,7 +457,11 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
                 RoundIconButton(
                     if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                     if (bookmarked) "Remove bookmark" else "Bookmark",
-                    onClick = { bookmarked = !bookmarked; study.setBookmarked(folder, key, bookmarked) },
+                    onClick = {
+                        bookmarked = !bookmarked
+                        study.setBookmarked(folder, key, bookmarked)
+                        toast.show(if (bookmarked) "Saved to bookmarks" else "Removed bookmark")
+                    },
                 )
             }
         }
@@ -637,7 +641,25 @@ private fun HighlightableBody(
     editing: Boolean,
     onMarks: (Set<com.osler.app.data.HighlightMark>) -> Unit,
 ) {
-    HighlightableText(text, marks, editing, style = readerBody(), onMarks = onMarks)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    if (editing) {
+        HighlightableText(text, marks, true, style = readerBody(), onMarks = onMarks)
+    } else {
+        OslerSelectionContainer(
+            onSearch = { q ->
+                val i = android.content.Intent(android.content.Intent.ACTION_WEB_SEARCH).putExtra(android.app.SearchManager.QUERY, q)
+                i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(i) }
+            },
+            onHighlight = { sel ->
+                val start = text.indexOf(sel).takeIf { it >= 0 } ?: return@OslerSelectionContainer
+                val end = (start + sel.length).coerceAtMost(text.length)
+                onMarks(marks + com.osler.app.data.HighlightMark.anchor(text, start, end))
+            },
+        ) {
+            HighlightableText(text, marks, false, style = readerBody(), onMarks = onMarks)
+        }
+    }
 }
 
 @Composable

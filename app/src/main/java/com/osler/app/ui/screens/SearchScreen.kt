@@ -1,18 +1,32 @@
 package com.osler.app.ui.screens
 
 import android.os.SystemClock
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.osler.app.ui.components.OslerIcons as Icons
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.osler.app.data.AppLog
@@ -23,6 +37,9 @@ import com.osler.app.data.PackRepository
 import com.osler.app.data.SearchHistoryStore
 import com.osler.app.data.Tone
 import com.osler.app.ui.components.*
+import com.osler.app.ui.components.OslerIcons as Icons
+import com.osler.app.ui.theme.LocalDockInset
+import com.osler.app.ui.theme.fade
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -40,23 +57,28 @@ private data class Hit(
     val snippet: String,
     val kind: Kind,
 ) {
-    enum class Kind { Question, Article, Drug }
+    enum class Kind { Article, Drug, Flashcard }
+}
+
+private enum class Scope(val label: String, val kinds: Set<Hit.Kind>?) {
+    All("All", null),
+    Articles("Articles", setOf(Hit.Kind.Article)),
+    Drugs("Drugs", setOf(Hit.Kind.Drug)),
+    Flashcards("Flashcards", setOf(Hit.Kind.Flashcard));
 }
 
 // Short enough to feel instant, long enough that typing fast doesn't start a scan per keystroke.
 private const val DEBOUNCE_MS = 90L
 // One slow/broken pack must never pin the spinner forever; skip it and keep the other results.
 private const val PACK_TIMEOUT_MS = 8_000L
+private const val PREVIEW_COUNT = 3
 
 /**
- * Global search across every installed pack: question stems, library articles and drug
- * monographs. Results open the exact item instead of dropping you at the pack's front page.
- *
- * Results are written to state after each pack, so the first answers appear as soon as they are
- * found; a previous result set stays on screen while a newer query is running. Every step is
- * cancellable and logged to the in-app log — a cancelled or failed read can no longer leave the
- * "Searching…" card up forever with nothing in Logs.
+ * Global search across installed packs: library articles, drug monographs, and flashcards.
+ * QBank/question results are intentionally excluded. Existing query/debounce/search logic and
+ * navigation targets are preserved; this screen owns UI and recent-search persistence only.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SearchScreen(
     onBack: () -> Unit,
@@ -68,21 +90,28 @@ fun SearchScreen(
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val toast = LocalToast.current
+    val dockInset = LocalDockInset.current
     val repo = remember(context) { PackRepository(context) }
     val historyStore = remember(context) { SearchHistoryStore(context) }
+    val focusRequester = remember { FocusRequester() }
+
     var query by rememberSaveable { mutableStateOf("") }
     var rows by remember { mutableStateOf<List<CatalogRow>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
-    // Results are re-derived from the saved query on recreation, so they need no custom saver.
     var results by remember { mutableStateOf<List<Hit>>(emptyList()) }
-    // Modules whose full hit list is open. Keyed by folder so a new query keeps the user's choices.
-    var expanded by remember { mutableStateOf<Set<String>>(emptySet()) }
     var ranFor by remember { mutableStateOf("") }
     var historyVersion by remember { mutableIntStateOf(0) }
     val history = remember(historyVersion) { historyStore.all() }
+    var scope by rememberSaveable { mutableStateOf(Scope.All.name) }
+    var expandedRaw by rememberSaveable { mutableStateOf("") }
+    var showAllRaw by rememberSaveable { mutableStateOf("") }
+    val expanded = remember(expandedRaw) { expandedRaw.split('|').filter { it.isNotBlank() } }
+    val showAll = remember(showAllRaw) { showAllRaw.split('|').filter { it.isNotBlank() } }
+    var fullSource by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         AppLog.i("Search", "Search screen opened", "restored=${results.size}")
+        runCatching { focusRequester.requestFocus() }
         runCatching { withContext(Dispatchers.IO) { PackCatalog.rows(context) } }
             .onSuccess { rows = it; AppLog.i("Search", "Catalog loaded", "packs=${it.size}") }
             .onFailure { AppLog.e("Search", "Catalog load failed", it.message.orEmpty(), it) }
@@ -110,12 +139,12 @@ fun SearchScreen(
                     val packHits: List<Hit> = try {
                         withTimeout(PACK_TIMEOUT_MS) {
                             when {
-                                row.kind == PackKind.QBank || row.kind == PackKind.Flashcards ->
+                                row.kind == PackKind.Flashcards ->
                                     repo.searchQuestions(row.pack, q, limit = 15).map { hit ->
                                         Hit(
                                             row.pack.folderName, row.pack.title, hit.id,
-                                            hit.title.ifBlank { "Question ${hit.id}" },
-                                            hit.stem.take(180), Hit.Kind.Question,
+                                            hit.title.ifBlank { "Card ${hit.id}" },
+                                            hit.stem.take(180), Hit.Kind.Flashcard,
                                         )
                                     }
                                 row.kind == PackKind.Library && repo.isLexiDatabase(row.pack) ->
@@ -126,23 +155,21 @@ fun SearchScreen(
                                     repo.searchLibrary(row.pack, q).take(15).map { doc ->
                                         Hit(row.pack.folderName, row.pack.title, doc.id, doc.title, doc.body.take(160), Hit.Kind.Article)
                                     }
-                                else -> emptyList()
+                                else -> emptyList() // QBank intentionally excluded
                             }
                         }
                     } catch (ce: CancellationException) {
-                        // A new keystroke cancelled us — let it take over instead of swallowing this.
                         if (!currentCoroutineContext().isActive) throw ce
                         failed++
-                        AppLog.w("Search", "Pack search timed out", "q=$q pack=${row.pack.folderName}")
+                        AppLog.w("Search", "Pack search timed out", "pack=${row.pack.folderName}")
                         emptyList()
                     } catch (t: Throwable) {
                         failed++
-                        AppLog.w("Search", "Pack search failed", "q=$q pack=${row.pack.folderName}: ${t.message}", t)
+                        AppLog.w("Search", "Pack search failed", "pack=${row.pack.folderName}: ${t.message}", t)
                         emptyList()
                     }
                     out += packHits
                     packsDone++
-                    // Publish what we have so results appear pack by pack, not only at the very end.
                     withContext(Dispatchers.Main) { results = out.toList() }
                 }
             }
@@ -150,166 +177,328 @@ fun SearchScreen(
             historyStore.add(q)
             historyVersion++
             val ms = SystemClock.elapsedRealtime() - started
-            AppLog.i("Search", "Search finished", "q=$q packs=$packsDone failed=$failed hits=${out.size} ms=$ms")
+            AppLog.i("Search", "Search finished", "qLen=${q.length} packs=$packsDone failed=$failed hits=${out.size} ms=$ms")
         } catch (ce: CancellationException) {
-            AppLog.i("Search", "Search cancelled", "q=$q hits=${out.size}")
+            AppLog.i("Search", "Search cancelled", "qLen=${q.length} hits=${out.size}")
             throw ce
         } catch (t: Throwable) {
-            AppLog.e("Search", "Search failed", "q=$q: ${t.message}", t)
+            AppLog.e("Search", "Search failed", "qLen=${q.length}: ${t.message}", t)
             toast.show("Search failed")
             ranFor = q
         } finally {
-            // Only the run that still owns the effect may clear the spinner; a cancelled one must not
-            // reset it for the replacement search that just started.
             if (currentCoroutineContext().isActive) searching = false
         }
     }
 
-    val dockAtTop = com.osler.app.ui.theme.LocalDockTop.current
-    val dockInset = com.osler.app.ui.theme.LocalDockInset.current
-    val hasDock = dockInset > 0.dp
-    // A bar at the top overlays the screen, so the content starts below it (the header adds the
-    // status-bar padding itself). A bar at the bottom is handled by the list's content padding,
-    // which lets results scroll under the glass; a hidden bar leaves the gesture inset to us.
-    val barPad = if (hasDock && dockAtTop) Modifier.padding(top = DockHeight + DockBottomMargin) else Modifier
-    val gesturePad = if (!hasDock || dockAtTop) Modifier.navigationBarsPadding() else Modifier
-    Column(Modifier.fillMaxSize().then(barPad).then(gesturePad)) {
-        if (root) {
-            Text(
-                "Search",
-                Modifier.statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 4.dp),
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        } else BackBar("Search", onBack)
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 20.dp, end = 20.dp, top = 4.dp,
-                bottom = (if (hasDock && !dockAtTop) dockInset else 0.dp) + 28.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    placeholder = { Text("Questions, articles, drugs", style = MaterialTheme.typography.bodyMedium) },
-                    leadingIcon = { Icon(Icons.Rounded.Search, null, tint = cs.onSurfaceVariant) },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) IconButton({ query = "" }) {
+    val selectedScope = Scope.entries.firstOrNull { it.name == scope } ?: Scope.All
+    val scopedResults = remember(results, selectedScope) {
+        val kinds = selectedScope.kinds
+        if (kinds == null) results else results.filter { it.kind in kinds }
+    }
+    val grouped = remember(scopedResults) { scopedResults.groupBy { it.folder } }
+    val sourceCount = grouped.size
+    val availableScopes = remember(results) {
+        val present = results.map { it.kind }.toSet()
+        Scope.entries.filter { it == Scope.All || (it.kinds?.any { k -> k in present } == true) }
+    }
+    LaunchedEffect(availableScopes, selectedScope) {
+        if (selectedScope !in availableScopes) scope = Scope.All.name
+    }
+    // Default first 2 groups expanded/rest collapsed when new results arrive.
+    LaunchedEffect(grouped.keys.toList()) {
+        val keys = grouped.keys.toList()
+        if (keys.isEmpty()) return@LaunchedEffect
+        val known = expanded.filter { it in keys }
+        expandedRaw = (if (known.isEmpty()) keys.take(2) else known).joinToString("|")
+    }
+
+    fun toggleExpandAll() {
+        val keys = grouped.keys
+        expandedRaw = (if (keys.isNotEmpty() && keys.all { it in expanded }) emptyList() else keys.toList()).joinToString("|")
+    }
+
+    val fullGroup = grouped.entries.firstOrNull { it.key == fullSource }
+    if (fullSource.isNotBlank() && fullGroup != null) {
+        val first = fullGroup.value.first()
+        val (icon, tone) = first.kind.iconTone()
+        Column(Modifier.fillMaxSize()) {
+            BackBar(first.packTitle, onBack = { fullSource = "" })
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = LocalDockInset.current + 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item(key = "full-head") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconChip(icon, tone, size = 40.dp, radius = 13.dp)
+                        Column(Modifier.padding(start = 12.dp)) {
+                            Text("${fullGroup.value.size} results", style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+                            Text("Matches for \"$query\"", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                        }
+                    }
+                }
+                itemsIndexed(fullGroup.value, key = { i, hit -> "full-${hit.folder}-${hit.kind}-${hit.id}-$i" }) { _, hit ->
+                    HitRow(hit = hit, query = query, onClick = {
+                        when (hit.kind) {
+                            Hit.Kind.Flashcard -> onOpenQuestion(hit.folder, hit.id, hit.title)
+                            Hit.Kind.Article -> onOpenArticle(hit.folder, hit.id)
+                            Hit.Kind.Drug -> onOpenDrug(hit.folder, hit.id)
+                        }
+                    }, key = "full-${hit.folder}-${hit.kind}-${hit.id}")
+                }
+            }
+        }
+        return
+    }
+
+    TopLevelScreen("Search", subtitle = if (root) "Articles, drugs and flashcards" else null) {
+        item(key = "search-field") {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).focusRequester(focusRequester),
+                shape = CircleShape,
+                placeholder = { Text("Articles, drugs, flashcards", style = MaterialTheme.typography.bodyMedium) },
+                leadingIcon = { Icon(Icons.Rounded.Search, null, tint = cs.onSurfaceVariant) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }, modifier = Modifier.size(44.dp)) {
                             Icon(Icons.Rounded.Close, "Clear search", tint = cs.onSurfaceVariant)
                         }
-                    },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = cs.primary,
-                        unfocusedBorderColor = cs.outlineVariant,
-                        focusedContainerColor = cs.surfaceContainerLow,
-                        unfocusedContainerColor = cs.surfaceContainerLow,
-                    ),
-                )
+                    }
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { ranFor = query.trim() }),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = cs.primary,
+                    unfocusedBorderColor = cs.outlineVariant,
+                    focusedContainerColor = cs.surfaceContainerLow,
+                    unfocusedContainerColor = cs.surfaceContainerLow,
+                    focusedLeadingIconColor = cs.onSurfaceVariant,
+                    unfocusedLeadingIconColor = cs.onSurfaceVariant,
+                ),
+            )
+        }
+
+        if (results.isNotEmpty()) {
+            item(key = "scope-chips") {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    availableScopes.forEach { s ->
+                        val count = if (s.kinds == null) results.size else results.count { it.kind in s.kinds }
+                        FilterPill("${s.label} $count", selected = selectedScope == s) { scope = s.name }
+                    }
+                }
+            }
+            item(key = "summary") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "${scopedResults.size} result${if (scopedResults.size == 1) "" else "s"} in $sourceCount source${if (sourceCount == 1) "" else "s"}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = cs.onSurfaceVariant,
+                    )
+                    TextButton(onClick = { toggleExpandAll() }, modifier = Modifier.heightIn(min = 44.dp)) {
+                        Text(if (grouped.keys.isNotEmpty() && grouped.keys.all { it in expanded }) "Collapse all" else "Expand all")
+                    }
+                }
+            }
+        }
+
+        when {
+            searching && results.isEmpty() -> item(key = "loading") { LoadingCard("Searching…") }
+
+            scopedResults.isNotEmpty() -> {
+                grouped.entries.forEachIndexed { index, (folder, hits) ->
+                    val isExpanded = folder in expanded
+                    item(key = "group-$folder") {
+                        SourceGroupCard(
+                            folder = folder,
+                            hits = hits,
+                            query = ranFor.ifBlank { query.trim() },
+                            expanded = isExpanded,
+                            showAll = folder in showAll,
+                            onToggle = { expandedRaw = (if (isExpanded) expanded - folder else expanded + folder).joinToString("|") },
+                            onToggleShowAll = { fullSource = folder },
+                            onOpenQuestion = onOpenQuestion,
+                            onOpenArticle = onOpenArticle,
+                            onOpenDrug = onOpenDrug,
+                        )
+                    }
+                }
+                if (searching) item(key = "refreshing") { LoadingCard("Refreshing…") }
             }
 
-            when {
-                // Keep the last answer set visible while the next query runs — the spinner must
-                // never mask results that are already on screen.
-                results.isNotEmpty() -> {
-                    // One section per module (pack), in the order packs were scanned. Each shows its
-                    // best hit first; the rest stay one tap away behind that module's "Show all".
-                    results.groupBy { it.folder }.forEach { (folder, hits) ->
-                        val open = folder in expanded
-                        item(key = "module-$folder") {
-                            SectionLabel(
-                                text = "${hits.first().packTitle} · ${hits.size} ${if (hits.size == 1) "hit" else "hits"}",
-                                modifier = Modifier.padding(top = 8.dp),
-                                action = if (hits.size == 1) null else if (open) "Show less" else "Show all (${hits.size})",
-                                onAction = {
-                                    expanded = if (open) expanded - folder else expanded + folder
-                                    AppLog.i("Search", "Module results toggled", "folder=$folder expanded=${!open} hits=${hits.size}")
-                                },
-                            )
-                        }
-                        val visible = if (open) hits else hits.take(1)
-                        items(visible.size, key = { i -> "hit-$folder-$i" }) { i ->
-                            val hit = visible[i]
-                            val icon = when (hit.kind) {
-                                Hit.Kind.Question -> Icons.Rounded.Quiz
-                                Hit.Kind.Article -> Icons.Rounded.MenuBook
-                                Hit.Kind.Drug -> Icons.Rounded.Medication
-                            }
-                            val tone = when (hit.kind) {
-                                Hit.Kind.Question -> Tone.Teal
-                                Hit.Kind.Article -> Tone.Blue
-                                Hit.Kind.Drug -> Tone.Violet
-                            }
-                            HairlineCard(onClick = {
-                                when (hit.kind) {
-                                    Hit.Kind.Question -> onOpenQuestion(hit.folder, hit.id, hit.title)
-                                    Hit.Kind.Article -> onOpenArticle(hit.folder, hit.id)
-                                    Hit.Kind.Drug -> onOpenDrug(hit.folder, hit.id)
-                                }
-                            }) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconChip(icon, tone, size = 40.dp, radius = 13.dp)
-                                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                        Text(hit.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(
-                                            hit.packTitle + (if (hit.snippet.isNotBlank()) " · ${hit.snippet}" else ""),
-                                            Modifier.padding(top = 2.dp),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = cs.onSurfaceVariant,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (searching) {
-                        item(key = "refreshing") { LoadingCard("Refreshing…") }
-                    }
-                }
-                searching -> item { LoadingCard("Searching…") }
-                query.trim().length < 2 -> item {
-                    Column {
-                        HairlineCard {
-                            Text("Search everything", style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                "Type at least two letters. Osler looks through question stems, library articles and drug monographs in every module you have installed.",
-                                Modifier.padding(top = 4.dp),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (history.isNotEmpty()) {
-                            SectionLabel(
-                                "Recent searches",
-                                Modifier.padding(top = 12.dp),
-                                action = "Clear",
-                                onAction = { historyStore.clear(); historyVersion++ },
-                            )
-                            Row(
-                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                history.forEach { term ->
-                                    FilterPill(term, selected = false) { query = term }
-                                }
-                            }
-                        }
-                    }
-                }
-                ranFor.isNotEmpty() -> item {
-                    HairlineCard { Text("No matches for \"$ranFor\".", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                }
-                else -> item {
-                    HairlineCard { Text("Search everything", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            query.trim().length < 2 -> {
+                item(key = "empty-state") {
+                    EmptyQueryState(
+                        history = history,
+                        onRun = { query = it },
+                        onRemove = { historyStore.remove(it); historyVersion++ },
+                        onClear = { historyStore.clear(); historyVersion++ },
+                        onScope = { label -> scope = when (label) { "Articles" -> Scope.Articles.name; "Drugs" -> Scope.Drugs.name; "Flashcards" -> Scope.Flashcards.name; else -> Scope.All.name } },
+                    )
                 }
             }
+
+            ranFor.isNotEmpty() -> item(key = "no-results") {
+                HairlineCard {
+                    Text("No matches for \"$ranFor\"", style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+                    Text(
+                        "Try a different term, or check spelling. Search looks through articles, drugs, and flashcards in your installed packs.",
+                        Modifier.padding(top = 6.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        item(key = "bottom-pad") { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun EmptyQueryState(
+    history: List<String>,
+    onRun: (String) -> Unit,
+    onRemove: (String) -> Unit,
+    onClear: () -> Unit,
+    onScope: (String) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        HairlineCard {
+            Text("Search everything", style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+            Text(
+                "Type at least two letters. Osler looks through articles, drugs, and flashcards in every installed pack.",
+                Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurfaceVariant,
+            )
+        }
+        if (history.isNotEmpty()) {
+            SectionLabel("Recent searches", action = "Clear", onAction = onClear)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                history.take(8).forEach { term ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().combinedClickable(onClick = { onRun(term) }, onLongClick = { onRemove(term) }),
+                        shape = RoundedCornerShape(14.dp),
+                        color = cs.surfaceContainerLow,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, cs.outlineVariant),
+                    ) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.History, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                            Text(term, Modifier.weight(1f).padding(horizontal = 10.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            IconButton(onClick = { onRemove(term) }, modifier = Modifier.size(44.dp)) {
+                                Icon(Icons.Rounded.Close, "Remove $term", tint = cs.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        SectionLabel("Search in")
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Articles", "Drugs", "Flashcards").forEach { label ->
+                FilterPill(label, selected = false) { onScope(label) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceGroupCard(
+    folder: String,
+    hits: List<Hit>,
+    query: String,
+    expanded: Boolean,
+    showAll: Boolean,
+    onToggle: () -> Unit,
+    onToggleShowAll: () -> Unit,
+    onOpenQuestion: (String, Int, String) -> Unit,
+    onOpenArticle: (String, Int) -> Unit,
+    onOpenDrug: (String, Int) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val first = hits.first()
+    val (icon, tone) = when (first.kind) {
+        Hit.Kind.Article -> Icons.Rounded.MenuBook to Tone.Blue
+        Hit.Kind.Drug -> Icons.Rounded.Medication to Tone.Violet
+        Hit.Kind.Flashcard -> Icons.Rounded.Style to Tone.Amber
+    }
+    val visible = if (showAll) hits else hits.take(PREVIEW_COUNT)
+    HairlineCard(padding = 12.dp) {
+        Row(
+            Modifier.fillMaxWidth().combinedClickable(onClick = onToggle).padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconChip(icon, tone, size = 40.dp, radius = 13.dp)
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(first.packTitle, style = MaterialTheme.typography.titleSmall, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${hits.size} match${if (hits.size == 1) "" else "es"}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            }
+            IconButton(onClick = onToggle, modifier = Modifier.size(44.dp)) {
+                Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (expanded) "Collapse" else "Expand", tint = cs.onSurfaceVariant)
+            }
+        }
+        AnimatedVisibility(visible = expanded, enter = expandVertically() + fadeIn()) {
+            Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                visible.forEachIndexed { i, hit ->
+                    HitRow(hit = hit, query = query, onClick = {
+                        when (hit.kind) {
+                            Hit.Kind.Flashcard -> onOpenQuestion(hit.folder, hit.id, hit.title) // keep target
+                            Hit.Kind.Article -> onOpenArticle(hit.folder, hit.id)
+                            Hit.Kind.Drug -> onOpenDrug(hit.folder, hit.id)
+                        }
+                    }, key = "${hit.folder}-${hit.kind}-${hit.id}-$i")
+                }
+                if (hits.size > PREVIEW_COUNT) {
+                    TextButton(onClick = onToggleShowAll, modifier = Modifier.heightIn(min = 44.dp)) {
+                        Text("Show all ${hits.size}")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HitRow(hit: Hit, query: String, onClick: () -> Unit, key: String) {
+    val cs = MaterialTheme.colorScheme
+    Surface(onClick = onClick, shape = RoundedCornerShape(12.dp), color = cs.surfaceContainerHighest) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(
+                highlight(hit.title.ifBlank { "Untitled" }, query, cs.primary.fade(0.30f)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (hit.snippet.isNotBlank()) {
+                Text(
+                    highlight(hit.snippet, query, cs.primary.fade(0.30f)),
+                    Modifier.padding(top = 2.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+private fun highlight(text: String, query: String, bg: androidx.compose.ui.graphics.Color): AnnotatedString {
+    val q = query.trim()
+    if (q.length < 2) return AnnotatedString(text)
+    return buildAnnotatedString {
+        append(text)
+        val regex = runCatching { Regex(Regex.escape(q), RegexOption.IGNORE_CASE) }.getOrNull() ?: return@buildAnnotatedString
+        regex.findAll(text).forEach { m ->
+            val start = m.range.first.coerceIn(0, text.length)
+            val end = (m.range.last + 1).coerceIn(start, text.length)
+            addStyle(SpanStyle(background = bg), start, end)
         }
     }
 }
@@ -318,7 +507,7 @@ fun SearchScreen(
 private fun LoadingCard(text: String) {
     HairlineCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             Text(text, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

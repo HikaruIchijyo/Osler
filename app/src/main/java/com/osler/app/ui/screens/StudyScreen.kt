@@ -19,6 +19,7 @@ fun StudyScreen(
     onReview: () -> Unit = {},
     onFlashcards: () -> Unit = {},
     onNotebook: () -> Unit = {},
+    onBookmarks: () -> Unit = {},
     onExamPlan: () -> Unit = {},
     onQotd: () -> Unit = {},
     showSearch: Boolean = true,
@@ -29,6 +30,7 @@ fun StudyScreen(
         if (showSearch) add(HubEntry("search", "Search", "Questions, articles and drugs", Icons.Rounded.Search, Tone.Blue))
         add(HubEntry("progress", "Progress", "Accuracy, weak spots and review queue", Icons.Rounded.Insights, Tone.Green))
         add(HubEntry("review", "Review", "Incorrect, saved, highlights and notes", Icons.Rounded.Replay, Tone.Rose))
+        add(HubEntry("bookmarks", "Bookmarks", "Saved questions, articles and cards", Icons.Rounded.Bookmark, Tone.Amber))
         add(HubEntry("flashcards", "Flashcards", "Spaced review of questions you got wrong", Icons.Rounded.Style, Tone.Violet))
         add(HubEntry("notebook", "Notebook", "Your notes and highlights", Icons.Rounded.EditNote, Tone.Amber))
     }
@@ -45,6 +47,7 @@ fun StudyScreen(
                             "search" -> onSearch()
                             "progress" -> onProgress()
                             "review" -> onReview()
+                            "bookmarks" -> onBookmarks()
                             "flashcards" -> onFlashcards()
                             "notebook" -> onNotebook()
                             "examplan" -> onExamPlan()

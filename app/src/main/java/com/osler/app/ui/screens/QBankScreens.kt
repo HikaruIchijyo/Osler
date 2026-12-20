@@ -213,6 +213,8 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                         if (studyKey.isNotBlank()) {
                             bookmarked = !bookmarked
                             study.setBookmarked(session.folder, studyKey, bookmarked)
+                            toast.show(if (bookmarked) "Saved to bookmarks" else "Removed bookmark")
+                            AppLog.i("QBank", "Bookmark toggled", "folder=${session.folder} key=$studyKey bookmarked=$bookmarked")
                         }
                     },
                 )
@@ -342,6 +344,8 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
             revealed = revealed,
             canSubmit = session.selected != null,
             last = last,
+            isQotd = session.title == "Question of the day",
+            singleQuestion = session.questions.size <= 1 && session.title != "Question of the day",
             onCancel = onBack,
             onSubmit = {
                 val alreadyAnswered = session.chosen != null
@@ -361,10 +365,12 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                                 latest.qotdQuestionId == question.id &&
                                 latest.qotdPack == session.folder
                             ) {
+                                val streak = StudyInsights.qotdStreakAfterAnswer(latest, today, right)
                                 val next = latest.copy(
-                                    qotdStreak = StudyInsights.qotdStreakAfterAnswer(latest, today, right),
+                                    qotdStreak = streak,
                                     qotdLastAnsweredEpochDay = today,
                                     qotdLastCorrect = right,
+                                    qotdHistoryJson = StudyInsights.upsertQotdHistory(latest, today, right, streak),
                                 )
                                 settingsStore.update(next)
                                 com.osler.app.data.AppLog.i("QOTD", "Recorded answer", "correct=$right streak=${next.qotdStreak} day=$today")
@@ -405,6 +411,8 @@ private fun QuizActionBar(
     revealed: Boolean,
     canSubmit: Boolean,
     last: Boolean,
+    isQotd: Boolean = false,
+    singleQuestion: Boolean = false,
     onCancel: () -> Unit,
     onSubmit: () -> Unit,
     onNext: () -> Unit,
@@ -428,7 +436,13 @@ private fun QuizActionBar(
                 shape = CircleShape,
             ) {
                 Text(
-                    when { !revealed -> "Submit answer"; last -> "See results"; else -> "Next question" },
+                    when {
+                        !revealed -> "Submit answer"
+                        isQotd -> "Analysis"
+                        singleQuestion -> "Done"
+                        last -> "See results"
+                        else -> "Next question"
+                    },
                     style = MaterialTheme.typography.titleMedium,
                 )
             }
@@ -457,6 +471,8 @@ private fun QuizActionBar(
                 Text(
                     when {
                         !revealed -> "Submit answer"
+                        isQotd -> "Analysis"
+                        singleQuestion -> "Done"
                         last -> "See results"
                         else -> "Next question"
                     },
@@ -554,12 +570,30 @@ private fun HighlightableStem(
     onMarks: (Set<com.osler.app.data.HighlightMark>) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
     Surface(
         Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = cs.surfaceContainerLow,
         border = BorderStroke(if (editing) 1.5.dp else 1.dp, if (editing) cs.primary else cs.outlineVariant),
     ) {
         Column(Modifier.padding(20.dp)) {
-            HighlightableText(text, marks, editing, style = style, onMarks = onMarks)
+            if (editing) {
+                HighlightableText(text, marks, true, style = style, onMarks = onMarks)
+            } else {
+                OslerSelectionContainer(
+                    onSearch = { q ->
+                        val i = android.content.Intent(android.content.Intent.ACTION_WEB_SEARCH).putExtra(android.app.SearchManager.QUERY, q)
+                        i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        runCatching { context.startActivity(i) }
+                    },
+                    onHighlight = { sel ->
+                        val start = text.indexOf(sel).takeIf { it >= 0 } ?: return@OslerSelectionContainer
+                        val end = (start + sel.length).coerceAtMost(text.length)
+                        onMarks(marks + com.osler.app.data.HighlightMark.anchor(text, start, end))
+                    },
+                ) {
+                    HighlightableText(text, marks, false, style = style, onMarks = onMarks)
+                }
+            }
         }
     }
 }

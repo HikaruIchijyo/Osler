@@ -170,7 +170,11 @@ fun DrugMonographScreen(folder: String, docId: Int, onBack: () -> Unit) {
             RoundIconButton(
                 if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                 if (bookmarked) "Remove bookmark" else "Bookmark",
-                onClick = { bookmarked = !bookmarked; study.setBookmarked(folder, key, bookmarked) },
+                onClick = {
+                    bookmarked = !bookmarked
+                    study.setBookmarked(folder, key, bookmarked)
+                    android.widget.Toast.makeText(context, if (bookmarked) "Saved to bookmarks" else "Removed bookmark", android.widget.Toast.LENGTH_SHORT).show()
+                },
             )
         }
         if (m == null) {
@@ -251,7 +255,15 @@ fun DrugMonographScreen(folder: String, docId: Int, onBack: () -> Unit) {
                             Spacer(Modifier.height(8.dp))
                             HorizontalDivider(color = cs.outlineVariant.fade(0.45f))
                             Spacer(Modifier.height(8.dp))
-                            Text(section.body, style = readerBody(), color = cs.onSurface)
+                            OslerSelectionContainer(
+                                onSearch = { q ->
+                                    val i = android.content.Intent(android.content.Intent.ACTION_WEB_SEARCH).putExtra(android.app.SearchManager.QUERY, q)
+                                    i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    runCatching { context.startActivity(i) }
+                                }
+                            ) {
+                                Text(section.body, style = readerBody(), color = cs.onSurface)
+                            }
                         }
                     }
                 }

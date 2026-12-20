@@ -61,6 +61,8 @@ data class AppSettings(
     val qotdStreak: Int = 0,
     val qotdLastAnsweredEpochDay: Long = -1L,
     val qotdLastCorrect: Boolean = false,
+    /** Per-day QOTD record JSON map: {"epochDay":{"c":1|0,"s":streak}} (kept small). */
+    val qotdHistoryJson: String = "{}",
     /** Exam plan selected qbank folder names (CSV). Empty means all qbank packs. */
     val examBankFolders: String = "",
     val examTemplate: String = "",

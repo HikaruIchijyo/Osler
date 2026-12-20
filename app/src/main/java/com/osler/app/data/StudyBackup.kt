@@ -44,6 +44,7 @@ object StudyBackup {
             put("qotdLastAnsweredEpochDay", settings.qotdLastAnsweredEpochDay)
             put("qotdEnabled", settings.qotdEnabled)
             put("qotdLastCorrect", settings.qotdLastCorrect)
+            put("qotdHistoryJson", settings.qotdHistoryJson.take(20000))
             put("examBankFolders", settings.examBankFolders.take(2000))
             put("examTemplate", settings.examTemplate.take(64))
             put("examPlansJson", settings.examPlansJson.take(20000))
@@ -130,6 +131,7 @@ object StudyBackup {
             qotdLastAnsweredEpochDay = s.optLong("qotdLastAnsweredEpochDay", current.qotdLastAnsweredEpochDay),
             qotdEnabled = s.optBoolean("qotdEnabled", current.qotdEnabled),
             qotdLastCorrect = s.optBoolean("qotdLastCorrect", current.qotdLastCorrect),
+            qotdHistoryJson = s.optString("qotdHistoryJson", current.qotdHistoryJson).take(20000).ifBlank { current.qotdHistoryJson },
             examBankFolders = examBankFolders,
             examTemplate = examTemplate,
             examPlansJson = s.optString("examPlansJson", current.examPlansJson).take(20000).ifBlank { current.examPlansJson },

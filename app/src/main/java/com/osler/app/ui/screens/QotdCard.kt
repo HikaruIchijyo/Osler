@@ -35,6 +35,7 @@ private sealed class QotdUiState {
 @Composable
 fun QotdCard(
     onStart: (String, List<Int>, String) -> Unit,
+    onReport: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val store = remember { SettingsStore(context) }
@@ -150,7 +151,7 @@ fun QotdCard(
             if (StudyInsights.isQotdAnswered(settings, today)) {
                 val resultLabel = if (settings.qotdLastCorrect) "Correct" else "Incorrect"
                 val resultColor = if (settings.qotdLastCorrect) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                HairlineCard {
+                HairlineCard(onClick = onReport) {
                     Text("Question of the Day", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                     Text(
                         "Answered today · $resultLabel",
@@ -159,7 +160,7 @@ fun QotdCard(
                         color = resultColor,
                     )
                     Text(
-                        "Streak ${settings.qotdStreak} · Come back tomorrow for a new question.",
+                        "Streak ${settings.qotdStreak} · Tap to see monthly streak and analysis.",
                         Modifier.padding(top = 6.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -47,6 +47,7 @@ class SettingsStore(context: Context) {
         val qotdStreak = intPreferencesKey("qotd_streak")
         val qotdLastAnsweredEpochDay = longPreferencesKey("qotd_last_answered_epoch_day")
         val qotdLastCorrect = booleanPreferencesKey("qotd_last_correct")
+        val qotdHistoryJson = stringPreferencesKey("qotd_history_json")
         val examBankFolders = stringPreferencesKey("exam_bank_folders")
         val examTemplate = stringPreferencesKey("exam_template")
         val examPlansJson = stringPreferencesKey("exam_plans_json")
@@ -83,6 +84,7 @@ class SettingsStore(context: Context) {
                 qotdStreak = (p[Keys.qotdStreak] ?: 0).coerceAtLeast(0),
                 qotdLastAnsweredEpochDay = p[Keys.qotdLastAnsweredEpochDay] ?: -1L,
                 qotdLastCorrect = p[Keys.qotdLastCorrect] ?: false,
+                qotdHistoryJson = p[Keys.qotdHistoryJson] ?: "{}",
                 examBankFolders = p[Keys.examBankFolders] ?: "",
                 examTemplate = p[Keys.examTemplate] ?: "",
                 examPlansJson = p[Keys.examPlansJson] ?: "[]",
@@ -118,6 +120,7 @@ class SettingsStore(context: Context) {
             p[Keys.qotdStreak] = settings.qotdStreak.coerceAtLeast(0)
             p[Keys.qotdLastAnsweredEpochDay] = settings.qotdLastAnsweredEpochDay
             p[Keys.qotdLastCorrect] = settings.qotdLastCorrect
+            p[Keys.qotdHistoryJson] = settings.qotdHistoryJson
             p[Keys.examBankFolders] = settings.examBankFolders
             p[Keys.examTemplate] = settings.examTemplate
             p[Keys.examPlansJson] = settings.examPlansJson

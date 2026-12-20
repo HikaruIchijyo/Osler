@@ -31,6 +31,13 @@ class SearchHistoryStore(context: Context) {
         AppLog.i("Search", "Saved recent search", "q=$q count=${next.size}")
     }
 
+    fun remove(term: String) {
+        val q = term.trim()
+        val next = all().filterNot { it.equals(q, ignoreCase = true) }
+        prefs.edit().putString(KEY, next.joinToString("\n")).apply()
+        AppLog.i("Search", "Removed recent search", "q=$q count=${next.size}")
+    }
+
     fun clear() {
         prefs.edit().remove(KEY).apply()
         AppLog.i("Search", "Cleared recent searches")

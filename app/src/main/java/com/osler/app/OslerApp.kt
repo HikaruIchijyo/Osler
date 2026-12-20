@@ -89,12 +89,14 @@ private object Routes {
     const val Modules = "modules"
     const val Review = "review/{tab}"
     const val Notebook = "notebook"
+    const val Bookmarks = "bookmarks"
     const val Settings = "settings"
     const val Progress = "progress"
     const val Search = "search"
     const val ExamPlan = "examplan"
     const val Logs = "logs"
     const val Qotd = "qotd"
+    const val QotdReport = "qotd-report"
 }
 
 @Composable
@@ -315,6 +317,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onReview = { nav.navigate("review/0") },
                             onFlashcards = { nav.navigate(Routes.DueFlashcards) },
                             onNotebook = { nav.navigate(Routes.Notebook) },
+                            onBookmarks = { nav.navigate(Routes.Bookmarks) },
                             onExamPlan = { nav.navigate(Routes.ExamPlan) },
                             onQotd = { nav.navigate(Routes.Qotd) },
                             showSearch = TopDest.Search !in dockItems,
@@ -339,6 +342,14 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onBack = { nav.popBackStack() },
                             onOpenQuestion = { folder, id, title -> startReview(folder, listOf(id), title) },
                             onOpenDoc = { folder, docId -> nav.navigate("reader/$folder/$docId") },
+                        )
+                    }
+                    composable(Routes.Bookmarks) {
+                        BookmarksScreen(
+                            onBack = { nav.popBackStack() },
+                            onOpenQuestion = { folder, id, title -> startReview(folder, listOf(id), title) },
+                            onOpenDoc = { folder, docId -> nav.navigate("reader/$folder/$docId") },
+                            onOpenDrug = { folder, drugId -> nav.navigate(Routes.drug(folder, drugId)) },
                         )
                     }
                     composable(Routes.Settings) {
@@ -373,7 +384,11 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                         QotdScreen(
                             onBack = { nav.popBackStack() },
                             onStart = { folder, ids, title -> startReview(folder, ids, title) },
+                            onReport = { nav.navigate(Routes.QotdReport) { launchSingleTop = true } },
                         )
+                    }
+                    composable(Routes.QotdReport) {
+                        QotdReportScreen(onBack = { nav.popBackStack() })
                     }
                     composable(Routes.Search) {
                         // Pinned in the bar, Search is a root destination (no back bar, dock stays);
@@ -391,7 +406,16 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                         QuestionScreen(
                             quiz,
                             onBack = { nav.popBackStack() },
-                            onFinish = { nav.navigate(Routes.Results) { popUpTo(Routes.Quiz) { inclusive = true } } },
+                            onFinish = {
+                                when {
+                                    quiz.title == "Question of the day" ->
+                                        nav.navigate(Routes.QotdReport) { popUpTo(Routes.Quiz) { inclusive = true } }
+                                    quiz.questions.size <= 1 ->
+                                        nav.popBackStack(Routes.Quiz, inclusive = true)
+                                    else ->
+                                        nav.navigate(Routes.Results) { popUpTo(Routes.Quiz) { inclusive = true } }
+                                }
+                            },
                             onOpenQuestion = { folder, id, title -> startReview(folder, listOf(id), title) },
                         )
                     }

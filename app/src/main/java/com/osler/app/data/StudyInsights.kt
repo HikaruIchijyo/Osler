@@ -128,6 +128,34 @@ object StudyInsights {
         return (if (prevDay == epochDay) base else base + 1).coerceAtLeast(1)
     }
 
+    data class QotdDay(val epochDay: Long, val correct: Boolean, val streak: Int)
+
+    fun qotdHistory(settings: AppSettings): Map<Long, QotdDay> {
+        return runCatching {
+            val obj = org.json.JSONObject(settings.qotdHistoryJson.ifBlank { "{}" })
+            val out = linkedMapOf<Long, QotdDay>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val day = k.toLongOrNull() ?: continue
+                val v = obj.optJSONObject(k) ?: continue
+                out[day] = QotdDay(day, v.optBoolean("c", false), v.optInt("s", 0).coerceAtLeast(0))
+            }
+            out
+        }.getOrDefault(emptyMap())
+    }
+
+    fun upsertQotdHistory(settings: AppSettings, day: Long, correct: Boolean, streak: Int): String {
+        val obj = runCatching { org.json.JSONObject(settings.qotdHistoryJson.ifBlank { "{}" }) }.getOrDefault(org.json.JSONObject())
+        val entry = org.json.JSONObject().put("c", correct).put("s", streak.coerceAtLeast(0))
+        obj.put(day.toString(), entry)
+        // keep last 120 days max to bound size
+        val keys = obj.keys().asSequence().mapNotNull { it.toLongOrNull() }.sorted().toList()
+        val drop = (keys.size - 120).coerceAtLeast(0)
+        keys.take(drop).forEach { obj.remove(it.toString()) }
+        return obj.toString()
+    }
+
     data class ExamPlan(
         val name: String,
         val targetEpochDay: Long,
