@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.4.1] — 2026-12-20
+
+### Added
+
+- **Search, rebuilt.** A pill search field with a clear button, scope chips with live counts, a results summary with *Expand all* / *Collapse all*, one collapsible card per source pack with a kind tile, count and rotating chevron, the matched term highlighted in each snippet, and a *Show all* view for a single source. Recent searches are kept on the empty screen, and a proper no-results state replaces the old blank list.
+- **Bookmarks screen.** Study → Bookmarks lists every saved question, article, drug and flashcard, with search, open and remove. Bookmarking now confirms with a toast instead of silently flipping an icon.
+- **Question of the day streak report.** Once you have answered today's question, opening Question of the day shows a full-month calendar with each day's result, your streak and an analysis summary, instead of starting the quiz again.
+- **Long-press text actions.** Question stems, article text, drug monographs and flashcards can be selected with the native Android selection menu, plus *Search* (runs the selection in global Search) and *Highlight* (saves it as a highlight on that item).
+
+### Changed
+
+- **Search no longer returns QBank questions.** Results come from your modules' articles and drugs, so bank content is found where it belongs: inside the banks.
+- **Single questions end differently.** A one-question session shows *Done* instead of *See results*, and Question of the day shows *Analysis* which opens the streak report. *See results* stays for multi-question bank sessions.
+
+### Fixed
+
+- Bookmark state is read back correctly on open, and saved items open the right destination for questions, articles, drugs and flashcards.
+
 ## [1.4.0] — 2026-12-18
 
 ### Changed
