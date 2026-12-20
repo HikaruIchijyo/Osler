@@ -31,6 +31,11 @@ private sealed class QotdUiState {
     data class Ready(val qotd: StudyInsights.Qotd) : QotdUiState()
 }
 
+private object QotdCardCache {
+    var epochDay: Long = Long.MIN_VALUE
+    var state: QotdUiState? = null
+}
+
 /**
  * Home/Study entry for the Question of the Day. Shows today's deterministic question; tapping
  * it records the selection in settings and starts a one-question session.
@@ -46,9 +51,10 @@ fun QotdCard(
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableIntStateOf(0) }
     val today = StudyInsights.todayEpochDay()
+    val cached = QotdCardCache.state?.takeIf { QotdCardCache.epochDay == today }
 
     val state by produceState<QotdUiState>(
-        initialValue = QotdUiState.Loading,
+        initialValue = cached ?: QotdUiState.Loading,
         today,
         settings.qotdEnabled,
         settings.qotdDateEpochDay,
@@ -57,6 +63,11 @@ fun QotdCard(
         settings.examBankFolders,
         refresh,
     ) {
+        if (cached != null && refresh == 0) {
+            // Keep the resolved card stable across home visits; answer state comes from settings.
+            value = cached
+            return@produceState
+        }
         if (!settings.qotdEnabled) {
             value = QotdUiState.Disabled
             return@produceState
@@ -80,7 +91,7 @@ fun QotdCard(
                 }
             }
         }
-        value = result.fold(
+        val resolved = result.fold(
             onSuccess = { timed ->
                 if (timed == null) {
                     AppLog.w("QOTD", "Timed out picking question", "day=$today")
@@ -95,6 +106,9 @@ fun QotdCard(
                 QotdUiState.Error(e.message?.take(120) ?: "Could not load today's question.")
             }
         )
+        QotdCardCache.epochDay = today
+        QotdCardCache.state = resolved
+        value = resolved
     }
 
     val finalState = state

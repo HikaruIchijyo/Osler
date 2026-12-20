@@ -476,8 +476,9 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
                 }
                 Spacer(Modifier.width(8.dp))
                 RoundIconButton(
-                    if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                    if (bookmarked) "Remove bookmark" else "Bookmark",
+                    icon = if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                    desc = if (bookmarked) "Remove bookmark" else "Bookmark",
+                    tint = if (bookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     onClick = {
                         bookmarked = !bookmarked
                         study.setBookmarked(folder, key, bookmarked)

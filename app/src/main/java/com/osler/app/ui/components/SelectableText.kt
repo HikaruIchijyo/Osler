@@ -1,6 +1,8 @@
 package com.osler.app.ui.components
 
+import android.content.ClipData
 import android.content.ClipboardManager
+import android.os.Build
 import android.view.ActionMode
 import android.view.Menu
 import android.view.MenuItem
@@ -68,6 +70,9 @@ fun OslerSelectionContainer(
     }
 }
 
+private fun ClipData?.firstItemText(context: android.content.Context): String =
+    if (this != null && itemCount > 0) getItemAt(0).coerceToText(context).toString() else ""
+
 private class OslerTextToolbar(
     private val view: View,
     private val inner: TextToolbar,
@@ -96,14 +101,25 @@ private class OslerTextToolbar(
     ) {
         fun captureSelection(): String {
             // Remember the exact previous ClipData, copy the selection through, then restore it.
-            val previous = platformClipboard?.primaryClip
-            val previousText = readClipboard()
+            val cm = platformClipboard
+            val previous = cm?.primaryClip
+            val previousText = previous.firstItemText(view.context)
             onCopyRequested?.invoke()
-            val selected = readClipboard().ifBlank { previousText }
-            if (previous != null) {
-                runCatching { platformClipboard?.setPrimaryClip(previous) }
-            } else if (platformClipboard != null) {
-                runCatching { platformClipboard?.clearPrimaryClip() }
+            val selected = cm?.primaryClip.firstItemText(view.context)
+                .takeIf { it.isNotBlank() }
+                ?: readClipboard().ifBlank { previousText }
+            if (cm != null) {
+                view.post {
+                    runCatching {
+                        if (previous != null) {
+                            cm.setPrimaryClip(previous)
+                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            cm.clearPrimaryClip()
+                        } else {
+                            cm.setPrimaryClip(ClipData.newPlainText("", ""))
+                        }
+                    }
+                }
             }
             return selected
         }

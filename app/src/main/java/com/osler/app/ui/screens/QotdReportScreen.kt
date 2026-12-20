@@ -41,8 +41,14 @@ fun QotdReportScreen(onBack: () -> Unit) {
     val settings by store.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
     val today = remember { LocalDate.now() }
     var month by remember(today) { mutableStateOf(YearMonth.from(today)) }
-    val history = remember(settings.qotdHistoryJson) { StudyInsights.qotdHistory(settings) }
+    val storedHistory = remember(settings.qotdHistoryJson) { StudyInsights.qotdHistory(settings) }
     val answeredToday = StudyInsights.isQotdAnswered(settings, today.toEpochDay())
+    val todayDay = today.toEpochDay()
+    val history = remember(storedHistory, answeredToday, settings.qotdLastCorrect, settings.qotdStreak, todayDay) {
+        if (answeredToday && !storedHistory.containsKey(todayDay)) {
+            storedHistory + (todayDay to StudyInsights.QotdDay(todayDay, settings.qotdLastCorrect, settings.qotdStreak))
+        } else storedHistory
+    }
     val monthLabel = "${month.month.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${month.year}"
     val monthDays = (1..month.lengthOfMonth()).map { month.atDay(it) }
     val monthEntries = monthDays.mapNotNull { d -> history[d.toEpochDay()] }

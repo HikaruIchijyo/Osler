@@ -223,8 +223,9 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
         Column(Modifier.fillMaxSize()) {
             BackBar(session.title, onBack) {
                 RoundIconButton(
-                    if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                    if (bookmarked) "Remove bookmark" else "Bookmark question",
+                    icon = if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                    desc = if (bookmarked) "Remove bookmark" else "Bookmark question",
+                    tint = if (bookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     onClick = {
                         if (studyKey.isNotBlank()) {
                             bookmarked = !bookmarked

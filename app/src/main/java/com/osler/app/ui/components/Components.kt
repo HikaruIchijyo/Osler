@@ -203,15 +203,22 @@ fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
 }
 
 @Composable
-fun RoundIconButton(icon: ImageVector, desc: String, onClick: () -> Unit, outlined: Boolean = true) {
+fun RoundIconButton(
+    icon: ImageVector,
+    desc: String,
+    onClick: () -> Unit,
+    outlined: Boolean = true,
+    tint: androidx.compose.ui.graphics.Color? = null,
+) {
     val cs = MaterialTheme.colorScheme
+    val iconTint = tint ?: if (outlined) cs.primary else cs.onSurface
     if (LocalOsler.current.stream) {
         Surface(onClick, Modifier.size(44.dp), shape = CircleShape, color = if (outlined) cs.surfaceContainerHighest else Color.Transparent) {
-            Box(Modifier.fillMaxSize(), Alignment.Center) { Icon(icon, desc, tint = cs.onSurface) }
+            Box(Modifier.fillMaxSize(), Alignment.Center) { Icon(icon, desc, tint = tint ?: cs.onSurface) }
         }
     } else Surface(onClick, Modifier.size(44.dp), shape = CircleShape, color = if (outlined) cs.surfaceContainerLow else Color.Transparent,
         border = if (outlined) BorderStroke(1.dp, cs.outlineVariant) else null) {
-        Box(Modifier.fillMaxSize(), Alignment.Center) { Icon(icon, desc, tint = if (outlined) cs.primary else cs.onSurface) }
+        Box(Modifier.fillMaxSize(), Alignment.Center) { Icon(icon, desc, tint = iconTint) }
     }
 }
 

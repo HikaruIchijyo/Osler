@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.4.3] — 2026-12-20
+
+### Fixed
+
+- **QOTD monthly analysis counts today.** The report now includes today's answer even when the history entry hasn't been written yet, so the attempted count is correct (e.g. 1/31) instead of showing 0.
+- **QOTD card stays stable on Home.** Today's question is resolved once per day and cached; revisiting Home no longer re-picks it. The answered/unanswered state still updates live from settings (on launch and immediately after answering).
+- **Bookmark colour is unmistakable.** The saved bookmark now uses the filled icon in the accent colour and the unsaved one the outline icon in the neutral tint.
+- **Selection actions truly leave the clipboard alone.** Restoring the previous ClipData is posted after Android's copy commits, so choosing Search/Highlight/Add note no longer leaves the selected word on the clipboard.
+
 ## [1.4.2] — 2026-12-20
 
 ### Added

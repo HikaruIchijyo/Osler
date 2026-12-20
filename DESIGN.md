@@ -137,13 +137,16 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
   `IconChip` + title + meta (`type · pack`). Tap opens a detail `HairlineCard` with Open/Remove
   actions; Open routes to the saved question/article/drug/flashcard target. Empty state uses the
   shared calm icon+title+body pattern. Bookmark toggles across question/reader/drug/flashcard show a
-  short toast for saved/removed feedback.
+  short toast for saved/removed feedback. The saved state is unmistakable: filled bookmark in the
+  accent colour when saved, outline bookmark in the neutral tint when not.
 - **QOTD streak report**: answered QOTD opens a `BackBar("QOTD streak")` report screen (not the quiz
   results screen). Summary `HairlineCard` shows streak + 30-day accuracy; a monthly calendar grid
   uses small day cells (`primary`/tones for correct, `rose` for incorrect/missed, muted for no data)
-  with a compact legend; an Analysis `HairlineCard` gives a short plain-language summary. A single
+  with a compact legend; an Analysis `HairlineCard` gives a short plain-language summary. The
+  monthly attempted count includes today's answer even before its history entry is written. A single
   QOTD question uses an `Analysis`/`Done` action (never "See results"); only bank sessions show
-  results.
+  results. Today's question is resolved once per day and cached, so revisiting Home doesn't re-pick
+  it; the answered/unanswered display still comes live from settings.
 - **Native text selection**: long-form readable text (question stem, reader body, drug section body,
   flashcard text) uses `OslerSelectionContainer` (`SelectionContainer` + Android floating selection
   ActionMode) so long-press shows native handles with Copy/Search/Highlight actions where supported.
