@@ -417,6 +417,7 @@ private fun EmptyQueryState(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SourceGroupCard(
     folder: String,
