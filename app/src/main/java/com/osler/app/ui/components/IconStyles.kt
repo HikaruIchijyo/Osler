@@ -121,7 +121,7 @@ private val GlyphPaths: Map<String, String> = mapOf(
     "AutoAwesome" to "M12 4v4M12 16v4M4 12h4M16 12h4M7 7l2.5 2.5M14.5 14.5L17 17M17 7l-2.5 2.5M9.5 14.5L7 17",
     "AutoStories" to "M4 6h6a2 2 0 0 1 2 2v11a2 2 0 0 0 -2 -2H4zM20 6h-6a2 2 0 0 0 -2 2v11a2 2 0 0 1 2 -2h6z",
     "Bookmark" to "M7 4h10v17l-5-4-5 4z",
-    "BookmarkBorder" to "M7 4h10v17l-5-4-5 4z",
+    "BookmarkBorder" to "M7 4h10v17H7z",
     "BookmarkCheck" to "M7 4h10v17l-5-4-5 4zM9.5 10l1.8 1.8 3.2-3.2",
     "Calculate" to "M6 4h12v16H6zM9 8h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01",
     "Chart" to "M5 20V11M12 20V5M19 20v-6",

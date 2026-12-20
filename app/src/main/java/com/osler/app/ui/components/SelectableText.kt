@@ -1,5 +1,6 @@
 package com.osler.app.ui.components
 
+import android.content.ClipboardManager
 import android.view.ActionMode
 import android.view.Menu
 import android.view.MenuItem
@@ -10,20 +11,22 @@ import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.platform.TextToolbarStatus
 import com.osler.app.ui.theme.fade
 
 /**
  * Native text selection with Android's floating selection tooltip.
- * Adds Search / Highlight / Add note actions when callbacks are provided.
- * Selected text is captured by temporarily routing through copy; clipboard is
- * best-effort restored afterwards (Android has no direct selected-text API here).
+ * Adds Search / Highlight / Add note actions when callbacks are provided. The selection is
+ * captured by copying it (the only way to read a selection here); the clipboard is restored to
+ * its exact previous ClipData afterward, so using an action never leaves the clipboard changed.
  */
 @Composable
 fun OslerSelectionContainer(
@@ -35,7 +38,11 @@ fun OslerSelectionContainer(
     val view = LocalView.current
     val inner = LocalTextToolbar.current
     val clipboard = LocalClipboardManager.current
-    val toolbar = remember(inner, view, clipboard, onSearch, onHighlight, onAddNote) {
+    val context = LocalContext.current
+    val platformClipboard = remember(context) {
+        context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? ClipboardManager
+    }
+    val toolbar = remember(inner, view, clipboard, onSearch, onHighlight, onAddNote, platformClipboard) {
         OslerTextToolbar(
             view = view,
             inner = inner,
@@ -44,7 +51,13 @@ fun OslerSelectionContainer(
             onSearch = onSearch,
             onHighlight = onHighlight,
             onAddNote = onAddNote,
+            platformClipboard = platformClipboard,
         )
+    }
+    // Leaving the container (route change, screen pop) must not leave the floating action mode
+    // visible over the next screen.
+    DisposableEffect(toolbar) {
+        onDispose { toolbar.hide() }
     }
     val colors = TextSelectionColors(
         handleColor = MaterialTheme.colorScheme.primary,
@@ -63,9 +76,16 @@ private class OslerTextToolbar(
     private val onSearch: ((String) -> Unit)?,
     private val onHighlight: ((String) -> Unit)?,
     private val onAddNote: ((String) -> Unit)?,
+    private val platformClipboard: ClipboardManager?,
 ) : TextToolbar {
+    /** The floating ActionMode this toolbar started, so it can be finished on hide/destroy. */
+    private var actionMode: ActionMode? = null
+
     override val status: TextToolbarStatus get() = inner.status
-    override fun hide() = inner.hide()
+    override fun hide() {
+        inner.hide()
+        finishActionMode()
+    }
 
     override fun showMenu(
         rect: Rect,
@@ -75,11 +95,15 @@ private class OslerTextToolbar(
         onSelectAllRequested: (() -> Unit)?,
     ) {
         fun captureSelection(): String {
-            val previous = readClipboard()
+            // Remember the exact previous ClipData, copy the selection through, then restore it.
+            val previous = platformClipboard?.primaryClip
+            val previousText = readClipboard()
             onCopyRequested?.invoke()
-            val selected = readClipboard().ifBlank { previous }
-            if (previous.isNotBlank()) {
-                runCatching { writeClipboard(previous) }
+            val selected = readClipboard().ifBlank { previousText }
+            if (previous != null) {
+                runCatching { platformClipboard?.setPrimaryClip(previous) }
+            } else if (platformClipboard != null) {
+                runCatching { platformClipboard?.clearPrimaryClip() }
             }
             return selected
         }
@@ -109,12 +133,22 @@ private class OslerTextToolbar(
                 if (handled) mode.finish()
                 return handled
             }
-            override fun onDestroyActionMode(mode: ActionMode) {}
+            override fun onDestroyActionMode(mode: ActionMode) {
+                actionMode = null
+            }
             override fun onGetContentRect(mode: ActionMode, view: View, outRect: android.graphics.Rect) {
                 outRect.set(rect.left.toInt(), rect.top.toInt(), rect.right.toInt(), rect.bottom.toInt())
             }
         }
-        view.startActionMode(callback, ActionMode.TYPE_FLOATING)
+        val started = view.startActionMode(callback, ActionMode.TYPE_FLOATING)
+        if (started != null) actionMode = started
+    }
+
+    private fun finishActionMode() {
+        actionMode?.let { mode ->
+            actionMode = null
+            runCatching { mode.finish() }
+        }
     }
 
     private companion object {

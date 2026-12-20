@@ -188,6 +188,12 @@ fun SettingsScreen(
                 }
                 SwitchRow("Pack icons", s.packIcons) { onChange(s.copy(packIcons = it)) }
                 Text("Show each pack's icon.png (from the imported zip) on home and shelf cards.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SwitchRow("Highlight chip", s.showHighlightChip) { onChange(s.copy(showHighlightChip = it)) }
+                Text(
+                    "Show the visible Highlight chip in question and reader tool rows. Off: the long-press selection tooltip is the highlight path.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 if (s.dynamicColor) {
                     Text("Accent", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.labelLarge)
                     Text(

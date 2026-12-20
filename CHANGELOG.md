@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.4.2] — 2026-12-20
+
+### Added
+
+- **Highlight chip setting.** Settings → Appearance has a "Highlight chip" toggle: show the visible Highlight chip in question and reader tool rows, or hide it (long-press tooltip only).
+- **Seeded Search.** Search from the selection tooltip now opens the app's own Search screen with the query filled in (and records it as a recent search) instead of launching an external web search.
+
+### Changed
+
+- **One highlight control.** The visible chip and the tooltip's Highlight action share one state: the chip reads "Highlight" / "Remove highlight" and toggles existing marks, so Highlight on an already-marked selection removes it.
+- **QOTD identity is captured at launch** and never re-derived from the title or settings, so answers can't be misattributed; quiz result routing follows that identity.
+
+### Fixed
+
+- **Bookmark state visibly updates.** Bookmark and BookmarkBorder are now distinct Lucide and Glyph marks (they were identical in those icon styles).
+- **Selection actions leave the clipboard unchanged.** Search/Highlight/Add note capture the selection, then restore the exact previous ClipData; the floating action mode is finished when hidden or when the container leaves composition.
+
 ## [1.4.1] — 2026-12-20
 
 ### Added

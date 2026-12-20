@@ -42,6 +42,7 @@ import com.osler.app.data.LibraryEntry
 import com.osler.app.data.PackCatalog
 import com.osler.app.data.PackRepository
 import com.osler.app.data.PackStore
+import com.osler.app.data.SettingsStore
 import com.osler.app.data.StudyStore
 import com.osler.app.data.Tone
 import com.osler.app.ui.components.*
@@ -361,6 +362,8 @@ private object ReaderCache {
 @Composable
 fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
     val context = LocalContext.current
+    val settingsStore = remember { SettingsStore(context) }
+    val settings by settingsStore.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
     val cs = MaterialTheme.colorScheme
     val cacheKey = "$folder#$docId"
     var attempt by remember(folder, docId) { mutableIntStateOf(0) }
@@ -434,6 +437,10 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
     var noteBeforeEdit by remember(folder, docId) { mutableStateOf("") }
     var marks by remember(folder, docId) { mutableStateOf(study.highlights(folder, key)) }
     var marking by remember(folder, docId) { mutableStateOf(false) }
+    val setMarks: (Set<com.osler.app.data.HighlightMark>) -> Unit = { next ->
+        study.setHighlights(folder, key, next)
+        marks = next
+    }
     val toast = LocalToast.current
 
     LaunchedEffect(ready?.doc?.id) {
@@ -448,11 +455,25 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
             onBack,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                RoundIconButton(
-                    Icons.Rounded.Highlight,
-                    if (marking) "Stop highlighting" else "Highlight sentences",
-                    onClick = { marking = !marking },
-                )
+                if (settings.showHighlightChip) {
+                    val hasMarks = marks.isNotEmpty()
+                    RoundIconButton(
+                        icon = if (hasMarks) Icons.Rounded.Remove else Icons.Rounded.Highlight,
+                        desc = when {
+                            hasMarks -> "Remove highlight"
+                            marking -> "Stop highlighting"
+                            else -> "Highlight sentences"
+                        },
+                        onClick = {
+                            if (hasMarks) {
+                                setMarks(emptySet())
+                                marking = false
+                            } else {
+                                marking = !marking
+                            }
+                        },
+                    )
+                }
                 Spacer(Modifier.width(8.dp))
                 RoundIconButton(
                     if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
@@ -551,10 +572,7 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
                             Spacer(Modifier.height(8.dp))
                             HighlightableBody(
                                 sec.body, marks, marking,
-                                onMarks = { next ->
-                                    study.setHighlights(folder, key, next)
-                                    marks = next
-                                },
+                                onMarks = setMarks,
                             )
                         }
                     }
@@ -641,20 +659,16 @@ private fun HighlightableBody(
     editing: Boolean,
     onMarks: (Set<com.osler.app.data.HighlightMark>) -> Unit,
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val searchOpener = LocalSearchOpener.current
     if (editing) {
         HighlightableText(text, marks, true, style = readerBody(), onMarks = onMarks)
     } else {
         OslerSelectionContainer(
-            onSearch = { q ->
-                val i = android.content.Intent(android.content.Intent.ACTION_WEB_SEARCH).putExtra(android.app.SearchManager.QUERY, q)
-                i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                runCatching { context.startActivity(i) }
-            },
+            onSearch = { q -> searchOpener?.invoke(q) },
             onHighlight = { sel ->
                 val start = text.indexOf(sel).takeIf { it >= 0 } ?: return@OslerSelectionContainer
                 val end = (start + sel.length).coerceAtMost(text.length)
-                onMarks(marks + com.osler.app.data.HighlightMark.anchor(text, start, end))
+                onMarks(com.osler.app.data.toggleHighlight(marks, text, start, end))
             },
         ) {
             HighlightableText(text, marks, false, style = readerBody(), onMarks = onMarks)

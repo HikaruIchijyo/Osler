@@ -41,6 +41,8 @@ data class AppSettings(
     val uiStyle: Int = 1,
     /** Show a pack's own icon.png (from the imported zip) on home/shelf cards. */
     val packIcons: Boolean = false,
+    /** Show the visible Highlight chip in question/reader tool rows. Off = long-press tooltip only. */
+    val showHighlightChip: Boolean = true,
     /** File name of a user font in filesDir/fonts, applied to reader and quiz content only. */
     val contentFont: String = "",
     /** Epoch millis until which the "update available" card stays hidden after dismissal. */
@@ -79,6 +81,7 @@ data class OslerExtras(
     val qbankStyle: Int = 0, val readerTextSize: Int = 0,
     val glass: Boolean = false, val tints: Tints = DarkTints, val stream: Boolean = false,
     val packIcons: Boolean = false,
+    val showHighlightChip: Boolean = true,
 )
 
 val LocalOsler = staticCompositionLocalOf<OslerExtras> { error("OslerTheme missing") }
@@ -270,7 +273,7 @@ fun OslerTheme(settings: AppSettings, content: @Composable () -> Unit) {
     val tints = if (dynamic != null) dynamicTints(dynamic) else if (dark) DarkTints else LightTints
     val extras = OslerExtras(
         tones, dockColor, dockBorder, if (glass || black || !dark) 0.dp else 10.dp, dark, style, readerSize, glass,
-        tints, stream, settings.packIcons,
+        tints, stream, settings.packIcons, settings.showHighlightChip,
     )
     val view = LocalView.current
     if (!view.isInEditMode) {

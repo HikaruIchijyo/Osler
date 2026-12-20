@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.osler.app.ui.icons.LArchive
 import com.osler.app.ui.icons.LArrowLeft
 import com.osler.app.ui.icons.LBookmark
+import com.osler.app.ui.icons.LBookmarkBorder
 import com.osler.app.ui.icons.LBookmarkCheck
 import com.osler.app.ui.icons.LBookOpen
 import com.osler.app.ui.icons.LCalculator
@@ -93,7 +94,7 @@ object OslerIcons {
         val Settings: ImageVector get() = pick("Settings", LSettings, Icons.Rounded.Settings)
         val Dashboard: ImageVector get() = pick("Dashboard", LLayoutDashboard, Icons.Rounded.Dashboard)
         val Bookmark: ImageVector get() = pick("Bookmark", LBookmark, Icons.Rounded.Bookmark)
-        val BookmarkBorder: ImageVector get() = pick("BookmarkBorder", LBookmark, Icons.Rounded.BookmarkBorder)
+        val BookmarkBorder: ImageVector get() = pick("BookmarkBorder", LBookmarkBorder, Icons.Rounded.BookmarkBorder)
         val Check: ImageVector get() = pick("Check", LCheck, Icons.Rounded.Check)
         val CheckCircle: ImageVector get() = pick("CheckCircle", LCircleCheck, Icons.Rounded.CheckCircle)
         val Circle: ImageVector get() = pick("Circle", LCircle, Icons.Rounded.Circle)

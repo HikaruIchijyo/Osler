@@ -1,43 +1,49 @@
 package com.osler.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.osler.app.data.SettingsStore
 import com.osler.app.data.StudyInsights
 import com.osler.app.ui.components.HairlineCard
 import com.osler.app.ui.theme.LocalOsler
+import com.osler.app.ui.theme.fade
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
 
+/** Monthly QOTD report: persisted day history, an explicit today marker, and a plain-language summary. */
 @Composable
 fun QotdReportScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val store = remember { SettingsStore(context) }
     val settings by store.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
     val today = remember { LocalDate.now() }
-    val month = remember(today) { YearMonth.from(today) }
+    var month by remember(today) { mutableStateOf(YearMonth.from(today)) }
     val history = remember(settings.qotdHistoryJson) { StudyInsights.qotdHistory(settings) }
     val answeredToday = StudyInsights.isQotdAnswered(settings, today.toEpochDay())
+    val monthLabel = "${month.month.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${month.year}"
     val monthDays = (1..month.lengthOfMonth()).map { month.atDay(it) }
     val monthEntries = monthDays.mapNotNull { d -> history[d.toEpochDay()] }
     val attempted = monthEntries.size
@@ -61,7 +67,7 @@ fun QotdReportScreen(onBack: () -> Unit) {
                 val resultColor = when {
                     !answeredToday -> cs.onSurfaceVariant
                     settings.qotdLastCorrect -> cs.primary
-                    else -> cs.error
+                    else -> tones.rose
                 }
                 Text(resultLabel, style = MaterialTheme.typography.titleMedium, color = resultColor)
                 Text(
@@ -73,13 +79,16 @@ fun QotdReportScreen(onBack: () -> Unit) {
             }
 
             HairlineCard {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(monthLabel, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                    TextButton(onClick = { month = month.minusMonths(1) }) { Text("Previous") }
+                    TextButton(
+                        onClick = { month = month.plusMonths(1) },
+                        enabled = month < YearMonth.from(today),
+                    ) { Text("Next") }
+                }
                 Text(
-                    "${month.month.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${month.year}",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = cs.onSurface,
-                )
-                Text(
-                    "Your Question of the Day activity this month.",
+                    "Your Question of the Day activity in this month.",
                     Modifier.padding(top = 2.dp, bottom = 12.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
@@ -108,19 +117,38 @@ fun QotdReportScreen(onBack: () -> Unit) {
                                 val isToday = day == today
                                 val bg = when {
                                     day == null -> androidx.compose.ui.graphics.Color.Transparent
-                                    rec?.correct == true -> cs.primary.copy(alpha = .18f)
-                                    rec != null -> cs.error.copy(alpha = .14f)
+                                    rec?.correct == true -> cs.primary.fade(.24f)
+                                    rec != null -> tones.rose.fade(.20f)
                                     isToday -> cs.surfaceContainerHighest
                                     else -> cs.surfaceContainerLow
                                 }
                                 val fg = when {
                                     day == null -> androidx.compose.ui.graphics.Color.Transparent
                                     rec?.correct == true -> cs.primary
-                                    rec != null -> cs.error
+                                    rec != null -> tones.rose
                                     else -> cs.onSurface
                                 }
+                                val label = if (day == null) "" else buildString {
+                                    append("${month.month.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${day.dayOfMonth}")
+                                    append(
+                                        when {
+                                            rec?.correct == true -> ", correct"
+                                            rec != null -> ", incorrect"
+                                            else -> ", no attempt"
+                                        }
+                                    )
+                                    if (isToday) append(", today")
+                                }
                                 Box(
-                                    Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(bg),
+                                    Modifier.weight(1f).aspectRatio(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(bg)
+                                        .border(
+                                            if (isToday) 2.dp else 0.dp,
+                                            if (isToday) cs.primary else androidx.compose.ui.graphics.Color.Transparent,
+                                            RoundedCornerShape(10.dp),
+                                        )
+                                        .semantics(mergeDescendants = true) { contentDescription = label },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     if (day != null) {
@@ -138,20 +166,26 @@ fun QotdReportScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     LegendDot(color = cs.primary, label = "Correct")
-                    LegendDot(color = cs.error, label = "Incorrect")
+                    LegendDot(color = tones.rose, label = "Incorrect")
                     LegendDot(color = cs.onSurfaceVariant, label = "Missed")
                 }
+                Text(
+                    "Today's date is outlined in the accent colour.",
+                    Modifier.padding(top = 6.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
             }
 
             HairlineCard {
                 Text("Analysis", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
                 Spacer(Modifier.height(10.dp))
-                StatRow("Attempted this month", "$attempted / ${month.lengthOfMonth()}")
+                StatRow("Attempted in ${month.month.getDisplayName(TextStyle.SHORT, Locale.getDefault())}", "$attempted / ${month.lengthOfMonth()}")
                 StatRow("Correct", "$correct")
                 StatRow("Accuracy", "$accuracy%")
                 StatRow("Current streak", "${settings.qotdStreak} day${if (settings.qotdStreak == 1) "" else "s"}")
                 Text(
-                    if (attempted == 0) "No QOTD attempts recorded this month yet."
+                    if (attempted == 0) "No QOTD attempts recorded in this month yet."
                     else if (accuracy >= 70) "Good consistency. Keep the daily streak going."
                     else "Review missed questions and try to answer daily.",
                     Modifier.padding(top = 10.dp),

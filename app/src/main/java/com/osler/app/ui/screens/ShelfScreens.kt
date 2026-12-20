@@ -67,7 +67,8 @@ fun ShelfScreen(
     onReview: () -> Unit,
     onFlashcards: () -> Unit,
     onQBank: () -> Unit = {},
-    onQotd: (String, List<Int>, String) -> Unit = { _, _, _ -> },
+    onQotd: (QotdLaunch) -> Unit = {},
+    onQotdReport: () -> Unit = {},
 ) {
     val context = LocalContext.current
     androidx.compose.runtime.LaunchedEffect(Unit) { com.osler.app.data.AppLog.d("Shelf", "Home screen opened") }
@@ -110,7 +111,7 @@ fun ShelfScreen(
     if (LocalOsler.current.stream) {
         StreamHome(
             rows, banks, resume, data.last, data.toRedo, answered, total, correct, cards, greeting, today,
-            onOpenPack, onImport, onResume, onReview, onFlashcards, onQBank, onQotd, iconOf,
+            onOpenPack, onImport, onResume, onReview, onFlashcards, onQBank, onQotd, onQotdReport, iconOf,
         )
         return
     }
@@ -140,7 +141,7 @@ fun ShelfScreen(
             val context = androidx.compose.ui.platform.LocalContext.current
             val store = remember { com.osler.app.data.SettingsStore(context) }
             val settings by store.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
-            if (settings.qotdEnabled) Box(Modifier.padding(horizontal = 24.dp)) { QotdCard(onStart = onQotd) }
+            if (settings.qotdEnabled) Box(Modifier.padding(horizontal = 24.dp)) { QotdCard(onStart = onQotd, onReport = onQotdReport) }
         }
         item { SectionHeader("Continue", Modifier.padding(top = 8.dp)) }
         items2(rows.sortedByDescending { it.done }.take(4)) { i, p ->
@@ -155,7 +156,8 @@ private fun StreamHome(
     rows: List<CatalogRow>, banks: List<CatalogRow>, resume: CatalogRow?, last: String?, toRedo: Int,
     answered: Int, total: Int, correct: Int, cards: Int, greeting: String, today: String,
     onOpenPack: (CatalogRow) -> Unit, onImport: () -> Unit, onResume: (String) -> Unit,
-    onReview: () -> Unit, onFlashcards: () -> Unit, onQBank: () -> Unit, onQotd: (String, List<Int>, String) -> Unit,
+    onReview: () -> Unit, onFlashcards: () -> Unit, onQBank: () -> Unit, onQotd: (QotdLaunch) -> Unit,
+    onQotdReport: () -> Unit,
     iconOf: (CatalogRow) -> File?,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -213,7 +215,7 @@ private fun StreamHome(
             val context = androidx.compose.ui.platform.LocalContext.current
             val store = remember { com.osler.app.data.SettingsStore(context) }
             val settings by store.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
-            if (settings.qotdEnabled) Box(Modifier.padding(horizontal = 24.dp)) { QotdCard(onStart = onQotd) }
+            if (settings.qotdEnabled) Box(Modifier.padding(horizontal = 24.dp)) { QotdCard(onStart = onQotd, onReport = onQotdReport) }
         }
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {

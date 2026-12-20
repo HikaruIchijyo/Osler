@@ -183,6 +183,15 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
             }
         }
 
+        // QOTD carries its own identity from the card, so later setting changes can't misattribute an answer.
+        fun startQotd(launch: QotdLaunch) {
+            startReview(launch.folder, listOf(launch.questionId), "Question of the day")
+            quiz.qotd = true
+            quiz.qotdDay = launch.epochDay
+            quiz.qotdQuestionId = launch.questionId
+            quiz.qotdPack = launch.folder
+        }
+
         val toast = remember { ToastHostState() }
         Box(Modifier.fillMaxSize().oslerGround()) {
             // Dock inset is applied only while a top-level destination is showing; secondary screens get 0.
@@ -190,6 +199,10 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                 LocalDockInset provides if (top != null && !dockHidden) dockInset else androidx.compose.ui.unit.Dp(0f),
                 LocalDockTop provides (dockAtTop && !dockHidden),
                 LocalToast provides toast,
+                LocalSearchOpener provides { q ->
+                    com.osler.app.data.SearchSeed.query = q
+                    nav.navigate(Routes.Search)
+                },
             ) {
                 NavHost(nav, TopDest.Shelf.route, Modifier.fillMaxSize(),
                     enterTransition = { fadeIn(tween(ms)) + if (settings.reduceMotion) EnterTransition.None else slideInHorizontally(tween(ms)) { it / 12 } },
@@ -204,7 +217,8 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onReview = { nav.navigate("review/0") },
                             onFlashcards = { nav.navigate(Routes.DueFlashcards) },
                             onQBank = { go(TopDest.QBank) },
-                            onQotd = { folder, ids, title -> startReview(folder, ids, title) },
+                            onQotd = { launch -> startQotd(launch) },
+                            onQotdReport = { nav.navigate(Routes.QotdReport) { launchSingleTop = true } },
                         )
                     }
                     composable(TopDest.Library.route) {
@@ -383,7 +397,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                     composable(Routes.Qotd) {
                         QotdScreen(
                             onBack = { nav.popBackStack() },
-                            onStart = { folder, ids, title -> startReview(folder, ids, title) },
+                            onStart = { launch -> startQotd(launch) },
                             onReport = { nav.navigate(Routes.QotdReport) { launchSingleTop = true } },
                         )
                     }
@@ -394,12 +408,14 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                         // Pinned in the bar, Search is a root destination (no back bar, dock stays);
                         // opened from a hub tile while unpinned it keeps its back bar.
                         com.osler.app.data.AppLog.i("Nav", "Open search", "pinned=${TopDest.Search in dockItems}")
+                        val initialQuery = remember { com.osler.app.data.SearchSeed.query.also { com.osler.app.data.SearchSeed.query = null } ?: "" }
                         SearchScreen(
                             onBack = { nav.popBackStack() },
                             onOpenQuestion = { folder, id, title -> startReview(folder, listOf(id), title) },
                             onOpenArticle = { folder, id -> nav.navigate("reader/$folder/$id") },
                             onOpenDrug = { folder, id -> nav.navigate("drug/$folder/$id") },
                             root = TopDest.Search in dockItems,
+                            initialQuery = initialQuery,
                         )
                     }
                     composable(Routes.Quiz) {
@@ -408,7 +424,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onBack = { nav.popBackStack() },
                             onFinish = {
                                 when {
-                                    quiz.title == "Question of the day" ->
+                                    quiz.qotd ->
                                         nav.navigate(Routes.QotdReport) { popUpTo(Routes.Quiz) { inclusive = true } }
                                     quiz.questions.size <= 1 ->
                                         nav.popBackStack(Routes.Quiz, inclusive = true)

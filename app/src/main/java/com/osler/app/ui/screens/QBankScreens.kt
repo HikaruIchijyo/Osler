@@ -68,6 +68,11 @@ class QuizSession {
     /** Timed sessions show a running clock and hold the explanation back. */
     var timed by mutableStateOf(false)
     var startedAt by mutableLongStateOf(0L)
+    /** Explicit QOTD identity, set at launch; never inferred from the title or re-read UI state. */
+    var qotd by mutableStateOf(false)
+    var qotdDay by mutableLongStateOf(0L)
+    var qotdQuestionId by mutableIntStateOf(0)
+    var qotdPack by mutableStateOf("")
 
     /** Bumped on every start so a slow, older load can't replace a newer session. */
     private var token = 0
@@ -88,6 +93,10 @@ class QuizSession {
         answered = 0
         correct = 0
         finished = false
+        qotd = false
+        qotdDay = 0L
+        qotdQuestionId = 0
+        qotdPack = ""
         return token
     }
 
@@ -161,6 +170,13 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
     var confirmDeleteNote by remember(session.folder, studyKey) { mutableStateOf(false) }
     var marks by remember(session.folder, studyKey) { mutableStateOf(if (studyKey.isBlank()) emptySet() else study.highlights(session.folder, studyKey)) }
     var marking by remember(session.folder, studyKey) { mutableStateOf(false) }
+    val setMarks: (Set<com.osler.app.data.HighlightMark>) -> Unit = { next ->
+        if (studyKey.isNotBlank()) {
+            study.setHighlights(session.folder, studyKey, next)
+            marks = next
+        }
+    }
+    val showHighlightChip = settings.showHighlightChip
     val latestNote by rememberUpdatedState(note)
     DisposableEffect(session.folder, studyKey) {
         onDispose { if (studyKey.isNotBlank()) study.setNote(session.folder, studyKey, latestNote) }
@@ -242,18 +258,28 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                 }
                 ProgressHairline(fraction, Modifier.padding(bottom = 4.dp), height = 5.dp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ToolChip(Icons.Rounded.Highlight, "Highlight", marking) { marking = !marking }
+                    if (showHighlightChip) {
+                        val hasMarks = marks.isNotEmpty()
+                        ToolChip(
+                            icon = if (hasMarks) Icons.Rounded.Remove else Icons.Rounded.Highlight,
+                            label = if (hasMarks) "Remove highlight" else "Highlight",
+                            on = hasMarks || marking,
+                            onClick = {
+                                if (hasMarks) {
+                                    setMarks(emptySet())
+                                    marking = false
+                                } else {
+                                    marking = !marking
+                                }
+                            },
+                        )
+                    }
                     if (!focus) ToolChip(Icons.Rounded.EditNote, "Note", editingNote) { editingNote = !editingNote }
                 }
                 HighlightableStem(
                     question.stem, marks, marking,
                     style = if (focus) stemStyle().copy(fontSize = 18.sp, lineHeight = 28.sp) else stemStyle(),
-                ) { next ->
-                    if (studyKey.isNotBlank()) {
-                        study.setHighlights(session.folder, studyKey, next)
-                        marks = next
-                    }
-                }
+                ) { setMarks(it) }
                 question.options.forEachIndexed { i, text ->
                     val state = when {
                         !revealed -> if (i == session.selected) RailState.Selected else RailState.Default
@@ -344,39 +370,36 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
             revealed = revealed,
             canSubmit = session.selected != null,
             last = last,
-            isQotd = session.title == "Question of the day",
-            singleQuestion = session.questions.size <= 1 && session.title != "Question of the day",
+            isQotd = session.qotd,
+            singleQuestion = session.questions.size <= 1 && !session.qotd,
             onCancel = onBack,
             onSubmit = {
                 val alreadyAnswered = session.chosen != null
                 val right = session.submit()
                 if (!alreadyAnswered && session.chosen != null) {
                     progress.record(session.folder, question.id, right, session.chosen)
-                    // QOTD bookkeeping: answering today's Question of the Day updates its streak/state.
-                    val today = StudyInsights.todayEpochDay()
-                    if (question.id > 0 &&
-                        settings.qotdDateEpochDay == today &&
-                        settings.qotdQuestionId == question.id &&
-                        settings.qotdPack == session.folder
-                    ) {
+                    // QOTD bookkeeping uses the identity captured at launch. Re-read settings inside
+                    // the coroutine so a slow tap can't write a stale snapshot over a newer answer.
+                    if (session.qotd && question.id > 0 && session.qotdQuestionId == question.id) {
+                        val today = session.qotdDay
                         scope.launch {
                             val latest = settingsStore.settings.first()
-                            if (latest.qotdDateEpochDay == today &&
-                                latest.qotdQuestionId == question.id &&
-                                latest.qotdPack == session.folder
-                            ) {
-                                val streak = StudyInsights.qotdStreakAfterAnswer(latest, today, right)
-                                val next = latest.copy(
-                                    qotdStreak = streak,
-                                    qotdLastAnsweredEpochDay = today,
-                                    qotdLastCorrect = right,
-                                    qotdHistoryJson = StudyInsights.upsertQotdHistory(latest, today, right, streak),
-                                )
-                                settingsStore.update(next)
-                                com.osler.app.data.AppLog.i("QOTD", "Recorded answer", "correct=$right streak=${next.qotdStreak} day=$today")
-                            } else {
-                                com.osler.app.data.AppLog.d("QOTD", "Skipped duplicate/mismatched QOTD answer record", "day=$today")
+                            if (latest.qotdLastAnsweredEpochDay == today) {
+                                com.osler.app.data.AppLog.d("QOTD", "Skipped duplicate QOTD answer record", "day=$today")
+                                return@launch
                             }
+                            val streak = StudyInsights.qotdStreakAfterAnswer(latest, today, right)
+                            val next = latest.copy(
+                                qotdDateEpochDay = today,
+                                qotdPack = session.qotdPack,
+                                qotdQuestionId = session.qotdQuestionId,
+                                qotdStreak = streak,
+                                qotdLastAnsweredEpochDay = today,
+                                qotdLastCorrect = right,
+                                qotdHistoryJson = StudyInsights.upsertQotdHistory(latest, today, right, streak),
+                            )
+                            settingsStore.update(next)
+                            com.osler.app.data.AppLog.i("QOTD", "Recorded answer", "correct=$right streak=${next.qotdStreak} day=$today")
                         }
                     }
                 }
@@ -494,7 +517,7 @@ fun ResultsScreen(session: QuizSession, onBack: () -> Unit, onDone: () -> Unit) 
     val score = if (answered > 0) correct * 100 / answered else 0
     val nbme = (180 + (score * 1.2)).toInt().coerceIn(120, 300)
     val pass = nbme >= 196
-    val showNbme = total >= 5 && session.title != "Question of the day"
+    val showNbme = total >= 5 && !session.qotd
 
     Column(Modifier.fillMaxSize()) {
         BackBar("Session complete", onDone)
@@ -570,7 +593,7 @@ private fun HighlightableStem(
     onMarks: (Set<com.osler.app.data.HighlightMark>) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val context = LocalContext.current
+    val searchOpener = LocalSearchOpener.current
     Surface(
         Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = cs.surfaceContainerLow,
         border = BorderStroke(if (editing) 1.5.dp else 1.dp, if (editing) cs.primary else cs.outlineVariant),
@@ -580,15 +603,11 @@ private fun HighlightableStem(
                 HighlightableText(text, marks, true, style = style, onMarks = onMarks)
             } else {
                 OslerSelectionContainer(
-                    onSearch = { q ->
-                        val i = android.content.Intent(android.content.Intent.ACTION_WEB_SEARCH).putExtra(android.app.SearchManager.QUERY, q)
-                        i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                        runCatching { context.startActivity(i) }
-                    },
+                    onSearch = { q -> searchOpener?.invoke(q) },
                     onHighlight = { sel ->
                         val start = text.indexOf(sel).takeIf { it >= 0 } ?: return@OslerSelectionContainer
                         val end = (start + sel.length).coerceAtMost(text.length)
-                        onMarks(marks + com.osler.app.data.HighlightMark.anchor(text, start, end))
+                        onMarks(com.osler.app.data.toggleHighlight(marks, text, start, end))
                     },
                 ) {
                     HighlightableText(text, marks, false, style = style, onMarks = onMarks)

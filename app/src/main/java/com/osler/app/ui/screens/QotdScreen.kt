@@ -17,7 +17,7 @@ import com.osler.app.data.StudyInsights
 import com.osler.app.ui.components.HairlineCard
 
 @Composable
-fun QotdScreen(onBack: () -> Unit, onStart: (String, List<Int>, String) -> Unit, onReport: () -> Unit = {}) {
+fun QotdScreen(onBack: () -> Unit, onStart: (QotdLaunch) -> Unit, onReport: () -> Unit = {}) {
     val context = LocalContext.current
     val store = remember { SettingsStore(context) }
     val settings by store.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())

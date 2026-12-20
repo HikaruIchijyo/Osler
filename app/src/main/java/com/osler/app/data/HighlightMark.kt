@@ -109,3 +109,16 @@ data class HighlightMark(
         }
     }
 }
+
+/**
+ * Toggles the highlight for the exact range [start, end) of [text]: removes the existing mark
+ * for that range when present, otherwise adds it. The chip and the selection tooltip share this
+ * so "Highlight" on a marked selection removes the mark instead of duplicating it.
+ */
+fun toggleHighlight(marks: Set<HighlightMark>, text: String, start: Int, end: Int): Set<HighlightMark> {
+    if (end <= start) return marks
+    val target = start until end
+    val hit = marks.filter { m -> HighlightMark.resolve(text, m)?.let { it == target } == true }
+    if (hit.isNotEmpty()) return marks - hit.toSet()
+    return marks + HighlightMark.anchor(text, start, end)
+}

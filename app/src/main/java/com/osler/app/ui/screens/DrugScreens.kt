@@ -255,12 +255,9 @@ fun DrugMonographScreen(folder: String, docId: Int, onBack: () -> Unit) {
                             Spacer(Modifier.height(8.dp))
                             HorizontalDivider(color = cs.outlineVariant.fade(0.45f))
                             Spacer(Modifier.height(8.dp))
+                            val searchOpener = LocalSearchOpener.current
                             OslerSelectionContainer(
-                                onSearch = { q ->
-                                    val i = android.content.Intent(android.content.Intent.ACTION_WEB_SEARCH).putExtra(android.app.SearchManager.QUERY, q)
-                                    i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    runCatching { context.startActivity(i) }
-                                }
+                                onSearch = { q -> searchOpener?.invoke(q) }
                             ) {
                                 Text(section.body, style = readerBody(), color = cs.onSurface)
                             }

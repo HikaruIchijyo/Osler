@@ -33,6 +33,7 @@ class SettingsStore(context: Context) {
         val uiStyle = intPreferencesKey("ui_style")
         val readerTextSize = intPreferencesKey("reader_text_size")
         val packIcons = booleanPreferencesKey("pack_icons")
+        val showHighlightChip = booleanPreferencesKey("show_highlight_chip")
         val contentFont = stringPreferencesKey("content_font")
         val updateSnooze = longPreferencesKey("update_snooze")
         val dockRoutes = stringPreferencesKey("dock_routes")
@@ -70,6 +71,7 @@ class SettingsStore(context: Context) {
                 uiStyle = p[Keys.uiStyle] ?: 1,
                 readerTextSize = p[Keys.readerTextSize] ?: 0,
                 packIcons = p[Keys.packIcons] ?: false,
+                showHighlightChip = p[Keys.showHighlightChip] ?: true,
                 contentFont = p[Keys.contentFont] ?: "",
                 updateSnoozeUntil = p[Keys.updateSnooze] ?: 0L,
                 dockRoutes = p[Keys.dockRoutes]?.split(",")?.filter { it.isNotBlank() } ?: com.osler.app.ui.components.DockDefault,
@@ -106,6 +108,7 @@ class SettingsStore(context: Context) {
             p[Keys.uiStyle] = settings.uiStyle
             p[Keys.readerTextSize] = settings.readerTextSize
             p[Keys.packIcons] = settings.packIcons
+            p[Keys.showHighlightChip] = settings.showHighlightChip
             p[Keys.contentFont] = settings.contentFont
             p[Keys.updateSnooze] = settings.updateSnoozeUntil
             p[Keys.dockRoutes] = settings.dockRoutes.joinToString(",")

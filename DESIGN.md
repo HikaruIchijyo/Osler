@@ -148,6 +148,14 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
   flashcard text) uses `OslerSelectionContainer` (`SelectionContainer` + Android floating selection
   ActionMode) so long-press shows native handles with Copy/Search/Highlight actions where supported.
   Selection highlight uses `primary.fade(.30f)`; no `copy(alpha=...)` on theme tokens.
+  *Highlight* toggles: it adds the selection as a highlight, or removes it when that exact
+  selection is already marked. The visible Highlight chip in question and reader tool rows shares
+  that state ("Highlight" / "Remove highlight") and is hidden when Settings → Appearance →
+  "Highlight chip" is off; then the long-press tooltip is the only highlight path.
+  Using Search/Highlight/Add note from the tooltip copies the selection, then restores the exact
+  previous ClipData, so the clipboard is unchanged; the floating action mode is finished when the
+  selection is cleared or the container leaves composition.
+  Search from the tooltip opens the app's own Search screen seeded with the query.
 
 ## 7. Colour usage checklist
 - Selected / progress / CTA → `primary`. Text on it → `onPrimary`.

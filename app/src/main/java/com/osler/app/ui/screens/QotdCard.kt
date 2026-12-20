@@ -20,6 +20,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** Identity of the QOTD session, captured when the question is opened (not re-derived later). */
+data class QotdLaunch(val folder: String, val questionId: Int, val epochDay: Long)
+
 private sealed class QotdUiState {
     data object Loading : QotdUiState()
     data object Disabled : QotdUiState()
@@ -34,7 +37,7 @@ private sealed class QotdUiState {
  */
 @Composable
 fun QotdCard(
-    onStart: (String, List<Int>, String) -> Unit,
+    onStart: (QotdLaunch) -> Unit,
     onReport: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -185,7 +188,7 @@ fun QotdCard(
                             )
                         )
                     }
-                    onStart(qotd.folder, listOf(qotd.questionId), "Question of the day")
+                    onStart(QotdLaunch(qotd.folder, qotd.questionId, currentDay))
                 }
             }) {
                 Text("Question of the Day", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)

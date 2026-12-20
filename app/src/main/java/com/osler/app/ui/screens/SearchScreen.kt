@@ -87,6 +87,7 @@ fun SearchScreen(
     onOpenArticle: (String, Int) -> Unit,
     onOpenDrug: (String, Int) -> Unit,
     root: Boolean = false,
+    initialQuery: String = "",
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -96,7 +97,7 @@ fun SearchScreen(
     val historyStore = remember(context) { SearchHistoryStore(context) }
     val focusRequester = remember { FocusRequester() }
 
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
     var rows by remember { mutableStateOf<List<CatalogRow>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
     var results by remember { mutableStateOf<List<Hit>>(emptyList()) }
