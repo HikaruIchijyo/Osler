@@ -51,6 +51,7 @@ private class OslerTextToolbar(
     private val view: View,
     private val inner: TextToolbar,
     private val readClipboard: () -> String,
+    private val writeClipboard: (String) -> Unit,
     private val onSearch: ((String) -> Unit)?,
     private val onHighlight: ((String) -> Unit)?,
     private val onAddNote: ((String) -> Unit)?,
@@ -70,7 +71,7 @@ private class OslerTextToolbar(
             onCopyRequested?.invoke()
             val selected = readClipboard().ifBlank { previous }
             if (previous.isNotBlank()) {
-                runCatching { clipboard.setText(androidx.compose.ui.text.AnnotatedString(previous)) }
+                runCatching { writeClipboard(previous) }
             }
             return selected
         }
@@ -109,6 +110,16 @@ private class OslerTextToolbar(
     }
 
     private companion object {
+        const val ID_COPY = 1
+        const val ID_SELECT_ALL = 2
+        const val ID_SEARCH = 3
+        const val ID_HIGHLIGHT = 4
+        const val ID_NOTE = 5
+        const val ID_CUT = 6
+        const val ID_PASTE = 7
+    }
+}
+ate companion object {
         const val ID_COPY = 1
         const val ID_SELECT_ALL = 2
         const val ID_SEARCH = 3

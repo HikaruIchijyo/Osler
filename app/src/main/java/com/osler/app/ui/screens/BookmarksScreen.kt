@@ -29,6 +29,7 @@ fun BookmarksScreen(
     onBack: () -> Unit,
     onOpenQuestion: (String, Int, String) -> Unit,
     onOpenDoc: (String, Int) -> Unit,
+    onOpenDrug: (String, Int) -> Unit,
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -160,6 +161,12 @@ private fun BookmarkDetail(entry: BookmarkEntry, onOpen: () -> Unit, onRemove: (
             }
             Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onOpen, shape = RoundedCornerShape(14.dp), enabled = entry.key.startsWith("q:") || entry.key.startsWith("doc:") || entry.key.startsWith("drug:") || entry.key.startsWith("card:")) { Text("Open") }
+                OutlinedButton(onClick = { onRemove(); toast.show("Removed bookmark") }, shape = RoundedCornerShape(14.dp)) { Text("Remove") }
+            }
+        }
+    }
+}
+tartsWith("q:") || entry.key.startsWith("doc:") || entry.key.startsWith("drug:") || entry.key.startsWith("card:")) { Text("Open") }
                 OutlinedButton(onClick = { onRemove(); toast.show("Removed bookmark") }, shape = RoundedCornerShape(14.dp)) { Text("Remove") }
             }
         }

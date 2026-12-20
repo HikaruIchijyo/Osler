@@ -10,6 +10,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -220,7 +221,9 @@ fun SearchScreen(
     val fullGroup = grouped.entries.firstOrNull { it.key == fullSource }
     if (fullSource.isNotBlank() && fullGroup != null) {
         val first = fullGroup.value.first()
-        val (icon, tone) = first.kind.iconTone()
+        val iconTone = first.kind.iconTone()
+        val icon = iconTone.first
+        val tone = iconTone.second
         Column(Modifier.fillMaxSize()) {
             BackBar(first.packTitle, onBack = { fullSource = "" })
             LazyColumn(
@@ -238,13 +241,17 @@ fun SearchScreen(
                     }
                 }
                 itemsIndexed(fullGroup.value, key = { i, hit -> "full-${hit.folder}-${hit.kind}-${hit.id}-$i" }) { _, hit ->
-                    HitRow(hit = hit, query = query, onClick = {
-                        when (hit.kind) {
-                            Hit.Kind.Flashcard -> onOpenQuestion(hit.folder, hit.id, hit.title)
-                            Hit.Kind.Article -> onOpenArticle(hit.folder, hit.id)
-                            Hit.Kind.Drug -> onOpenDrug(hit.folder, hit.id)
-                        }
-                    }, key = "full-${hit.folder}-${hit.kind}-${hit.id}")
+                    HitRow(
+                        hit = hit,
+                        query = query,
+                        onClick = {
+                            when (hit.kind) {
+                                Hit.Kind.Flashcard -> onOpenQuestion(hit.folder, hit.id, hit.title)
+                                Hit.Kind.Article -> onOpenArticle(hit.folder, hit.id)
+                                Hit.Kind.Drug -> onOpenDrug(hit.folder, hit.id)
+                            }
+                        },
+                    )
                 }
             }
         }
