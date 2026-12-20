@@ -166,9 +166,4 @@ private fun BookmarkDetail(entry: BookmarkEntry, onOpen: () -> Unit, onRemove: (
         }
     }
 }
-tartsWith("q:") || entry.key.startsWith("doc:") || entry.key.startsWith("drug:") || entry.key.startsWith("card:")) { Text("Open") }
-                OutlinedButton(onClick = { onRemove(); toast.show("Removed bookmark") }, shape = RoundedCornerShape(14.dp)) { Text("Remove") }
-            }
-        }
-    }
-}
+

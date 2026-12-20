@@ -349,7 +349,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onBack = { nav.popBackStack() },
                             onOpenQuestion = { folder, id, title -> startReview(folder, listOf(id), title) },
                             onOpenDoc = { folder, docId -> nav.navigate("reader/$folder/$docId") },
-                            onOpenDrug = { folder, drugId -> nav.navigate(Routes.drug(folder, drugId)) },
+                            onOpenDrug = { folder, drugId -> nav.navigate("drug/$folder/$drugId") },
                         )
                     }
                     composable(Routes.Settings) {

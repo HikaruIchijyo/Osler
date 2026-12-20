@@ -119,13 +119,3 @@ private class OslerTextToolbar(
         const val ID_PASTE = 7
     }
 }
-ate companion object {
-        const val ID_COPY = 1
-        const val ID_SELECT_ALL = 2
-        const val ID_SEARCH = 3
-        const val ID_HIGHLIGHT = 4
-        const val ID_NOTE = 5
-        const val ID_CUT = 6
-        const val ID_PASTE = 7
-    }
-}
