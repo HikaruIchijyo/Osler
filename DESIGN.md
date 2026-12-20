@@ -64,7 +64,7 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
 | Icon button | `RoundIconButton` |
 | Icons | `OslerIcons` — style from Settings › Appearance: Rounded, Outlined, Filled, Sharp, Lucide, Line, Glyph |
 | Tabs / filters | `Segmented` (2–4 short options), `FilterPill` rows (scrollable, 4+) |
-| Exact-selection highlights | `HighlightableText(text, marks, editing, style, onMarks)` + `data/HighlightMark` |
+| Exact-selection highlights | `HighlightableText(text, marks, editing, style, onMarks)` (edit mode) / `OslerSelectableText(text, style, marks, onSearch, onHighlight)` (read mode) + `data/HighlightMark` |
 | Settings choice row | `Segmented` / `FilterPill`; imported content fonts use a radio row with a delete action |
 | Leading tile | `InitialsChip` (letters), `IconChip` (icon) |
 | Progress | `ProgressRing`, `ProgressHairline` (accent colour) |
@@ -137,8 +137,8 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
   `IconChip` + title + meta (`type · pack`). Tap opens a detail `HairlineCard` with Open/Remove
   actions; Open routes to the saved question/article/drug/flashcard target. Empty state uses the
   shared calm icon+title+body pattern. Bookmark toggles across question/reader/drug/flashcard show a
-  short toast for saved/removed feedback. The saved state is unmistakable: filled bookmark in the
-  accent colour when saved, outline bookmark in the neutral tint when not.
+  short toast for saved/removed feedback. The saved state is shown by tint on a single bookmark
+  icon: accent colour when saved, neutral tint when not.
 - **QOTD streak report**: answered QOTD opens a `BackBar("QOTD streak")` report screen (not the quiz
   results screen). Summary `HairlineCard` shows streak + 30-day accuracy; a monthly calendar grid
   uses small day cells (`primary`/tones for correct, `rose` for incorrect/missed, muted for no data)
@@ -148,17 +148,17 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
   results. Today's question is resolved once per day and cached, so revisiting Home doesn't re-pick
   it; the answered/unanswered display still comes live from settings.
 - **Native text selection**: long-form readable text (question stem, reader body, drug section body,
-  flashcard text) uses `OslerSelectionContainer` (`SelectionContainer` + Android floating selection
-  ActionMode) so long-press shows native handles with Copy/Search/Highlight actions where supported.
-  Selection highlight uses `primary.fade(.30f)`; no `copy(alpha=...)` on theme tokens.
-  *Highlight* toggles: it adds the selection as a highlight, or removes it when that exact
-  selection is already marked. The visible Highlight chip in question and reader tool rows shares
-  that state ("Highlight" / "Remove highlight") and is hidden when Settings → Appearance →
-  "Highlight chip" is off; then the long-press tooltip is the only highlight path.
-  Using Search/Highlight/Add note from the tooltip copies the selection, then restores the exact
-  previous ClipData, so the clipboard is unchanged; the floating action mode is finished when the
-  selection is cleared or the container leaves composition.
-  Search from the tooltip opens the app's own Search screen seeded with the query.
+  flashcard text) uses `OslerSelectableText` — a native selectable `TextView` with Android's own
+  floating selection ActionMode. Long-press shows native handles with Copy / Select all / Share;
+  Search and Highlight are added into that same menu where supported. Search and Highlight read the
+  exact selection offsets from the view and never write to the clipboard: only Android's built-in
+  Copy does. Selection highlight uses `primary.fade(.30f)`; no `copy(alpha=...)` on theme tokens.
+  *Highlight* toggles: it adds the exact selected range as a highlight, or removes it when that same
+  range is already marked. The visible Highlight chip in question and reader tool rows shares that
+  state ("Highlight" / "Remove highlight") and is hidden when Settings → Appearance → "Highlight
+  chip" is off; then the long-press tooltip is the only highlight path. The floating action mode is
+  finished when the view leaves composition. Search from the tooltip opens the app's own Search
+  screen seeded with the query.
 
 ## 7. Colour usage checklist
 - Selected / progress / CTA → `primary`. Text on it → `onPrimary`.

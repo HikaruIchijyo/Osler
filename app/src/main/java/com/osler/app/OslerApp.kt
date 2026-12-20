@@ -161,7 +161,6 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                 return
             }
             nav.navigate(d.route) {
-                popUpTo(nav.graph.startDestinationId) { saveState = true }
                 launchSingleTop = true
                 restoreState = true
             }

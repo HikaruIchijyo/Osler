@@ -1,179 +1,272 @@
 package com.osler.app.ui.components
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.os.Build
+import android.content.Context
+import android.graphics.Typeface
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.TextUtils
+import android.text.style.BackgroundColorSpan
+import android.util.TypedValue
 import android.view.ActionMode
+import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
-import android.view.View
-import androidx.compose.foundation.text.selection.LocalTextSelectionColors
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.text.selection.TextSelectionColors
+import android.widget.TextView
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalTextToolbar
-import androidx.compose.ui.platform.TextToolbar
-import androidx.compose.ui.platform.TextToolbarStatus
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.res.ResourcesCompat
+import com.osler.app.R
+import com.osler.app.data.HighlightMark
+import com.osler.app.ui.theme.Display
+import com.osler.app.ui.theme.Figtree
+import com.osler.app.ui.theme.Sans
+import com.osler.app.ui.theme.Serif
 import com.osler.app.ui.theme.fade
 
+private const val ID_SEARCH = 10001
+private const val ID_HIGHLIGHT = 10002
+
 /**
- * Native text selection with Android's floating selection tooltip.
- * Adds Search / Highlight / Add note actions when callbacks are provided. The selection is
- * captured by copying it (the only way to read a selection here); the clipboard is restored to
- * its exact previous ClipData afterward, so using an action never leaves the clipboard changed.
+ * Turn the highlight spans Osler paints into real Android spans so a native TextView renders
+ * them exactly like the Compose Text it replaces.
+ */
+private fun AnnotatedString.toSpanned(): Spanned {
+    val spannable = SpannableString(this.text)
+    spanStyles.forEach { range ->
+        val bg = range.item.background
+        if (bg != Color.Unspecified) {
+            spannable.setSpan(
+                BackgroundColorSpan(bg.toArgb()),
+                range.start, range.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+        }
+    }
+    return spannable
+}
+
+/**
+ * Long-form selectable text backed by a native TextView, using Android's own floating selection
+ * toolbar. Search and Highlight are added into that same toolbar and read the selection directly
+ * from [TextView.getSelectionStart]/[TextView.getSelectionEnd]. No custom action ever copies to the
+ * clipboard: Copy / Select all / Share stay Android's built-in items and are the only way text is
+ * copied. This is the same pattern the sister apps use, so choosing Search or Highlight never
+ * leaves the selected words on the clipboard.
+ *
+ * [onHighlight] receives the exact, absolute character range [start, end) that was selected, so a
+ * word repeated in the text highlights the occurrence the learner actually touched.
  */
 @Composable
-fun OslerSelectionContainer(
+fun OslerSelectableText(
+    text: String,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    marks: Set<HighlightMark> = emptySet(),
+    maxLines: Int = Int.MAX_VALUE,
     onSearch: ((String) -> Unit)? = null,
-    onHighlight: ((String) -> Unit)? = null,
-    onAddNote: ((String) -> Unit)? = null,
-    content: @Composable () -> Unit,
+    onHighlight: ((start: Int, end: Int) -> Unit)? = null,
 ) {
-    val view = LocalView.current
-    val inner = LocalTextToolbar.current
-    val clipboard = LocalClipboardManager.current
-    val context = LocalContext.current
-    val platformClipboard = remember(context) {
-        context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? ClipboardManager
+    val cs = MaterialTheme.colorScheme
+    val resolvedColor = if (color != Color.Unspecified) color else cs.onSurface
+    val tint = cs.primary.fade(.28f)
+    val selectionTint = cs.primary.fade(.30f)
+    val annotated = remember(text, marks, tint) {
+        buildAnnotatedString {
+            append(text)
+            marks.mapNotNull { HighlightMark.resolve(text, it) }
+                .sortedBy { it.first }
+                .forEach { addStyle(SpanStyle(background = tint), it.first, it.last + 1) }
+        }
     }
-    val toolbar = remember(inner, view, clipboard, onSearch, onHighlight, onAddNote, platformClipboard) {
-        OslerTextToolbar(
-            view = view,
-            inner = inner,
-            readClipboard = { clipboard.getText()?.text.orEmpty() },
-            writeClipboard = { text -> clipboard.setText(androidx.compose.ui.text.AnnotatedString(text)) },
-            onSearch = onSearch,
-            onHighlight = onHighlight,
-            onAddNote = onAddNote,
-            platformClipboard = platformClipboard,
-        )
+
+    // The factory runs once; keep the live text and callbacks in a stable holder so recompositions
+    // never leave the platform view holding a stale lambda or stale highlight marks.
+    val handler = remember { SelectionHandler() }
+    handler.text = text
+    handler.marks = marks
+    handler.search = onSearch
+    handler.highlight = onHighlight
+    handler.style = style
+    handler.color = resolvedColor
+    handler.selectionTint = selectionTint
+    handler.maxLines = maxLines
+
+    // Leaving the screen (route change, card flip) must not leave the floating toolbar hanging
+    // over the next screen.
+    DisposableEffect(handler) {
+        onDispose {
+            handler.actionMode?.let { runCatching { it.finish() } }
+            handler.actionMode = null
+        }
     }
-    // Leaving the container (route change, screen pop) must not leave the floating action mode
-    // visible over the next screen.
-    DisposableEffect(toolbar) {
-        onDispose { toolbar.hide() }
-    }
-    val colors = TextSelectionColors(
-        handleColor = MaterialTheme.colorScheme.primary,
-        backgroundColor = MaterialTheme.colorScheme.primary.fade(0.30f),
+
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            SelectionAwareTextView(ctx).apply {
+                setTextIsSelectable(true)
+                onSelectionListener = { _, _ -> handler.actionMode?.invalidate() }
+                setCustomSelectionActionModeCallback(object : ActionMode.Callback {
+                    override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+                        handler.actionMode = mode
+                        // Android's standard Copy / Select all / Share are already in [menu]. Add
+                        // our actions to that same toolbar; never replace or re-invoke Copy.
+                        if (handler.search != null) menu.add(Menu.NONE, ID_SEARCH, 100, "Search")
+                        if (handler.highlight != null) menu.add(Menu.NONE, ID_HIGHLIGHT, 101, "Highlight")
+                        return true
+                    }
+
+                    override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean {
+                        val start = tvSelectionStart(this@apply).first
+                        val end = tvSelectionStart(this@apply).second
+                        menu.findItem(ID_HIGHLIGHT)?.title = if (isHighlighted(handler.text, handler.marks, start, end)) {
+                            "Remove highlight"
+                        } else {
+                            "Highlight"
+                        }
+                        return true
+                    }
+
+                    override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
+                        val (start, end) = tvSelectionStart(this@apply)
+                        if (start >= end) return false
+                        when (item.itemId) {
+                            ID_SEARCH -> handler.search?.invoke(handler.text.substring(start, end))
+                            ID_HIGHLIGHT -> handler.highlight?.invoke(start, end)
+                            else -> return false // Android handles Copy / Select all / Share.
+                        }
+                        mode.finish()
+                        return true
+                    }
+
+                    override fun onDestroyActionMode(mode: ActionMode) {
+                        handler.actionMode = null
+                    }
+                })
+            }
+        },
+        update = { tv ->
+            if (handler.lastAnnotated != annotated) {
+                tv.text = annotated.toSpanned()
+                handler.lastAnnotated = annotated
+            }
+            if (handler.lastMaxLines != handler.maxLines) {
+                tv.maxLines = handler.maxLines
+                tv.ellipsize = if (handler.maxLines == Int.MAX_VALUE) null else TextUtils.TruncateAt.END
+                handler.lastMaxLines = handler.maxLines
+            }
+            val s = handler.style
+            if (s.fontSize.isSpecified && handler.lastTextSize != s.fontSize.value) {
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, s.fontSize.value)
+                handler.lastTextSize = s.fontSize.value
+            }
+            if (handler.lastColor != handler.color) {
+                tv.setTextColor(handler.color.toArgb())
+                handler.lastColor = handler.color
+            }
+            val bold = (s.fontWeight?.weight ?: FontWeight.Normal.weight) >= FontWeight.Bold.weight
+            val italic = s.fontStyle == FontStyle.Italic
+            val family = s.fontFamily
+            val faceKey = Triple(family, bold, italic)
+            if (handler.lastFaceKey != faceKey) {
+                val tf = typefaceFor(tv.context, family, bold, italic)
+                if (tf != null) tv.typeface = tf
+                handler.lastFaceKey = faceKey
+            }
+            val gravity = when (s.textAlign) {
+                TextAlign.Center -> Gravity.CENTER
+                TextAlign.End, TextAlign.Right -> Gravity.END
+                else -> Gravity.START
+            }
+            if (handler.lastGravity != gravity) {
+                tv.gravity = gravity
+                handler.lastGravity = gravity
+            }
+            val spacing = if (s.lineHeight.isSpecified && s.fontSize.isSpecified && s.fontSize.value > 0f) {
+                s.lineHeight.value / s.fontSize.value
+            } else {
+                1.15f
+            }
+            if (handler.lastLineSpacing != spacing) {
+                tv.setLineSpacing(0f, spacing)
+                handler.lastLineSpacing = spacing
+            }
+            if (handler.lastSelectionTint != handler.selectionTint) {
+                tv.highlightColor = handler.selectionTint.toArgb()
+                handler.lastSelectionTint = handler.selectionTint
+            }
+        },
     )
-    CompositionLocalProvider(LocalTextToolbar provides toolbar, LocalTextSelectionColors provides colors) {
-        SelectionContainer(content = content)
+}
+
+private fun tvSelectionStart(tv: TextView): Pair<Int, Int> =
+    tv.selectionStart.coerceAtLeast(0) to tv.selectionEnd.coerceAtMost(tv.text?.length ?: 0)
+
+/** The exact selected range is already a saved highlight. */
+private fun isHighlighted(text: String, marks: Set<HighlightMark>, start: Int, end: Int): Boolean =
+    start < end && marks.any { HighlightMark.resolve(text, it)?.let { it.first == start && it.last + 1 == end } == true }
+
+/** Match Osler's bundled families so native selection text keeps the app's typography. */
+private fun typefaceFor(context: Context, family: FontFamily?, bold: Boolean, italic: Boolean): Typeface? {
+    fun font(res: Int) = runCatching { ResourcesCompat.getFont(context, res) }.getOrNull()
+    return when (family) {
+        Serif -> when {
+            bold -> font(R.font.merriweather_bold)
+            italic -> font(R.font.merriweather_italic)
+            else -> font(R.font.merriweather_regular)
+        }
+        Sans -> font(if (bold) R.font.inter_bold else R.font.inter_regular)
+        Figtree -> font(if (bold) R.font.figtree_semibold else R.font.figtree_regular)
+        Display -> font(R.font.bricolage_bold)
+        FontFamily.Serif -> Typeface.SERIF
+        FontFamily.SansSerif -> Typeface.SANS_SERIF
+        FontFamily.Monospace -> Typeface.MONOSPACE
+        else -> null
     }
 }
 
-private fun ClipData?.firstItemText(context: android.content.Context): String =
-    if (this != null && itemCount > 0) getItemAt(0).coerceToText(context).toString() else ""
+/** Stable holder for the live text, callbacks and ActionMode captured by the native view. */
+private class SelectionHandler {
+    var text: String = ""
+    var marks: Set<HighlightMark> = emptySet()
+    var search: ((String) -> Unit)? = null
+    var highlight: ((Int, Int) -> Unit)? = null
+    var style: TextStyle = TextStyle.Default
+    var color: Color = Color.Unspecified
+    var selectionTint: Color = Color.Unspecified
+    var maxLines: Int = Int.MAX_VALUE
+    var actionMode: ActionMode? = null
+    var lastAnnotated: AnnotatedString? = null
+    var lastMaxLines = -1
+    var lastTextSize = -1f
+    var lastColor: Color? = null
+    var lastFaceKey: Triple<FontFamily?, Boolean, Boolean>? = null
+    var lastGravity = -1
+    var lastLineSpacing = -1f
+    var lastSelectionTint: Color? = null
+}
 
-private class OslerTextToolbar(
-    private val view: View,
-    private val inner: TextToolbar,
-    private val readClipboard: () -> String,
-    private val writeClipboard: (String) -> Unit,
-    private val onSearch: ((String) -> Unit)?,
-    private val onHighlight: ((String) -> Unit)?,
-    private val onAddNote: ((String) -> Unit)?,
-    private val platformClipboard: ClipboardManager?,
-) : TextToolbar {
-    /** The floating ActionMode this toolbar started, so it can be finished on hide/destroy. */
-    private var actionMode: ActionMode? = null
+/** TextView that reports selection moves so the toolbar can refresh "Remove highlight". */
+private class SelectionAwareTextView(ctx: Context) : TextView(ctx) {
+    var onSelectionListener: ((Int, Int) -> Unit)? = null
 
-    override val status: TextToolbarStatus get() = inner.status
-    override fun hide() {
-        inner.hide()
-        finishActionMode()
-    }
-
-    override fun showMenu(
-        rect: Rect,
-        onCopyRequested: (() -> Unit)?,
-        onPasteRequested: (() -> Unit)?,
-        onCutRequested: (() -> Unit)?,
-        onSelectAllRequested: (() -> Unit)?,
-    ) {
-        fun captureSelection(): String {
-            // Remember the exact previous ClipData, copy the selection through, then restore it.
-            val cm = platformClipboard
-            val previous = cm?.primaryClip
-            val previousText = previous.firstItemText(view.context)
-            onCopyRequested?.invoke()
-            val selected = cm?.primaryClip.firstItemText(view.context)
-                .takeIf { it.isNotBlank() }
-                ?: readClipboard().ifBlank { previousText }
-            if (cm != null) {
-                view.post {
-                    runCatching {
-                        if (previous != null) {
-                            cm.setPrimaryClip(previous)
-                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                            cm.clearPrimaryClip()
-                        } else {
-                            cm.setPrimaryClip(ClipData.newPlainText("", ""))
-                        }
-                    }
-                }
-            }
-            return selected
-        }
-        val callback = object : ActionMode.Callback2() {
-            override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
-                onCopyRequested?.let { menu.add(Menu.NONE, ID_COPY, 0, android.R.string.copy) }
-                onSelectAllRequested?.let { menu.add(Menu.NONE, ID_SELECT_ALL, 1, android.R.string.selectAll) }
-                onSearch?.let { menu.add(Menu.NONE, ID_SEARCH, 2, "Search") }
-                onHighlight?.let { menu.add(Menu.NONE, ID_HIGHLIGHT, 3, "Highlight") }
-                onAddNote?.let { menu.add(Menu.NONE, ID_NOTE, 4, "Add note") }
-                onCutRequested?.let { menu.add(Menu.NONE, ID_CUT, 5, android.R.string.cut) }
-                onPasteRequested?.let { menu.add(Menu.NONE, ID_PASTE, 6, android.R.string.paste) }
-                return true
-            }
-            override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean = false
-            override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
-                val handled = when (item.itemId) {
-                    ID_COPY -> { onCopyRequested?.invoke(); true }
-                    ID_SELECT_ALL -> { onSelectAllRequested?.invoke(); true }
-                    ID_CUT -> { onCutRequested?.invoke(); true }
-                    ID_PASTE -> { onPasteRequested?.invoke(); true }
-                    ID_SEARCH -> { val t = captureSelection(); if (t.isNotBlank()) onSearch?.invoke(t); true }
-                    ID_HIGHLIGHT -> { val t = captureSelection(); if (t.isNotBlank()) onHighlight?.invoke(t); true }
-                    ID_NOTE -> { val t = captureSelection(); if (t.isNotBlank()) onAddNote?.invoke(t); true }
-                    else -> false
-                }
-                if (handled) mode.finish()
-                return handled
-            }
-            override fun onDestroyActionMode(mode: ActionMode) {
-                actionMode = null
-            }
-            override fun onGetContentRect(mode: ActionMode, view: View, outRect: android.graphics.Rect) {
-                outRect.set(rect.left.toInt(), rect.top.toInt(), rect.right.toInt(), rect.bottom.toInt())
-            }
-        }
-        val started = view.startActionMode(callback, ActionMode.TYPE_FLOATING)
-        if (started != null) actionMode = started
-    }
-
-    private fun finishActionMode() {
-        actionMode?.let { mode ->
-            actionMode = null
-            runCatching { mode.finish() }
-        }
-    }
-
-    private companion object {
-        const val ID_COPY = 1
-        const val ID_SELECT_ALL = 2
-        const val ID_SEARCH = 3
-        const val ID_HIGHLIGHT = 4
-        const val ID_NOTE = 5
-        const val ID_CUT = 6
-        const val ID_PASTE = 7
+    override fun onSelectionChanged(selStart: Int, selEnd: Int) {
+        super.onSelectionChanged(selStart, selEnd)
+        onSelectionListener?.invoke(selStart, selEnd)
     }
 }

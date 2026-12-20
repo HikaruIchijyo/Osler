@@ -168,8 +168,9 @@ fun DrugMonographScreen(folder: String, docId: Int, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         BackBar(m?.title?.takeIf { it.isNotBlank() } ?: "Monograph", onBack) {
             RoundIconButton(
-                if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                if (bookmarked) "Remove bookmark" else "Bookmark",
+                icon = Icons.Rounded.Bookmark,
+                desc = if (bookmarked) "Remove bookmark" else "Bookmark",
+                tint = if (bookmarked) cs.primary else cs.onSurfaceVariant,
                 onClick = {
                     bookmarked = !bookmarked
                     study.setBookmarked(folder, key, bookmarked)
@@ -256,11 +257,11 @@ fun DrugMonographScreen(folder: String, docId: Int, onBack: () -> Unit) {
                             HorizontalDivider(color = cs.outlineVariant.fade(0.45f))
                             Spacer(Modifier.height(8.dp))
                             val searchOpener = LocalSearchOpener.current
-                            OslerSelectionContainer(
-                                onSearch = { q -> searchOpener?.invoke(q) }
-                            ) {
-                                Text(section.body, style = readerBody(), color = cs.onSurface)
-                            }
+                            OslerSelectableText(
+                                text = section.body,
+                                style = readerBody(),
+                                onSearch = { q -> searchOpener?.invoke(q) },
+                            )
                         }
                     }
                 }

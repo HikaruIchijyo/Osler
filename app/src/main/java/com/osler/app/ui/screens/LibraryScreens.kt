@@ -476,7 +476,7 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
                 }
                 Spacer(Modifier.width(8.dp))
                 RoundIconButton(
-                    icon = if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                    icon = Icons.Rounded.Bookmark,
                     desc = if (bookmarked) "Remove bookmark" else "Bookmark",
                     tint = if (bookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     onClick = {
@@ -664,16 +664,15 @@ private fun HighlightableBody(
     if (editing) {
         HighlightableText(text, marks, true, style = readerBody(), onMarks = onMarks)
     } else {
-        OslerSelectionContainer(
+        OslerSelectableText(
+            text = text,
+            style = readerBody(),
+            marks = marks,
             onSearch = { q -> searchOpener?.invoke(q) },
-            onHighlight = { sel ->
-                val start = text.indexOf(sel).takeIf { it >= 0 } ?: return@OslerSelectionContainer
-                val end = (start + sel.length).coerceAtMost(text.length)
+            onHighlight = { start, end ->
                 onMarks(com.osler.app.data.toggleHighlight(marks, text, start, end))
             },
-        ) {
-            HighlightableText(text, marks, false, style = readerBody(), onMarks = onMarks)
-        }
+        )
     }
 }
 

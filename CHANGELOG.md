@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.4.4] — 2026-12-20
+
+### Fixed
+
+- **One bookmark icon, tinted by state.** Questions, articles, drugs and flashcards show a single bookmark icon in the accent colour when saved and the neutral tint when not; the two-icon swap is gone.
+- **Search and Highlight never touch the clipboard.** Long-form text now uses a native selectable TextView: its Search and Highlight actions read the exact selected range straight from the view, so no custom action copies anything. Only Android's built-in Copy writes to the clipboard. Using the exact offsets also highlights the occurrence you actually selected when a word is repeated.
+- **Swipe back returns to the tab you came from.** Opening Study or Clinical from More now keeps More in the history, so back lands on More instead of Home.
+
 ## [1.4.3] — 2026-12-20
 
 ### Fixed

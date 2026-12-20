@@ -67,8 +67,9 @@ fun FlashcardScreen(folder: String, onBack: () -> Unit) {
             if (cards.orEmpty().isNotEmpty()) {
                 val card = cards!![index.coerceIn(0, cards!!.lastIndex)]
                 RoundIconButton(
-                    if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                    if (bookmarked) "Remove bookmark" else "Bookmark card",
+                    icon = Icons.Rounded.Bookmark,
+                    desc = if (bookmarked) "Remove bookmark" else "Bookmark card",
+                    tint = if (bookmarked) cs.primary else cs.onSurfaceVariant,
                     onClick = {
                         bookmarked = !bookmarked
                         study.setBookmarked(folder, "card:${card.id}", bookmarked)
@@ -292,22 +293,29 @@ fun DueFlashcardsScreen(onBack: () -> Unit, onOpenQuestion: (String, Int) -> Uni
                     ) { back ->
                         Column(Modifier.fillMaxWidth()) {
                             Text(if (back) "ANSWER" else "QUESTION", style = MaterialTheme.typography.labelSmall, color = if (back) tones.green else tones.violet)
-                            OslerSelectionContainer {
-                                Text(q.stem, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
-                            }
+                            OslerSelectableText(
+                                text = q.stem,
+                                style = MaterialTheme.typography.titleLarge,
+                                modifier = Modifier.padding(top = 12.dp),
+                            )
                             if (back) {
                                 val correct = q.options.getOrNull(q.correctIndex).orEmpty()
                                 if (correct.isNotBlank()) {
                                     Text("Correct answer", Modifier.padding(top = 18.dp), style = MaterialTheme.typography.labelSmall, color = tones.green)
-                                    OslerSelectionContainer {
-                                        Text(correct, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyLarge, color = cs.onSurface)
-                                    }
+                                    OslerSelectableText(
+                                        text = correct,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        modifier = Modifier.padding(top = 6.dp),
+                                    )
                                 }
                                 if (q.explanation.isNotBlank()) {
                                     Text("Explanation", Modifier.padding(top = 18.dp), style = MaterialTheme.typography.labelSmall, color = tones.violet)
-                                    OslerSelectionContainer {
-                                        Text(q.explanation, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-                                    }
+                                    OslerSelectableText(
+                                        text = q.explanation,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.padding(top = 6.dp),
+                                        color = cs.onSurfaceVariant,
+                                    )
                                 }
                             }
                         }
