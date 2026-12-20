@@ -221,9 +221,11 @@ fun SearchScreen(
     val fullGroup = grouped.entries.firstOrNull { it.key == fullSource }
     if (fullSource.isNotBlank() && fullGroup != null) {
         val first = fullGroup.value.first()
-        val iconTone = first.kind.iconTone()
-        val icon = iconTone.first
-        val tone = iconTone.second
+        val (icon, tone) = when (first.kind) {
+            Hit.Kind.Article -> Icons.Rounded.MenuBook to Tone.Blue
+            Hit.Kind.Drug -> Icons.Rounded.Medication to Tone.Violet
+            Hit.Kind.Flashcard -> Icons.Rounded.Style to Tone.Amber
+        }
         Column(Modifier.fillMaxSize()) {
             BackBar(first.packTitle, onBack = { fullSource = "" })
             LazyColumn(
@@ -244,6 +246,7 @@ fun SearchScreen(
                     HitRow(
                         hit = hit,
                         query = query,
+                        key = "full-${hit.folder}-${hit.kind}-${hit.id}",
                         onClick = {
                             when (hit.kind) {
                                 Hit.Kind.Flashcard -> onOpenQuestion(hit.folder, hit.id, hit.title)

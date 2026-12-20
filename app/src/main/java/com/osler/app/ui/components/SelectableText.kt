@@ -36,7 +36,15 @@ fun OslerSelectionContainer(
     val inner = LocalTextToolbar.current
     val clipboard = LocalClipboardManager.current
     val toolbar = remember(inner, view, clipboard, onSearch, onHighlight, onAddNote) {
-        OslerTextToolbar(view, inner, { clipboard.getText()?.text.orEmpty() }, onSearch, onHighlight, onAddNote)
+        OslerTextToolbar(
+            view = view,
+            inner = inner,
+            readClipboard = { clipboard.getText()?.text.orEmpty() },
+            writeClipboard = { text -> clipboard.setText(androidx.compose.ui.text.AnnotatedString(text)) },
+            onSearch = onSearch,
+            onHighlight = onHighlight,
+            onAddNote = onAddNote,
+        )
     }
     val colors = TextSelectionColors(
         handleColor = MaterialTheme.colorScheme.primary,
