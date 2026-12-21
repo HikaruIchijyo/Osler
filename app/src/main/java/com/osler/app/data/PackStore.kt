@@ -340,10 +340,16 @@ class PackStore(context: Context) {
                             error("The pack contains an unsafe file path")
                         }
                         target.parentFile?.mkdirs()
+                        // ZIP-2: `entry.size` comes from the archive header and can lie (or be
+                        // -1 for streamed zips). Count the bytes actually read so the per-file
+                        // cap is enforced on real data, not on an attacker-controlled claim.
+                        var entryBytes = 0L
                         FileOutputStream(target).use { out ->
                             while (true) {
                                 val n = zin.read(buffer)
                                 if (n <= 0) break
+                                entryBytes += n
+                                if (entryBytes > maxEntryBytes) error("The pack contains a file that is too large")
                                 out.write(buffer, 0, n)
                                 bytes += n
                                 if (bytes > maxTotalBytes) error("The pack is too large to import")
