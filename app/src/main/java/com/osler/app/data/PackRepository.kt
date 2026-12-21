@@ -322,7 +322,7 @@ class PackRepository(context: Context) {
             val order = if ("section" in cols) "section, id" else "id"
             fun readToc(where: String, args: Array<String>?, orderBy: String = order): List<LibraryEntry> {
                 val items = mutableListOf<LibraryEntry>()
-                db.rawQuery("SELECT id, name, docId FROM \"$toc\" $where ORDER BY $orderBy", args).use { c ->
+                db.rawQuery("SELECT id, name, docId FROM ${ident(toc)} $where ORDER BY $orderBy", args).use { c ->
                     while (c.moveToNext()) {
                         val docId = if (c.isNull(2)) null else c.getInt(2).takeIf { it > 0 }
                         items += LibraryEntry(c.getInt(0), cleanHtml(c.getString(1)), docId, 0)
@@ -361,7 +361,7 @@ class PackRepository(context: Context) {
         }
         val docs = tableName(db, "Docs")
         if (docs != null) {
-            db.rawQuery("SELECT id, title FROM \"$docs\" ORDER BY title", null).use { c ->
+            db.rawQuery("SELECT id, title FROM ${ident(docs)} ORDER BY title", null).use { c ->
                 while (c.moveToNext()) out += LibraryEntry(c.getInt(0), cleanHtml(c.getString(1)), c.getInt(0), 0)
             }
             return@withDb out
@@ -369,7 +369,7 @@ class PackRepository(context: Context) {
         // Lexi-Drugs style: one `document` row per monograph.
         val document = tableName(db, "document")
         if (document != null) {
-            db.rawQuery("SELECT id, title FROM \"$document\" ORDER BY title", null).use { c ->
+            db.rawQuery("SELECT id, title FROM ${ident(document)} ORDER BY title", null).use { c ->
                 while (c.moveToNext()) out += LibraryEntry(c.getInt(0), cleanHtml(c.getString(1)), c.getInt(0), 0)
             }
             return@withDb out
@@ -377,7 +377,7 @@ class PackRepository(context: Context) {
         // VisualDX style: the browse list is the diagnosis list.
         val diagnoses = tableName(db, "Diagnoses")
         if (diagnoses != null) {
-            db.rawQuery("SELECT id, dName FROM \"$diagnoses\" ORDER BY dName", null).use { c ->
+            db.rawQuery("SELECT id, dName FROM ${ident(diagnoses)} ORDER BY dName", null).use { c ->
                 while (c.moveToNext()) out += LibraryEntry(c.getInt(0), cleanHtml(c.getString(1)), c.getInt(0), 0)
             }
         }
@@ -389,7 +389,7 @@ class PackRepository(context: Context) {
     fun libraryDoc(pack: PackInfo, docId: Int): LibraryDoc = withDbThrow(pack) { db ->
         val docs = tableName(db, "Docs")
         if (docs != null) {
-            db.rawQuery("SELECT id, title, doc FROM \"$docs\" WHERE id = CAST(? AS INTEGER)", arrayOf(docId.toString())).use { c ->
+            db.rawQuery("SELECT id, title, doc FROM ${ident(docs)} WHERE id = CAST(? AS INTEGER)", arrayOf(docId.toString())).use { c ->
                 if (c.moveToFirst()) {
                     val body = c.getString(2).orEmpty()
                     Log.d(PACK_LOG, "docs row $docId read: ${body.length} chars")
@@ -406,13 +406,13 @@ class PackRepository(context: Context) {
                 val hasName = "name" in cols
                 if (hasDocId) {
                     val row = db.rawQuery(
-                        "SELECT ${if (hasName) "name" else "''"}, docId FROM \"$toc\" WHERE id = CAST(? AS INTEGER) LIMIT 1",
+                        "SELECT ${if (hasName) "name" else "''"}, docId FROM ${ident(toc)} WHERE id = CAST(? AS INTEGER) LIMIT 1",
                         arrayOf(docId.toString()),
                     ).use { c -> if (c.moveToFirst()) (c.getString(0).orEmpty() to if (c.isNull(1)) null else c.getInt(1)) else null }
                     if (row != null) {
                         val (tocName, tocDocId) = row
                         if (tocDocId != null && tocDocId > 0) {
-                            db.rawQuery("SELECT id, title, doc FROM \"$docs\" WHERE id = CAST(? AS INTEGER)", arrayOf(tocDocId.toString())).use { c ->
+                            db.rawQuery("SELECT id, title, doc FROM ${ident(docs)} WHERE id = CAST(? AS INTEGER)", arrayOf(tocDocId.toString())).use { c ->
                                 if (c.moveToFirst()) {
                                     val body = c.getString(2).orEmpty()
                                     Log.i(PACK_LOG, "resolved TOC row $docId -> doc $tocDocId (${body.length} chars)")
@@ -423,7 +423,7 @@ class PackRepository(context: Context) {
                         // Last resort: match by title.
                         val name = tocName.trim()
                         if (name.isNotBlank()) {
-                            db.rawQuery("SELECT id, title, doc FROM \"$docs\" WHERE lower(title) = lower(?) LIMIT 1", arrayOf(name)).use { c ->
+                            db.rawQuery("SELECT id, title, doc FROM ${ident(docs)} WHERE lower(title) = lower(?) LIMIT 1", arrayOf(name)).use { c ->
                                 if (c.moveToFirst()) {
                                     val body = c.getString(2).orEmpty()
                                     Log.i(PACK_LOG, "resolved TOC row $docId by title -> doc ${c.getInt(0)}")
@@ -435,13 +435,13 @@ class PackRepository(context: Context) {
                 }
             }
 
-            val count = runCatching { db.rawQuery("SELECT COUNT(*) FROM \"$docs\"", null).use { c -> if (c.moveToFirst()) c.getInt(0) else -1 } }.getOrDefault(-1)
+            val count = runCatching { db.rawQuery("SELECT COUNT(*) FROM ${ident(docs)}", null).use { c -> if (c.moveToFirst()) c.getInt(0) else -1 } }.getOrDefault(-1)
             error("Article #$docId was not found in ${pack.title} ($count docs available).")
         }
         val document = tableName(db, "document")
         if (document != null) {
             var title = ""
-            db.rawQuery("SELECT title FROM \"$document\" WHERE id = CAST(? AS INTEGER)", arrayOf(docId.toString())).use { c ->
+            db.rawQuery("SELECT title FROM ${ident(document)} WHERE id = CAST(? AS INTEGER)", arrayOf(docId.toString())).use { c ->
                 if (c.moveToFirst()) title = cleanHtml(c.getString(0))
             }
             val field = tableName(db, "field")
@@ -450,7 +450,7 @@ class PackRepository(context: Context) {
                 val body = StringBuilder()
                 db.rawQuery(
                     """
-                    SELECT fieldtype_id, content FROM "$field"
+                    SELECT fieldtype_id, content FROM ${ident(field)}
                     WHERE document_id = ?
                     ORDER BY CASE WHEN fieldtype_id = 14 THEN 0 ELSE 1 END, id
                     """.trimIndent(),
@@ -474,7 +474,7 @@ class PackRepository(context: Context) {
         val diagnoses = tableName(db, "Diagnoses")
         if (diagnoses != null && tableName(db, "Documents") != null) {
             var title = ""
-            db.rawQuery("SELECT dName FROM \"$diagnoses\" WHERE id = ?", arrayOf(docId.toString())).use { c ->
+            db.rawQuery("SELECT dName FROM ${ident(diagnoses)} WHERE id = ?", arrayOf(docId.toString())).use { c ->
                 if (c.moveToFirst()) title = cleanHtml(c.getString(0))
             }
             val body = StringBuilder()
@@ -562,20 +562,20 @@ class PackRepository(context: Context) {
             val idCol = listOf("contentid", "docid", "document_id", "id").firstOrNull { it in cols }
             val bodyCol = listOf("content", "body").firstOrNull { it in cols }
             val select = listOf(
-                if (idCol == null) "rowid" else "\"$idCol\"",
-                if (textCol == null) "''" else "\"$textCol\"",
-                if (bodyCol == null) "''" else "substr(\"$bodyCol\", 1, 400)",
+                if (idCol == null) "rowid" else ident(idCol),
+                if (textCol == null) "''" else ident(textCol),
+                if (bodyCol == null) "''" else "substr(${ident(bodyCol)}, 1, 400)",
             ).joinToString(", ")
             val rows = mutableListOf<Triple<Int, String, String>>()
             if (isFtsTable(db, search) && textCol != null) {
                 runCatching {
-                    db.rawQuery("SELECT $select FROM \"$search\" WHERE \"$search\" MATCH ? LIMIT 60", arrayOf(ftsQuery(q))).use { c ->
+                    db.rawQuery("SELECT $select FROM ${ident(search)} WHERE ${ident(search)} MATCH ? LIMIT 60", arrayOf(ftsQuery(q))).use { c ->
                         while (c.moveToNext()) rows += Triple(c.getInt(0), c.getString(1).orEmpty(), c.getString(2).orEmpty())
                     }
                 }.onFailure { packW("Search MATCH failed", "table=$search: ${it.message}", it) }
             }
             if (rows.isEmpty() && textCol != null) {
-                db.rawQuery("SELECT $select FROM \"$search\" WHERE \"$textCol\" LIKE ? LIMIT 60", arrayOf("%$q%")).use { c ->
+                db.rawQuery("SELECT $select FROM ${ident(search)} WHERE ${ident(textCol)} LIKE ? LIMIT 60", arrayOf("%$q%")).use { c ->
                     while (c.moveToNext()) rows += Triple(c.getInt(0), c.getString(1).orEmpty(), c.getString(2).orEmpty())
                 }
             }
@@ -587,7 +587,7 @@ class PackRepository(context: Context) {
         if (tocFts != null && out.size < 60) {
             runCatching {
                 db.rawQuery(
-                    "SELECT t.id, t.name, t.docId FROM \"$tocFts\" f JOIN \"TOC\" t ON t.rowid = f.rowid WHERE \"$tocFts\" MATCH ? ORDER BY rank LIMIT 60",
+                    "SELECT t.id, t.name, t.docId FROM ${ident(tocFts)} f JOIN \"TOC\" t ON t.rowid = f.rowid WHERE ${ident(tocFts)} MATCH ? ORDER BY rank LIMIT 60",
                     arrayOf(ftsQuery(q)),
                 ).use { c ->
                     while (c.moveToNext() && out.size < 60) {
@@ -604,7 +604,7 @@ class PackRepository(context: Context) {
         if (docs != null && out.size < 60) {
             val room = 60 - out.size
             db.rawQuery(
-                "SELECT id, title, substr(doc, 1, 400) FROM \"$docs\" WHERE title LIKE ? OR doc LIKE ? ORDER BY title LIMIT $room",
+                "SELECT id, title, substr(doc, 1, 400) FROM ${ident(docs)} WHERE title LIKE ? OR doc LIKE ? ORDER BY title LIMIT $room",
                 arrayOf(like, like),
             ).use { c ->
                 while (c.moveToNext()) out.getOrPut(c.getInt(0)) { LibraryDoc(c.getInt(0), cleanHtml(c.getString(1)), cleanHtml(c.getString(2))) }
@@ -617,13 +617,13 @@ class PackRepository(context: Context) {
             val sql = if (field != null) {
                 """
                 SELECT d.id, d.title
-                FROM "$document" d
+                FROM ${ident(document)} d
                 WHERE d.title LIKE ?
-                   OR EXISTS (SELECT 1 FROM "$field" f WHERE f.document_id = d.id AND f.content LIKE ? LIMIT 1)
+                   OR EXISTS (SELECT 1 FROM ${ident(field)} f WHERE f.document_id = d.id AND f.content LIKE ? LIMIT 1)
                 ORDER BY d.title LIMIT 60
                 """.trimIndent()
             } else {
-                "SELECT id, title FROM \"$document\" WHERE title LIKE ? ORDER BY title LIMIT 60"
+                "SELECT id, title FROM ${ident(document)} WHERE title LIKE ? ORDER BY title LIMIT 60"
             }
             val args = if (field != null) arrayOf(like, like) else arrayOf(like)
             db.rawQuery(sql, args).use { c ->
@@ -633,7 +633,7 @@ class PackRepository(context: Context) {
         }
         val diagnoses = tableName(db, "Diagnoses")
         if (diagnoses != null) {
-            db.rawQuery("SELECT id, dName FROM \"$diagnoses\" WHERE dName LIKE ? ORDER BY dName LIMIT 60", arrayOf(like)).use { c ->
+            db.rawQuery("SELECT id, dName FROM ${ident(diagnoses)} WHERE dName LIKE ? ORDER BY dName LIMIT 60", arrayOf(like)).use { c ->
                 while (c.moveToNext()) out.getOrPut(c.getInt(0)) { LibraryDoc(c.getInt(0), cleanHtml(c.getString(1)), "") }
             }
         }
@@ -652,7 +652,7 @@ class PackRepository(context: Context) {
         db.rawQuery(
             """
             SELECT c.id, c.title, (SELECT COUNT(*) FROM "document" d WHERE d.chapter_id = c.id)
-            FROM "$chapter" c
+            FROM ${ident(chapter)} c
             ORDER BY 3 DESC, c.id
             """.trimIndent(),
             null,
@@ -671,9 +671,9 @@ class PackRepository(context: Context) {
         val out = mutableListOf<DrugEntry>()
         val letterArg = letter?.uppercaseChar()
         val sql = when {
-            letterArg == null -> "SELECT id, title, chapter_id FROM \"$document\" WHERE chapter_id = ? ORDER BY title COLLATE NOCASE"
-            letterArg == '#' -> "SELECT id, title, chapter_id FROM \"$document\" WHERE chapter_id = ? AND title NOT GLOB '[A-Za-z]*' ORDER BY title COLLATE NOCASE"
-            else -> "SELECT id, title, chapter_id FROM \"$document\" WHERE chapter_id = ? AND (title LIKE ? OR title LIKE ?) ORDER BY title COLLATE NOCASE"
+            letterArg == null -> "SELECT id, title, chapter_id FROM ${ident(document)} WHERE chapter_id = ? ORDER BY title COLLATE NOCASE"
+            letterArg == '#' -> "SELECT id, title, chapter_id FROM ${ident(document)} WHERE chapter_id = ? AND title NOT GLOB '[A-Za-z]*' ORDER BY title COLLATE NOCASE"
+            else -> "SELECT id, title, chapter_id FROM ${ident(document)} WHERE chapter_id = ? AND (title LIKE ? OR title LIKE ?) ORDER BY title COLLATE NOCASE"
         }
         val args = when {
             letterArg == null || letterArg == '#' -> arrayOf(chapterId.toString())
@@ -697,9 +697,9 @@ class PackRepository(context: Context) {
         if (indexItem != null && link != null) {
             val sql = """
                 SELECT DISTINCT d.id, d.title, d.chapter_id
-                FROM "$document" d
-                LEFT JOIN "$link" l ON l.document_id = d.id
-                LEFT JOIN "$indexItem" i ON i.id = l.indexitem_id
+                FROM ${ident(document)} d
+                LEFT JOIN ${ident(link)} l ON l.document_id = d.id
+                LEFT JOIN ${ident(indexItem)} i ON i.id = l.indexitem_id
                 WHERE d.title LIKE ? OR i.name LIKE ?
                 ORDER BY CASE WHEN d.title LIKE ? THEN 0 ELSE 1 END, d.title COLLATE NOCASE
                 LIMIT ?
@@ -709,7 +709,7 @@ class PackRepository(context: Context) {
             }
         } else {
             db.rawQuery(
-                "SELECT id, title, chapter_id FROM \"$document\" WHERE title LIKE ? ORDER BY CASE WHEN title LIKE ? THEN 0 ELSE 1 END, title COLLATE NOCASE LIMIT ?",
+                "SELECT id, title, chapter_id FROM ${ident(document)} WHERE title LIKE ? ORDER BY CASE WHEN title LIKE ? THEN 0 ELSE 1 END, title COLLATE NOCASE LIMIT ?",
                 arrayOf(like, prefix, limit.toString()),
             ).use { c ->
                 while (c.moveToNext()) out += DrugEntry(c.getInt(0), cleanHtml(c.getString(1)), c.getInt(2))
@@ -731,16 +731,16 @@ class PackRepository(context: Context) {
         val chapter = tableName(db, "chapter")
         if (chapter != null) {
             db.rawQuery(
-                "SELECT d.title, IFNULL(c.title, '') FROM \"$document\" d LEFT JOIN \"$chapter\" c ON c.id = d.chapter_id WHERE d.id = ? LIMIT 1",
+                "SELECT d.title, IFNULL(c.title, '') FROM ${ident(document)} d LEFT JOIN \"$chapter\" c ON c.id = d.chapter_id WHERE d.id = ? LIMIT 1",
                 arrayOf(docId.toString()),
             ).use { c -> if (c.moveToFirst()) { title = cleanHtml(c.getString(0)); chapterName = cleanHtml(c.getString(1)) } }
         } else {
-            db.rawQuery("SELECT title FROM \"$document\" WHERE id = ? LIMIT 1", arrayOf(docId.toString())).use { c ->
+            db.rawQuery("SELECT title FROM ${ident(document)} WHERE id = ? LIMIT 1", arrayOf(docId.toString())).use { c ->
                 if (c.moveToFirst()) title = cleanHtml(c.getString(0))
             }
         }
         val fields = mutableListOf<Pair<Int, String>>()
-        db.rawQuery("SELECT fieldtype_id, content FROM \"$field\" WHERE document_id = ? ORDER BY fieldtype_id", arrayOf(docId.toString())).use { c ->
+        db.rawQuery("SELECT fieldtype_id, content FROM ${ident(field)} WHERE document_id = ? ORDER BY fieldtype_id", arrayOf(docId.toString())).use { c ->
             while (c.moveToNext()) {
                 val content = c.getString(1).orEmpty()
                 if (content.isNotBlank()) fields += c.getInt(0) to content
@@ -848,6 +848,9 @@ class PackRepository(context: Context) {
         else -> ""
     }
 
+    /** Quote a SQLite identifier from an untrusted schema (table/column name). */
+    private fun ident(name: String): String = "\"" + name.replace("\u0000", "").replace("\"", "\"\"") + "\""
+
     private fun tableName(db: SQLiteDatabase, name: String): String? =
         db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table' AND lower(name) = lower(?) LIMIT 1", arrayOf(name))
             .use { if (it.moveToFirst()) it.getString(0) else null }
@@ -855,7 +858,7 @@ class PackRepository(context: Context) {
     private fun columns(db: SQLiteDatabase, table: String): List<String> {
         val out = mutableListOf<String>()
         runCatching {
-            db.rawQuery("PRAGMA table_info(\"$table\")", null).use { c ->
+            db.rawQuery("PRAGMA table_info(${ident(table)})", null).use { c ->
                 while (c.moveToNext()) c.getString(1)?.let { out += it }
             }
         }
