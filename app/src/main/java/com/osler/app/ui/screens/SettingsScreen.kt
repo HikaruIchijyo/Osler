@@ -622,7 +622,7 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            "Instructions (optional) — leave empty for the built-in default.",
+                            "Instructions (shown below). Edit to customize; the built-in safety rules always apply.",
                             Modifier.padding(top = 8.dp),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -631,30 +631,26 @@ fun SettingsScreen(
                             value = aiPromptDraft,
                             onValueChange = { aiPromptDraft = it.take(AiClient.MAX_PERSONA_CHARS) },
                             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                            minLines = 3,
-                            maxLines = 8,
+                            minLines = 4,
+                            maxLines = 10,
                             shape = MaterialTheme.shapes.large,
-                            placeholder = {
-                                Text(
-                                    "Leave empty to use the built-in default instructions",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            },
                         )
                         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             PillButton(
                                 "Save instructions",
                                 onClick = {
-                                    onChange(s.copy(aiSystemPrompt = aiPromptDraft))
+                                    val value = aiPromptDraft.trim().let { if (it == AiClient.DEFAULT_PERSONA) "" else it }
+                                    aiPromptDraft = value.ifBlank { AiClient.DEFAULT_PERSONA }
+                                    onChange(s.copy(aiSystemPrompt = value))
                                     toast.show("Instructions saved.")
                                 },
                                 Modifier.weight(1f),
                                 height = 46.dp,
                             )
                             PillButton(
-                                "Reset",
+                                "Reset to default",
                                 onClick = {
-                                    aiPromptDraft = ""
+                                    aiPromptDraft = AiClient.DEFAULT_PERSONA
                                     onChange(s.copy(aiSystemPrompt = ""))
                                     toast.show("Instructions reset to the built-in default.")
                                 },
@@ -662,7 +658,7 @@ fun SettingsScreen(
                                 height = 46.dp,
                                 filled = false,
                             )
-                        }
+                        )
                     }
                 }
                 "Model" -> item {

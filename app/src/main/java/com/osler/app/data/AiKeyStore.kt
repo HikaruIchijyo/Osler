@@ -67,13 +67,16 @@ class AiKeyStore(context: Context) {
     fun addKey(apiKey: String): Boolean {
         val trimmed = apiKey.trim()
         if (trimmed.length !in 8..256) return false
+        val current = ids()
+        if (current.any { loadKey(it) == trimmed }) return true
+        if (current.size >= 10) return false
         val encrypted = encrypt(trimmed) ?: return false
         val next = prefs.getInt(NEXT_ID, 1)
         val id = next.toString()
         prefs.edit()
             .putString(keyName(id, CIPHER), encrypted.first)
             .putString(keyName(id, IV), encrypted.second)
-            .putString(IDS, (ids() + id).joinToString(","))
+            .putString(IDS, (current + id).joinToString(","))
             .putInt(NEXT_ID, next + 1)
             .commit()
         AppLog.i("AI", "Stored API key on this device")

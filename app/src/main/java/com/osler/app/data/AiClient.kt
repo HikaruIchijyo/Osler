@@ -61,7 +61,7 @@ object AiClient {
     fun isValidModel(model: String): Boolean = MODEL_ID.matches(model)
 
     /** Default persona. Users may replace it in Settings; the security rules below always apply. */
-    private const val DEFAULT_PERSONA =
+    const val DEFAULT_PERSONA =
         "You are Osler's concise medical-exam study assistant. Answer only about the module text " +
             "provided. Be brief and accurate; use short bullets. If the text does not contain the " +
             "answer, say so plainly. Never diagnose the user. Tell them to verify clinical " +
@@ -191,7 +191,7 @@ object AiClient {
     private fun networkError(t: Throwable): Result.Err {
         AppLog.e("AI", "Gemini request failed", "reason=${t.javaClass.simpleName}")
         return when (t) {
-            is UnknownHostException -> Result.Err("You're offline. Connect to the internet and try again.", CODE_OFFLINE)
+            is UnknownHostException -> Result.Err("Can't reach Gemini (no network or DNS). Check your internet connection and try again.", CODE_OFFLINE)
             is SocketTimeoutException -> Result.Err("Gemini didn't respond in time. Try again.", CODE_TIMEOUT)
             else -> Result.Err("Couldn't reach Gemini. Check your connection and try again.", CODE_NETWORK)
         }
