@@ -30,12 +30,13 @@ object AiClient {
     const val DEFAULT_MODEL = "gemini-2.5-flash"
     const val MAX_PERSONA_CHARS = 1_200
 
+    // Query-param key matches the official REST format (and the working web client).
     private const val GENERATE_ENDPOINT =
-        "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent"
+        "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s"
     private const val MODELS_ENDPOINT =
-        "https://generativelanguage.googleapis.com/v1beta/models"
-    private const val CONNECT_TIMEOUT_MS = 10_000
-    private const val READ_TIMEOUT_MS = 20_000
+        "https://generativelanguage.googleapis.com/v1beta/models?key=%s"
+    private const val CONNECT_TIMEOUT_MS = 15_000
+    private const val READ_TIMEOUT_MS = 30_000
     private const val MAX_RESPONSE_BYTES = 256 * 1024
     private const val MAX_MODELS = 40
 
@@ -101,12 +102,13 @@ object AiClient {
      */
     fun fetchModels(apiKey: String): Result<List<String>> {
         if (apiKey.isBlank()) return Result.Err("Add your Gemini API key in Settings › AI first.")
+        val url = String.format(Locale.ROOT, MODELS_ENDPOINT, java.net.URLEncoder.encode(apiKey, "UTF-8"))
         repeat(2) { attempt ->
             var conn: HttpURLConnection? = null
             val r = try {
-                conn = open(MODELS_ENDPOINT, apiKey, "GET")
+                conn = open(url, apiKey, "GET")
                 val code = conn.responseCode
-                if (code !in 200..299) return httpError(code)
+                if (code !in 200..299) return httpError(code, conn)
                 val root = JSONObject(readCapped(conn.inputStream!!))
                 val models = root.optJSONArray("models") ?: JSONArray()
                 val out = LinkedHashSet<String>()
@@ -159,15 +161,16 @@ object AiClient {
         if (apiKey.isBlank()) return Result.Err("Add your Gemini API key in Settings › AI first.")
 
         val payload = buildPayload(context, q, history, persona)
+        val url = String.format(Locale.ROOT, GENERATE_ENDPOINT, model, java.net.URLEncoder.encode(apiKey, "UTF-8"))
         repeat(2) { attempt ->
             var conn: HttpURLConnection? = null
             val r = try {
-                conn = open(String.format(Locale.ROOT, GENERATE_ENDPOINT, model), apiKey, "POST")
+                conn = open(url, apiKey, "POST")
                 conn.outputStream.use { it.write(payload.toByteArray(StandardCharsets.UTF_8)) }
                 val code = conn.responseCode
                 if (code !in 200..299) {
                     AppLog.e("AI", "Gemini rejected request", "model=$model http=$code")
-                    return httpError(code)
+                    return httpError(code, conn)
                 }
                 parse(readCapped(conn.inputStream!!))
             } catch (t: Throwable) {
@@ -185,6 +188,7 @@ object AiClient {
     private fun open(url: String, apiKey: String, method: String): HttpURLConnection =
         (URL(url).openConnection() as HttpsURLConnection).apply {
             requestMethod = method
+            // Send key both as header and (in URL) query param for max compatibility.
             setRequestProperty("x-goog-api-key", apiKey)
             setRequestProperty("Accept", "application/json")
             setRequestProperty("User-Agent", "Osler-Android")
@@ -197,34 +201,45 @@ object AiClient {
             doOutput = method == "POST"
         }
 
-    private fun httpError(code: Int): Result.Err = Result.Err(
-        when (code) {
-            400, 401 -> "Google rejected the request. Check the API key and that the Gemini API is enabled for it."
-            403 -> "This key can't use Gemini, or its quota is spent. Check the key or add another one."
-            429 -> "This key has reached its quota. Add another key or try again later."
-            503 -> "Gemini is busy. Try again shortly."
-            in 500..599 -> "Gemini is temporarily unavailable. Try again shortly."
-            else -> "The AI request failed (HTTP $code)."
-        },
-        code,
-    )
+    private fun httpError(code: Int, conn: HttpURLConnection? = null): Result.Err {
+        val body = try {
+            val s = conn?.errorStream
+            s?.let { readCapped(it).take(400) }.orEmpty()
+        } catch (_: Throwable) { "" }
+        val serverMsg = try {
+            val err = JSONObject(body).optJSONObject("error")
+            err?.optString("message")?.take(180)?.trim().orEmpty()
+        } catch (_: Throwable) { "" }
+        val hint = serverMsg.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+        val msg = when (code) {
+            400 -> "Google rejected the request. Check the API key/model$hint"
+            401 -> "Gemini rejected the API key$hint"
+            403 -> "This key can't use Gemini, or its quota is spent$hint"
+            404 -> "Gemini model not found. Pick a different model$hint"
+            429 -> "This key has reached its quota. Add another key or try again later$hint"
+            503 -> "Gemini is busy. Try again shortly$hint"
+            in 500..599 -> "Gemini is temporarily unavailable. Try again shortly$hint"
+            else -> "The AI request failed (HTTP $code)$hint"
+        }
+        return Result.Err(msg, code)
+    }
 
     private fun networkError(t: Throwable): Result.Err {
         val detail = t.message?.take(120)?.let { " ($it)" }.orEmpty()
         AppLog.e("AI", "Gemini request failed", "reason=${t.javaClass.simpleName}$detail")
         return when (t) {
             is UnknownHostException -> Result.Err(
-                "Can't reach Gemini (DNS lookup failed). Check your internet, Private DNS/VPN, or ad blocker, then try again.",
+                "Can't reach Gemini (DNS failed for generativelanguage.googleapis.com). Disable Private DNS/VPN/ad-blocker, or switch network, then try again.$detail",
                 CODE_OFFLINE,
             )
-            is SocketTimeoutException -> Result.Err("Gemini didn't respond in time. Try again.", CODE_TIMEOUT)
-            is SSLException -> Result.Err("Secure connection to Gemini failed. Check your network/VPN and try again.", CODE_NETWORK)
+            is SocketTimeoutException -> Result.Err("Gemini didn't respond in time. Try again.$detail", CODE_TIMEOUT)
+            is SSLException -> Result.Err("Secure connection to Gemini failed. Check network/VPN/date-time and try again.$detail", CODE_NETWORK)
             is ConnectException, is NoRouteToHostException -> Result.Err(
-                "Couldn't connect to Gemini. Check your connection, VPN, or firewall and try again.",
+                "Couldn't connect to Gemini. Check connection/VPN/firewall and try again.$detail",
                 CODE_NETWORK,
             )
-            is IOException -> Result.Err("Couldn't reach Gemini. Check your connection and try again.", CODE_NETWORK)
-            else -> Result.Err("Couldn't reach Gemini. Check your connection and try again.", CODE_NETWORK)
+            is IOException -> Result.Err("Couldn't reach Gemini. Check connection and try again.$detail", CODE_NETWORK)
+            else -> Result.Err("Couldn't reach Gemini. Try again.$detail", CODE_NETWORK)
         }
     }
 

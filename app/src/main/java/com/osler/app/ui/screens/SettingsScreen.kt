@@ -75,6 +75,7 @@ private val BankStyleLabels = listOf("Clinical", "Compact", "Focus")
 private val ReaderSizeLabels = listOf("Standard", "Large", "Largest")
 private val IconStyleLabels = listOf("Rounded", "Outlined", "Filled", "Sharp", "Lucide", "Line", "Glyph")
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     s: AppSettings,
@@ -107,12 +108,6 @@ fun SettingsScreen(
     var aiModelStatus by remember { mutableStateOf<String?>(null) }
     var aiFetchingModels by remember { mutableStateOf(false) }
     val aiPrompts = remember(s.aiPromptsJson, s.aiSystemPrompt) { com.osler.app.data.AiPrompts.list(s) }
-    var aiPromptEditingId by remember { mutableStateOf(s.aiActivePromptId.ifBlank { com.osler.app.data.AiPrompts.DEFAULT_ID }) }
-    val aiEditingPrompt = aiPrompts.firstOrNull { it.id == aiPromptEditingId }
-        ?: aiPrompts.firstOrNull { it.id == s.aiActivePromptId }
-        ?: aiPrompts.first()
-    var aiPromptNameDraft by remember(aiEditingPrompt.id) { mutableStateOf(aiEditingPrompt.name) }
-    var aiPromptTextDraft by remember(aiEditingPrompt.id) { mutableStateOf(aiEditingPrompt.text) }
 
     fun refreshAiKeys() {
         aiKeys = aiKeyStore.listKeys()
@@ -609,6 +604,12 @@ fun SettingsScreen(
             }
             when (aiSelected) {
                 "Assistant" -> item {
+                    var promptSheetId by remember { mutableStateOf<String?>(null) }
+                    var promptSheetMode by remember { mutableStateOf("pick") } // pick | view | edit
+                    val sheetPrompt = aiPrompts.firstOrNull { it.id == promptSheetId }
+                    var sheetName by remember(promptSheetId, promptSheetMode) { mutableStateOf(sheetPrompt?.name.orEmpty()) }
+                    var sheetText by remember(promptSheetId, promptSheetMode) { mutableStateOf(sheetPrompt?.text.orEmpty()) }
+
                     HairlineCard {
                         SectionLabel("AI assistant (beta)")
                         SwitchRow("Use Gemini assistant", s.aiConsent) { onChange(s.copy(aiConsent = it)) }
@@ -626,37 +627,32 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
 
+                    HairlineCard {
                         SectionLabel("Instructions / prompts")
                         Text(
-                            "Pick the active prompt, or create your own. The built-in safety rules always apply.",
+                            "Tap a prompt to view, edit, or select it. The built-in safety rules always apply.",
                             Modifier.padding(top = 4.dp),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             aiPrompts.forEach { p ->
                                 val active = s.aiActivePromptId == p.id
-                                val editing = aiEditingPrompt.id == p.id
-                                HairlineCard(
-                                    onClick = {
-                                        aiPromptEditingId = p.id
-                                    },
-                                ) {
-                                    Row(Modifier, Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                                        Column(Modifier.weight(1f)) {
+                                HairlineCard(onClick = { promptSheetId = p.id; promptSheetMode = "pick" }) {
+                                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f).padding(end = 10.dp)) {
                                             Text(
                                                 p.name,
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                color = if (editing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                             )
-                                            if (active) {
-                                                Text(
-                                                    "Active",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                )
-                                            }
+                                            Text(
+                                                if (active) "Active prompt" else "Tap to view / edit / select",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
                                         }
                                         if (active) {
                                             Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
@@ -665,102 +661,114 @@ fun SettingsScreen(
                                 }
                             }
                         }
+                        PillButton(
+                            "New prompt",
+                            onClick = {
+                                val fresh = com.osler.app.data.AiPrompts.newPrompt()
+                                val updated = com.osler.app.data.AiPrompts.upsert(s, fresh)
+                                onChange(updated)
+                                promptSheetId = fresh.id
+                                promptSheetMode = "edit"
+                                toast.show("New prompt added.")
+                            },
+                            modifier = Modifier.padding(top = 10.dp),
+                            height = 46.dp,
+                            filled = false,
+                        )
+                    }
 
-                        Text(
-                            "Name",
-                            Modifier.padding(top = 12.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        OutlinedTextField(
-                            value = aiPromptNameDraft,
-                            onValueChange = { aiPromptNameDraft = it.take(com.osler.app.data.AiPrompts.MAX_NAME) },
-                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                            singleLine = true,
-                            shape = MaterialTheme.shapes.large,
-                            placeholder = { Text("Prompt name", style = MaterialTheme.typography.bodyMedium) },
-                        )
-                        Text(
-                            "Instructions",
-                            Modifier.padding(top = 10.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        OutlinedTextField(
-                            value = aiPromptTextDraft,
-                            onValueChange = { aiPromptTextDraft = it.take(AiClient.MAX_PERSONA_CHARS) },
-                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                            minLines = 5,
-                            maxLines = 12,
-                            shape = MaterialTheme.shapes.large,
-                        )
-                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            PillButton(
-                                "Save",
-                                onClick = {
-                                    val updated = com.osler.app.data.AiPrompts.upsert(
-                                        s,
-                                        aiEditingPrompt.copy(name = aiPromptNameDraft, text = aiPromptTextDraft),
-                                    ).copy(aiActivePromptId = aiEditingPrompt.id)
-                                    onChange(updated)
-                                    toast.show("Prompt saved and selected.")
-                                },
-                                Modifier.weight(1f),
-                                height = 46.dp,
-                            )
-                            PillButton(
-                                "New",
-                                onClick = {
-                                    val fresh = com.osler.app.data.AiPrompts.newPrompt()
-                                    val updated = com.osler.app.data.AiPrompts.upsert(s, fresh)
-                                    onChange(updated)
-                                    aiPromptEditingId = fresh.id
-                                    toast.show("New prompt added.")
-                                },
-                                Modifier.weight(1f),
-                                height = 46.dp,
-                                filled = false,
-                            )
-                        }
-                        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            PillButton(
-                                "Use selected",
-                                onClick = {
-                                    onChange(s.copy(aiActivePromptId = aiEditingPrompt.id))
-                                    toast.show("Active prompt: ${aiEditingPrompt.name}.")
-                                },
-                                Modifier.weight(1f),
-                                height = 46.dp,
-                                filled = false,
-                            )
-                            if (aiEditingPrompt.id == com.osler.app.data.AiPrompts.DEFAULT_ID) {
-                                PillButton(
-                                    "Reset default",
-                                    onClick = {
-                                        val updated = com.osler.app.data.AiPrompts.resetDefault(s)
-                                        onChange(updated)
-                                        aiPromptEditingId = com.osler.app.data.AiPrompts.DEFAULT_ID
-                                        aiPromptNameDraft = com.osler.app.data.AiPrompts.DEFAULT_NAME
-                                        aiPromptTextDraft = AiClient.DEFAULT_PERSONA
-                                        toast.show("Default prompt restored.")
-                                    },
-                                    Modifier.weight(1f),
-                                    height = 46.dp,
-                                    filled = false,
-                                )
-                            } else {
-                                PillButton(
-                                    "Delete",
-                                    onClick = {
-                                        val updated = com.osler.app.data.AiPrompts.delete(s, aiEditingPrompt.id)
-                                        onChange(updated)
-                                        aiPromptEditingId = updated.aiActivePromptId
-                                        toast.show("Prompt deleted.")
-                                    },
-                                    Modifier.weight(1f),
-                                    height = 46.dp,
-                                    filled = false,
-                                )
+                    if (sheetPrompt != null) {
+                        androidx.compose.material3.ModalBottomSheet(
+                            onDismissRequest = { promptSheetId = null },
+                        ) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(sheetPrompt.name, style = MaterialTheme.typography.titleMedium)
+                                if (promptSheetMode == "pick") {
+                                    Text(
+                                        "Choose an action for this prompt.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        PillButton("View", onClick = { promptSheetMode = "view" }, Modifier.weight(1f), height = 46.dp)
+                                        PillButton("Edit", onClick = {
+                                            promptSheetMode = "edit"; sheetName = sheetPrompt.name; sheetText = sheetPrompt.text
+                                        }, Modifier.weight(1f), height = 46.dp, filled = false)
+                                    }
+                                    PillButton("Select", onClick = {
+                                        onChange(s.copy(aiActivePromptId = sheetPrompt.id))
+                                        promptSheetId = null
+                                        toast.show("Active prompt: ${sheetPrompt.name}.")
+                                    }, Modifier.fillMaxWidth(), height = 46.dp, filled = false)
+                                } else if (promptSheetMode == "edit") {
+                                    OutlinedTextField(
+                                        value = sheetName,
+                                        onValueChange = { sheetName = it.take(com.osler.app.data.AiPrompts.MAX_NAME) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        singleLine = true,
+                                        shape = MaterialTheme.shapes.large,
+                                        label = { Text("Name") },
+                                    )
+                                    OutlinedTextField(
+                                        value = sheetText,
+                                        onValueChange = { sheetText = it.take(AiClient.MAX_PERSONA_CHARS) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        minLines = 6,
+                                        maxLines = 14,
+                                        shape = MaterialTheme.shapes.large,
+                                        label = { Text("Instructions") },
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        PillButton("Save", onClick = {
+                                            val updated = com.osler.app.data.AiPrompts.upsert(
+                                                s, sheetPrompt.copy(name = sheetName, text = sheetText),
+                                            ).copy(aiActivePromptId = sheetPrompt.id)
+                                            onChange(updated)
+                                            promptSheetId = null
+                                            toast.show("Prompt saved and selected.")
+                                        }, Modifier.weight(1f), height = 46.dp)
+                                        PillButton("Cancel", onClick = { promptSheetMode = "pick" }, Modifier.weight(1f), height = 46.dp, filled = false)
+                                    }
+                                } else {
+                                    HairlineCard {
+                                        Text(
+                                            sheetPrompt.text,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        PillButton("Select", onClick = {
+                                            onChange(s.copy(aiActivePromptId = sheetPrompt.id))
+                                            promptSheetId = null
+                                            toast.show("Active prompt: ${sheetPrompt.name}.")
+                                        }, Modifier.weight(1f), height = 46.dp)
+                                        PillButton("Edit", onClick = {
+                                            promptSheetMode = "edit"; sheetName = sheetPrompt.name; sheetText = sheetPrompt.text
+                                        }, Modifier.weight(1f), height = 46.dp, filled = false)
+                                    }
+                                }
+                                if (promptSheetMode != "edit") {
+                                    if (sheetPrompt.id == com.osler.app.data.AiPrompts.DEFAULT_ID) {
+                                        PillButton("Reset default", onClick = {
+                                            val updated = com.osler.app.data.AiPrompts.resetDefault(s)
+                                            onChange(updated)
+                                            promptSheetId = com.osler.app.data.AiPrompts.DEFAULT_ID
+                                            promptSheetMode = "pick"
+                                            toast.show("Default prompt restored.")
+                                        }, Modifier.fillMaxWidth(), height = 46.dp, filled = false)
+                                    } else {
+                                        PillButton("Delete", onClick = {
+                                            val updated = com.osler.app.data.AiPrompts.delete(s, sheetPrompt.id)
+                                            onChange(updated)
+                                            promptSheetId = null
+                                            toast.show("Prompt deleted.")
+                                        }, Modifier.fillMaxWidth(), height = 46.dp, filled = false)
+                                    }
+                                }
                             }
                         }
                     }
