@@ -665,7 +665,7 @@ fun SettingsScreen(
                         }
                     }
                 }
-                1 -> item {
+                "Model" -> item {
                     HairlineCard {
                         SectionLabel("Model")
                         Text(
