@@ -74,10 +74,23 @@ class PackStore(context: Context) {
     fun installedPacks(): List<PackInfo> {
         val found = mutableListOf<PackInfo>()
         if (!root.isDirectory) return found
+        cleanupStaleTemps()
         root.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") }?.forEach { dir ->
             parse(dir)?.let { found += it }
         }
         return found.sortedBy { it.title.lowercase(Locale.ROOT) }
+    }
+
+    /** Removes abandoned temp dirs left by a crashed/killed import. Never touches real packs. */
+    private fun cleanupStaleTemps(maxAgeMs: Long = 60 * 60 * 1000L) {
+        val now = System.currentTimeMillis()
+        root.listFiles()?.forEach { f ->
+            val name = f.name
+            val stale = name.startsWith(".incoming-") || name.startsWith(".backup-tmp-")
+            if (stale && f.isDirectory && now - f.lastModified() > maxAgeMs) {
+                runCatching { f.deleteRecursively() }
+            }
+        }
     }
 
     fun find(folderName: String): PackInfo? = installedPacks().firstOrNull { it.folderName == folderName }
@@ -117,6 +130,7 @@ class PackStore(context: Context) {
         val manifest = File(dir, "manifest.json")
         if (!manifest.isFile) return null
         return runCatching {
+            if (manifest.length() > 2L * 1024 * 1024) return null
             val obj = json.parseToJsonElement(manifest.readText()).jsonObject
             fun str(vararg keys: String): String? = keys.firstNotNullOfOrNull { key ->
                 obj[key]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
@@ -330,7 +344,11 @@ class PackStore(context: Context) {
             ZipInputStream(BufferedInputStream(input, 1 shl 16)).use { zin ->
                 var entry = zin.nextEntry
                 while (entry != null) {
-                    val name = entry.name.replace('\\', '/')
+                    val rawName = entry.name.orEmpty()
+                    if ('\u0000' in rawName || rawName.startsWith("/") || rawName.startsWith("\\" ) || Regex("^[A-Za-z]:").containsMatchIn(rawName)) {
+                        error("The pack contains an unsafe file path")
+                    }
+                    val name = rawName.replace('\\', '/')
                     val parts = name.split('/').filter { it.isNotEmpty() && it != "." && it != ".." }
                     if (!entry.isDirectory && parts.isNotEmpty()) {
                         if (count >= maxEntries) error("The pack contains too many files")
@@ -354,6 +372,10 @@ class PackStore(context: Context) {
                                 bytes += n
                                 if (bytes > maxTotalBytes) error("The pack is too large to import")
                             }
+                        }
+                        val compressed = entry.compressedSize
+                        if (compressed > 0 && entryBytes > compressed * 200L) {
+                            error("The pack's compression ratio is unsafe")
                         }
                         count++
                         if (count == 1 || count % 100 == 0) {
@@ -541,14 +563,27 @@ class PackStore(context: Context) {
         if (needsDb) {
             val stagedDb = stagedDatabaseFile(draft, source)
                 ?: error("The pack is missing its database file")
+            // Remove shipped WAL/SHM sidecars before validation so we can open read-only and
+            // don't trust untrusted sidecar files.
+            val srcRoot = runCatching { source.canonicalPath }.getOrNull()
+            fun deleteSidecar(suffix: String) {
+                val f = File(stagedDb.path + suffix)
+                val p = runCatching { f.canonicalPath }.getOrNull() ?: return
+                if (srcRoot != null && p.startsWith(srcRoot + File.separator)) runCatching { if (f.exists()) f.delete() }
+            }
+            deleteSidecar("-wal")
+            deleteSidecar("-shm")
             // ZIP-5: proving a file exists is not enough. A truncated or non-SQLite file must be
             // rejected here, before an old working install is backed up and replaced — otherwise
             // a bad pack silently destroys a good one and its backup is deleted as "successful".
-            // Open read-write so a shipped WAL can be read (read-only WAL needs a writable -shm);
-            // this is the staging copy, so a journal file created here is harmless.
             val readable = runCatching {
-                SQLiteDatabase.openDatabase(stagedDb.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+                SQLiteDatabase.openDatabase(stagedDb.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
                     db.rawQuery("SELECT count(*) FROM sqlite_master", null).use { it.moveToFirst() }
+                    // Bounded integrity check: read first row only (full check can be slow on big DBs).
+                    db.rawQuery("PRAGMA quick_check(1)", null).use { c ->
+                        val ok = c.moveToFirst() && c.getString(0).equals("ok", ignoreCase = true)
+                        if (!ok) error("integrity")
+                    }
                 }
                 true
             }.getOrDefault(false)
@@ -652,7 +687,11 @@ class PackStore(context: Context) {
     }
 
     private fun sanitize(raw: String): String =
-        raw.trim().replace(Regex("[^A-Za-z0-9._-]"), "_").trim('.', '_').take(64)
+        raw.trim()
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .replace(Regex("\.{2,}"), "_")
+            .trim('.', '_')
+            .take(64)
 
     /** True when a zip looks like an Osler pack, used for a quick pre-check before reading. */
     fun looksLikePack(fileName: String): Boolean =
