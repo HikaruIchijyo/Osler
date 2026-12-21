@@ -362,7 +362,7 @@ private object ReaderCache {
 
 /** One article, with a bookmark and a private note. */
 @Composable
-fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
+fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit, onAskAi: () -> Unit = {}) {
     val context = LocalContext.current
     val settingsStore = remember { SettingsStore(context) }
     val settings by settingsStore.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
@@ -474,6 +474,14 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
                                 marking = !marking
                             }
                         },
+                    )
+                }
+                if (settings.aiConsent) {
+                    Spacer(Modifier.width(8.dp))
+                    RoundIconButton(
+                        icon = Icons.Rounded.AutoAwesome,
+                        desc = "Ask AI about this article",
+                        onClick = onAskAi,
                     )
                 }
                 Spacer(Modifier.width(8.dp))

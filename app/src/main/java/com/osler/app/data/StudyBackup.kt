@@ -63,7 +63,9 @@ object StudyBackup {
             put("examPlansJson", settings.examPlansJson.take(20000))
             put("activeExamPlanId", settings.activeExamPlanId.take(120))
             // debugLogging is intentionally device-local: a shared backup must not re-enable
-            // verbose logcat output on another phone.
+            // verbose logcat output on another phone. The AI settings and API key are too:
+            // restoring a file from someone else must never switch on their cloud assistant
+            // or import a credential.
         })
 
         val folders = linkedSetOf<String>()
@@ -152,6 +154,8 @@ object StudyBackup {
             examPlansJson = s.optString("examPlansJson", current.examPlansJson).take(20000).ifBlank { current.examPlansJson },
             activeExamPlanId = s.optString("activeExamPlanId", current.activeExamPlanId).take(120),
             debugLogging = false,
+            aiConsent = false,
+            aiModel = com.osler.app.data.AiClient.DEFAULT_MODEL,
         )
     }
 

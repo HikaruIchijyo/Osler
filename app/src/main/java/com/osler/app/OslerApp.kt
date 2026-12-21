@@ -97,6 +97,7 @@ private object Routes {
     const val Logs = "logs"
     const val Qotd = "qotd"
     const val QotdReport = "qotd-report"
+    const val AiChat = "aichat/{folder}?qid={qid}&docId={docId}"
 }
 
 @Composable
@@ -285,7 +286,9 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                     composable(Routes.Reader) { entry ->
                         val folder = entry.arguments?.getString("folder").orEmpty()
                         val docId = entry.arguments?.getString("docId")?.toIntOrNull() ?: 0
-                        ReaderScreen(folder, docId) { nav.popBackStack() }
+                        ReaderScreen(folder, docId, { nav.popBackStack() }) {
+                            nav.navigate("aichat/$folder?docId=$docId")
+                        }
                     }
                     composable(Routes.Drugs) { entry ->
                         val folder = entry.arguments?.getString("folder").orEmpty()
@@ -437,6 +440,19 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                                 }
                             },
                             onOpenQuestion = { folder, id, title -> startReview(folder, listOf(id), title) },
+                            onAskAi = { id -> nav.navigate("aichat/${quiz.folder}?qid=$id") },
+                        )
+                    }
+                    composable(Routes.AiChat) { entry ->
+                        val folder = entry.arguments?.getString("folder").orEmpty()
+                        val qid = entry.arguments?.getString("qid")?.toIntOrNull()
+                        val docId = entry.arguments?.getString("docId")?.toIntOrNull()
+                        AiChatScreen(
+                            folder = folder,
+                            qid = qid,
+                            docId = docId,
+                            onBack = { nav.popBackStack() },
+                            onOpenSettings = { nav.navigate(Routes.Settings) },
                         )
                     }
                     composable(Routes.Results) {

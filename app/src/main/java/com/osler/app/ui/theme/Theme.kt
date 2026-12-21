@@ -73,6 +73,10 @@ data class AppSettings(
     val activeExamPlanId: String = "",
     /** In-app diagnostics. Debug entries are recorded only when enabled. */
     val debugLogging: Boolean = false,
+    /** AI assistant (beta). Off by default; when on, module text may be sent to Google Gemini. */
+    val aiConsent: Boolean = false,
+    /** Gemini model used by the AI assistant. The API key itself never lives in AppSettings. */
+    val aiModel: String = "gemini-2.5-flash",
 )
 
 @Immutable

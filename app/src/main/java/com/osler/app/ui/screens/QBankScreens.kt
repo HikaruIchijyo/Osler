@@ -151,7 +151,7 @@ class QuizSession {
 
 /** Question screen (secondary, no dock). Renders a real question from the installed pack. */
 @Composable
-fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Unit, onOpenQuestion: (String, Int, String) -> Unit = { _, _, _ -> }) {
+fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Unit, onOpenQuestion: (String, Int, String) -> Unit = { _, _, _ -> }, onAskAi: (Int) -> Unit = {}) {
     val context = LocalContext.current
     val progress = remember { ProgressStore(context) }
     val settingsStore = remember { SettingsStore(context) }
@@ -279,6 +279,9 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                         )
                     }
                     if (!focus) ToolChip(Icons.Rounded.EditNote, "Note", editingNote) { editingNote = !editingNote }
+                    if (settings.aiConsent && question.id > 0) {
+                        ToolChip(Icons.Rounded.AutoAwesome, "Ask AI", false) { onAskAi(question.id) }
+                    }
                 }
                 HighlightableStem(
                     question.stem, marks, marking,

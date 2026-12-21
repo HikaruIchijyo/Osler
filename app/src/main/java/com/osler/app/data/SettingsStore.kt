@@ -54,6 +54,8 @@ class SettingsStore(context: Context) {
         val examPlansJson = stringPreferencesKey("exam_plans_json")
         val activeExamPlanId = stringPreferencesKey("active_exam_plan_id")
         val debugLogging = booleanPreferencesKey("debug_logging")
+        val aiConsent = booleanPreferencesKey("ai_consent")
+        val aiModel = stringPreferencesKey("ai_model")
     }
 
     val settings: Flow<AppSettings> = app.settingsDataStore.data
@@ -92,6 +94,8 @@ class SettingsStore(context: Context) {
                 examPlansJson = p[Keys.examPlansJson] ?: "[]",
                 activeExamPlanId = p[Keys.activeExamPlanId] ?: "",
                 debugLogging = p[Keys.debugLogging] ?: false,
+                aiConsent = p[Keys.aiConsent] ?: false,
+                aiModel = p[Keys.aiModel] ?: "gemini-2.5-flash",
             )
         }
 
@@ -129,6 +133,8 @@ class SettingsStore(context: Context) {
             p[Keys.examPlansJson] = settings.examPlansJson
             p[Keys.activeExamPlanId] = settings.activeExamPlanId
             p[Keys.debugLogging] = settings.debugLogging
+            p[Keys.aiConsent] = settings.aiConsent
+            p[Keys.aiModel] = settings.aiModel
         }
     }
 }

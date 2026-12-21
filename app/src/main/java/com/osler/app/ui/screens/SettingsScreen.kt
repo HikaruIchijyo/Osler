@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -31,10 +32,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.osler.app.UpdateUiState
+import com.osler.app.data.AiClient
+import com.osler.app.data.AiKeyStore
 import com.osler.app.data.FontStore
 import com.osler.app.data.StudyBackup
 import com.osler.app.data.Tone
@@ -89,6 +95,10 @@ fun SettingsScreen(
     var pendingRestore by remember { mutableStateOf<Pair<JSONObject, Int>?>(null) }
     var fonts by remember { mutableStateOf(FontStore.list(context)) }
     var fontStatus by remember { mutableStateOf<String?>(null) }
+    val aiKeyStore = remember { AiKeyStore(context) }
+    var aiHasKey by remember { mutableStateOf(aiKeyStore.hasKey()) }
+    var aiKeyInput by remember { mutableStateOf("") }
+    var aiKeyError by remember { mutableStateOf<String?>(null) }
 
     val importFont = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -514,6 +524,111 @@ fun SettingsScreen(
             }
         }
 
+        },
+        SettingsCat("AI", "Optional Gemini assistant, off by default", Icons.Rounded.AutoAwesome, Tone.Violet) {
+            item {
+                HairlineCard {
+                    SectionLabel("AI assistant (beta)")
+                    SwitchRow("Use Gemini assistant", s.aiConsent) { onChange(s.copy(aiConsent = it)) }
+                    Text(
+                        "Off until you turn it on. When you ask a question, text from the module you " +
+                            "have open is sent to Google Gemini using your own API key. Questions and " +
+                            "answers stay in memory and are never put in a backup.",
+                        Modifier.padding(top = 8.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        "AI can be wrong. Check important medical information against authoritative sources.",
+                        Modifier.padding(top = 6.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            item {
+                HairlineCard {
+                    SectionLabel("Model")
+                    Text(
+                        "Flash is faster; Pro is more capable and may cost more.",
+                        Modifier.padding(top = 6.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    val modelIndex = AiClient.MODEL_OPTIONS.indexOf(s.aiModel).let { if (it >= 0) it else 0 }
+                    Segmented(listOf("2.5 Flash", "2.5 Pro"), modelIndex) { i ->
+                        onChange(s.copy(aiModel = AiClient.MODEL_OPTIONS[i]))
+                    }
+                }
+            }
+            item {
+                HairlineCard {
+                    SectionLabel("Your API key")
+                    Text(
+                        "Stored encrypted on this device and sent only to Google when you ask. " +
+                            "It is never written into settings or backups.",
+                        Modifier.padding(top = 6.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = aiKeyInput,
+                        onValueChange = { aiKeyInput = it.take(256) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.large,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                        placeholder = {
+                            Text(
+                                if (aiHasKey) "Replace the saved key" else "Paste your Gemini API key",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        },
+                    )
+                    aiKeyError?.let { error ->
+                        Text(
+                            error,
+                            Modifier.padding(top = 6.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PillButton(
+                            "Save key",
+                            onClick = {
+                                val saved = runCatching { aiKeyStore.saveKey(aiKeyInput) }.isSuccess
+                                if (saved) {
+                                    aiKeyInput = ""
+                                    aiKeyError = null
+                                    aiHasKey = true
+                                    toast.show("API key saved on this device.")
+                                } else {
+                                    aiKeyError = "The key must be 8–256 characters."
+                                }
+                            },
+                            Modifier.weight(1f),
+                            height = 46.dp,
+                            enabled = aiKeyInput.isNotBlank(),
+                        )
+                        PillButton(
+                            if (aiHasKey) "Remove key" else "No key saved",
+                            onClick = {
+                                aiKeyStore.clearKey()
+                                aiKeyInput = ""
+                                aiKeyError = null
+                                aiHasKey = false
+                                toast.show("API key removed from this device.")
+                            },
+                            Modifier.weight(1f),
+                            filled = false,
+                            height = 46.dp,
+                            enabled = aiHasKey,
+                        )
+                    }
+                }
+            }
         },
         SettingsCat("About", "Version, licence and credits", Icons.Rounded.Info, Tone.Teal) {
         item {

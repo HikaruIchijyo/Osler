@@ -8,6 +8,7 @@
 - **A clearer Modules screen.** A rescan button, an installed-module and on-disk-size summary, a distinct icon/tone per family, id and size on each row, and an import shortcut. Switched-off packs stay installed but collapse into a hidden-modules disclosure instead of disappearing.
 - **Multi-colour highlights.** Pick one of five highlighter colours before marking text; every mark keeps its own colour in the reader, the quiz stem and backup/restore. Highlights saved before this change keep their accent tint.
 - **Pictures in notes.** Add an image from the gallery or paste one into a Notebook, article or question note. Pictures are re-encoded to bounded JPEG (metadata stripped), kept inside the note itself, shown as thumbnails in lists, and travel with backup/restore. Up to six per note.
+- **Optional AI assistant.** Settings › AI has a default-off Gemini assistant. "Ask AI" in a question or article answers about the module you have open, using your own API key. You choose Flash or Pro; the chat lives only in memory and is gone when you leave the screen.
 
 ### Security
 
@@ -16,6 +17,7 @@
 - **Smaller attack surface.** Cleartext network traffic is disabled, app backups are off, only the log-export folder is shareable, pack imports accept only local content/file URIs from known Zip types, and untrusted packs are capped on file count and extracted size (zip-bomb guard).
 - **Calculator pages are sandboxed.** The embedded WebView cannot navigate away, open windows, touch local files or make network requests.
 - **Verbose logs stay off unless you enable them.** Debug and info entries (which can contain study text, file names and URLs) are no longer recorded by default. Update links are restricted to this project's GitHub pages.
+- **AI is off until you opt in and add your own key.** The key is encrypted in Android Keystore and sent only to Google in a request header; the prompt carries only bounded text from the one module you have open, with instructions to ignore anything inside it. No redirects, strict timeouts and a response cap limit egress, key-like text is redacted from replies, and AI consent, model and key are excluded from backups and reset on restore.
 
 ### Fixed
 
