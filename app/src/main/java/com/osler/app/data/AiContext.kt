@@ -10,7 +10,7 @@ import android.content.Context
  * cannot reach any other module, the user's notes, or the outside world.
  */
 object AiContext {
-    const val MAX_CONTEXT_CHARS = 6_000
+    const val MAX_CONTEXT_CHARS = 4_000
     const val MAX_QUESTION_CHARS = 1_200
 
     fun build(context: Context, folder: String, qid: Int? = null, docId: Int? = null): String {
@@ -24,13 +24,13 @@ object AiContext {
                 qid != null && qid > 0 -> {
                     val q = repo.questions(pack, questionIds = listOf(qid)).firstOrNull()
                     if (q != null) {
-                        parts += "Question: ${clip(q.stem, 1_400)}"
+                        parts += "Question: ${clip(q.stem, 1_000)}"
                         if (q.options.isNotEmpty()) {
                             val correct = q.options.getOrNull(q.correctIndex).orEmpty()
                             parts += "Correct answer: ${clip(correct, 300)}"
                         }
                         if (q.explanation.isNotBlank()) {
-                            parts += "Pack explanation: ${clip(q.explanation, 2_400)}"
+                            parts += "Pack explanation: ${clip(q.explanation, 1_600)}"
                         }
                     }
                 }
@@ -40,8 +40,11 @@ object AiContext {
                     if (doc.body.isNotBlank()) parts += clip(doc.body, MAX_CONTEXT_CHARS)
                 }
                 else -> {
-                    val names = repo.subjects(pack).take(20).joinToString(", ") { it.name }
-                    if (names.isNotBlank()) parts += "Topics in this module: ${clip(names, 600)}"
+                    // Subject names only exist in QBank packs; skip the query for other kinds.
+                    if (PackCatalog.kindOf(pack, repo).isBank) {
+                        val names = repo.subjects(pack).take(20).joinToString(", ") { it.name }
+                        if (names.isNotBlank()) parts += "Topics in this module: ${clip(names, 600)}"
+                    }
                 }
             }
             clip(parts.joinToString("\n\n"), MAX_CONTEXT_CHARS)

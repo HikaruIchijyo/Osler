@@ -85,10 +85,13 @@ object PackCatalog {
     }
 
     private fun rowOf(pack: PackInfo, repo: PackRepository, progress: ProgressStore, root: File): CatalogRow {
-        val counts = PackCache.counts(repo, pack, root)
+        val kind = kindOf(pack, repo)
+        // Question/subject/system tables only exist in QBank packs; skip those queries for
+        // other pack kinds (they would fail and spam the log with "no such table").
+        val counts = if (kind.isBank) PackCache.counts(repo, pack, root) else PackCounts(0, emptyList(), emptyList())
         return CatalogRow(
             pack = pack,
-            kind = kindOf(pack, repo),
+            kind = kind,
             total = counts.total,
             subjects = counts.subjects,
             systems = counts.systems,

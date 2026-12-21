@@ -204,8 +204,9 @@ issue is welcome.
 - The optional AI assistant is **off by default**. If you turn it on in *Settings → AI* and add your
   own Gemini API key, asking a question sends only a bounded excerpt of the module you have open to
   Google's Gemini API. The key is encrypted in the Android Keystore and sent only to Google; the chat
-  stays in memory and is discarded when you leave the screen. No AI settings, key or chat text are
-  included in backups.
+  stays in memory and is discarded when you leave the screen. Several keys can be stored; when one
+  hits its quota the next key takes over the same question. Models are listed from Google's models
+  endpoint with your key. No AI settings, key or chat text are included in backups.
 - No analytics, no accounts, no ads, no third-party SDKs that read your study data.
 - Packs and study data live in the app's private storage. Apart from the two network calls above,
   the only data that leaves the app is what you export or share yourself: a PDF, an Anki deck or a

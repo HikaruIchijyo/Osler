@@ -12,37 +12,43 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Holds the user's own Gemini API key in Android Keystore and only ever writes the
- * encrypted ciphertext plus IV to ordinary preferences. No key material is logged,
- * put in AppSettings, or included in a study backup.
+ * Holds the user's own Gemini API keys in Android Keystore and only ever writes encrypted
+ * ciphertext plus IVs to ordinary preferences. No key material is logged, put in AppSettings,
+ * or included in a study backup. A masked label (last four characters) is derived at read time.
+ *
+ * Multiple keys are supported so a second key can take over when the first hits its quota.
+ * The old single-key format (`cipher` / `iv`) is migrated in place on first use.
  */
 class AiKeyStore(context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences("osler_ai_key", Context.MODE_PRIVATE)
 
-    fun hasKey(): Boolean =
-        !prefs.getString(PREF_CIPHER, null).isNullOrBlank() &&
-            !prefs.getString(PREF_IV, null).isNullOrBlank()
+    init { migrateLegacy() }
 
-    fun saveKey(apiKey: String) {
-        val trimmed = apiKey.trim()
-        require(trimmed.length in 8..256) { "API key must be 8-256 characters" }
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-        val iv = cipher.iv
-        val cipherText = cipher.doFinal(trimmed.toByteArray(Charsets.UTF_8))
-        // commit(): the key must be on disk before we report success to the user.
-        prefs.edit()
-            .putString(PREF_CIPHER, Base64.encodeToString(cipherText, Base64.NO_WRAP))
-            .putString(PREF_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
-            .commit()
-        AppLog.i("AI", "Stored API key on this device")
+    data class KeyInfo(val id: String, val label: String, val exhaustedUntil: Long = 0L) {
+        val isExhausted: Boolean get() = exhaustedUntil > System.currentTimeMillis()
     }
 
-    /** Returns null on any failure (wrong key, cleared keystore, corrupt prefs) — never throws. */
-    fun loadKey(): String? {
-        val cipherText = prefs.getString(PREF_CIPHER, null) ?: return null
-        val iv = prefs.getString(PREF_IV, null) ?: return null
+    fun hasKey(): Boolean = ids().isNotEmpty()
+
+    fun listKeys(): List<KeyInfo> = ids().map { id ->
+        KeyInfo(
+            id = id,
+            label = mask(loadKey(id).orEmpty()),
+            exhaustedUntil = prefs.getLong(keyName(id, EXHAUSTED), 0L),
+        )
+    }
+
+    /** Plaintext keys in index order, for a chat that can retry the next key on quota errors. */
+    fun loadKeys(): List<Pair<String, String>> = ids().mapNotNull { id ->
+        loadKey(id)?.let { id to it }
+    }
+
+    fun loadFirstKey(): String? = ids().firstNotNullOfOrNull { loadKey(it) }
+
+    fun loadKey(id: String): String? {
+        val cipherText = prefs.getString(keyName(id, CIPHER), null) ?: return null
+        val iv = prefs.getString(keyName(id, IV), null) ?: return null
         return try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(
@@ -57,9 +63,90 @@ class AiKeyStore(context: Context) {
         }
     }
 
-    fun clearKey() {
-        prefs.edit().remove(PREF_CIPHER).remove(PREF_IV).commit()
+    /** Returns false for an invalid key or a keystore failure; never throws. */
+    fun addKey(apiKey: String): Boolean {
+        val trimmed = apiKey.trim()
+        if (trimmed.length !in 8..256) return false
+        val encrypted = encrypt(trimmed) ?: return false
+        val next = prefs.getInt(NEXT_ID, 1)
+        val id = next.toString()
+        prefs.edit()
+            .putString(keyName(id, CIPHER), encrypted.first)
+            .putString(keyName(id, IV), encrypted.second)
+            .putString(IDS, (ids() + id).joinToString(","))
+            .putInt(NEXT_ID, next + 1)
+            .commit()
+        AppLog.i("AI", "Stored API key on this device")
+        return true
+    }
+
+    fun removeKey(id: String) {
+        prefs.edit()
+            .remove(keyName(id, CIPHER))
+            .remove(keyName(id, IV))
+            .remove(keyName(id, EXHAUSTED))
+            .putString(IDS, ids().filter { it != id }.joinToString(","))
+            .commit()
         AppLog.i("AI", "Removed stored API key")
+    }
+
+    fun isExhausted(id: String): Boolean =
+        prefs.getLong(keyName(id, EXHAUSTED), 0L) > System.currentTimeMillis()
+
+    fun markExhausted(id: String, untilMs: Long) {
+        prefs.edit().putLong(keyName(id, EXHAUSTED), untilMs).commit()
+    }
+
+    fun clearExhausted(id: String) {
+        if (prefs.contains(keyName(id, EXHAUSTED))) {
+            prefs.edit().remove(keyName(id, EXHAUSTED)).commit()
+        }
+    }
+
+    private fun ids(): List<String> =
+        prefs.getString(IDS, null).orEmpty().split(',').filter { it.isNotBlank() }
+
+    private fun keyName(id: String, suffix: String) = "key_${id}_$suffix"
+
+    private fun mask(plain: String): String = "••••" + plain.takeLast(4)
+
+    private fun encrypt(plain: String): Pair<String, String>? = try {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        Base64.encodeToString(cipher.doFinal(plain.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP) to
+            Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
+    } catch (t: Throwable) {
+        AppLog.e("AI", "Could not store API key", "reason=${t.javaClass.simpleName}")
+        null
+    }
+
+    private fun migrateLegacy() {
+        val oldCipher = prefs.getString(LEGACY_CIPHER, null)
+        val oldIv = prefs.getString(LEGACY_IV, null)
+        if (oldCipher.isNullOrBlank() || oldIv.isNullOrBlank()) return
+        val editor = prefs.edit().remove(LEGACY_CIPHER).remove(LEGACY_IV)
+        if (ids().isEmpty()) {
+            val plain = try {
+                val cipher = Cipher.getInstance(TRANSFORMATION)
+                cipher.init(
+                    Cipher.DECRYPT_MODE,
+                    getOrCreateKey(),
+                    GCMParameterSpec(TAG_BITS, Base64.decode(oldIv, Base64.NO_WRAP)),
+                )
+                String(cipher.doFinal(Base64.decode(oldCipher, Base64.NO_WRAP)), Charsets.UTF_8)
+            } catch (t: Throwable) {
+                null
+            }
+            if (!plain.isNullOrBlank() && plain.length in 8..256) {
+                encrypt(plain)?.let { (c, iv) ->
+                    editor.putString(keyName("1", CIPHER), c)
+                        .putString(keyName("1", IV), iv)
+                        .putString(IDS, "1")
+                        .putInt(NEXT_ID, 2)
+                }
+            }
+        }
+        editor.commit()
     }
 
     private fun getOrCreateKey(): SecretKey {
@@ -76,8 +163,13 @@ class AiKeyStore(context: Context) {
     }
 
     private companion object {
-        const val PREF_CIPHER = "cipher"
-        const val PREF_IV = "iv"
+        const val IDS = "key_ids"
+        const val NEXT_ID = "next_key_id"
+        const val CIPHER = "cipher"
+        const val IV = "iv"
+        const val EXHAUSTED = "exhausted"
+        const val LEGACY_CIPHER = "cipher"
+        const val LEGACY_IV = "iv"
         const val ALIAS = "osler_ai_api_key"
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val TRANSFORMATION = "AES/GCM/NoPadding"

@@ -8,7 +8,10 @@
 - **A clearer Modules screen.** A rescan button, an installed-module and on-disk-size summary, a distinct icon/tone per family, id and size on each row, and an import shortcut. Switched-off packs stay installed but collapse into a hidden-modules disclosure instead of disappearing.
 - **Multi-colour highlights.** Pick one of five highlighter colours before marking text; every mark keeps its own colour in the reader, the quiz stem and backup/restore. Highlights saved before this change keep their accent tint.
 - **Pictures in notes.** Add an image from the gallery or paste one into a Notebook, article or question note. Pictures are re-encoded to bounded JPEG (metadata stripped), kept inside the note itself, shown as thumbnails in lists, and travel with backup/restore. Up to six per note.
-- **Optional AI assistant.** Settings › AI has a default-off Gemini assistant. "Ask AI" in a question or article answers about the module you have open, using your own API key. You choose Flash or Pro; the chat lives only in memory and is gone when you leave the screen.
+- **Optional AI assistant.** Settings › AI has a default-off Gemini assistant. "Ask AI" in a question or article answers about the module you have open, using your own API key. Models are listed from Google's models endpoint with your key (Flash is faster; Pro is more capable and may cost more); several keys can be stored, and when one hits its quota the next key takes over the same question so the chat resumes where it stopped. The chat lives only in memory and is gone when you leave the screen.
+- **Connection test on key save.** Saving a key verifies it against Google's models endpoint first; a key that doesn't work is never stored.
+- **Editable system prompt.** Settings › AI → Assistant → Instructions can replace the assistant persona; the security rules always apply, and Reset restores the built-in default.
+- **Token economy.** The assistant sends a shorter system prompt, a bounded context (4,000 chars), at most 6 history turns (800 chars each, 4,000 total) and answers capped at 2,400 chars with maxOutputTokens 512.
 
 ### Security
 
@@ -21,6 +24,7 @@
 
 ### Fixed
 
+- **No more log spam for non-QBank packs.** Packs that are not question banks no longer run Questions/Subjects/Systems queries, and an expected "no such table" is logged at debug instead of as a WARN.
 - **Restoring keeps what you did since the backup.** Merge now unions answers, bookmarks and progress with the device's existing data instead of overwriting it.
 - **Highlights keep their colours.** Layering one colour over another no longer erases the earlier mark, the highlight gesture stays in sync when a screen is reused, and highlighting selected text uses the colour you last picked.
 

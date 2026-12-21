@@ -179,6 +179,7 @@ object StudyBackup {
             debugLogging = false,
             aiConsent = false,
             aiModel = com.osler.app.data.AiClient.DEFAULT_MODEL,
+            aiSystemPrompt = "",
         )
     }
 

@@ -1,6 +1,6 @@
 # Osler — feature plan
 
-Updated 2026-12-11 · baseline `main` @ `336b2d9` (1.0.1) · release 1.1.0 / versionCode 110.
+Updated 2026-12-21 · all planned items are implemented (see CHANGELOG.md).
 
 Sources: MingMing `v0.14.17` (pulled 2026-12-11) and MedOsArchive `b3e280d`.
 

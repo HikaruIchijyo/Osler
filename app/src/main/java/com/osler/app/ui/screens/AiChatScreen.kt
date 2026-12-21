@@ -29,6 +29,9 @@ import kotlinx.coroutines.withContext
 
 private data class ChatLine(val id: Long, val mine: Boolean, val text: String)
 
+/** How long a key stays skipped after a quota error. */
+private const val QUOTA_COOLDOWN_MS = 60_000
+
 /**
  * AI chat. Conversation state lives only in this composable's memory: it is never written to
  * disk, never backed up, and disappears when the screen leaves the navigation stack.
@@ -71,7 +74,7 @@ fun AiChatScreen(
 
     fun ask() {
         val question = input.trim()
-        if (question.isBlank() || sending || !settings.aiConsent || !hasKey) return
+        if (question.isBlank() || sending || !settings.aiConsent || !keyStore.hasKey()) return
         input = ""
         val history = lines.map { line ->
             AiClient.Turn(if (line.mine) "user" else "assistant", line.text)
@@ -79,16 +82,40 @@ fun AiChatScreen(
         lines = lines + ChatLine(nextId++, true, question)
         sending = true
         scope.launch {
-            val key = withContext(Dispatchers.IO) { keyStore.loadKey() }
             val model = if (AiClient.isValidModel(settings.aiModel)) settings.aiModel else AiClient.DEFAULT_MODEL
-            val result = withContext(Dispatchers.IO) {
-                AiClient.generate(key.orEmpty(), model, reference, history, question)
+            // Try the saved keys in order. When one hits its quota the next key takes over the
+            // same question, so the conversation resumes where it stopped.
+            val keys = withContext(Dispatchers.IO) {
+                keyStore.loadKeys().filter { (id, _) -> !keyStore.isExhausted(id) }
             }
-            val reply = when (result) {
-                is AiClient.Result.Ok -> result.value
-                is AiClient.Result.Err -> result.message
+            var reply: String? = null
+            var error: String? = null
+            for ((id, key) in keys) {
+                val result = withContext(Dispatchers.IO) {
+                    AiClient.generate(key, model, reference, history, question, settings.aiSystemPrompt)
+                }
+                when (result) {
+                    is AiClient.Result.Ok -> {
+                        reply = result.value
+                        withContext(Dispatchers.IO) { keyStore.clearExhausted(id) }
+                        break
+                    }
+                    is AiClient.Result.Err -> {
+                        error = result.message
+                        if (result.code == 429 || result.code == 403) {
+                            withContext(Dispatchers.IO) {
+                                keyStore.markExhausted(id, System.currentTimeMillis() + QUOTA_COOLDOWN_MS)
+                            }
+                            continue
+                        }
+                        break
+                    }
+                }
             }
-            lines = lines + ChatLine(nextId++, false, reply)
+            if (keys.isEmpty()) {
+                error = "All saved keys are exhausted (quota spent). Add another key in Settings › AI."
+            }
+            lines = lines + ChatLine(nextId++, false, reply ?: error ?: "Could not reach Gemini.")
             sending = false
         }
     }

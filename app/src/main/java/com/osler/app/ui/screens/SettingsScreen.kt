@@ -96,9 +96,66 @@ fun SettingsScreen(
     var fonts by remember { mutableStateOf(FontStore.list(context)) }
     var fontStatus by remember { mutableStateOf<String?>(null) }
     val aiKeyStore = remember { AiKeyStore(context) }
+    var aiKeys by remember { mutableStateOf(aiKeyStore.listKeys()) }
     var aiHasKey by remember { mutableStateOf(aiKeyStore.hasKey()) }
     var aiKeyInput by remember { mutableStateOf("") }
     var aiKeyError by remember { mutableStateOf<String?>(null) }
+    var aiKeyStatus by remember { mutableStateOf<String?>(null) }
+    var aiTestingKey by remember { mutableStateOf(false) }
+    var aiTab by remember { mutableStateOf(0) }
+    var aiModels by remember { mutableStateOf<List<String>>(emptyList()) }
+    var aiModelStatus by remember { mutableStateOf<String?>(null) }
+    var aiFetchingModels by remember { mutableStateOf(false) }
+    var aiPromptDraft by remember { mutableStateOf(s.aiSystemPrompt) }
+    androidx.compose.runtime.LaunchedEffect(s.aiSystemPrompt) { aiPromptDraft = s.aiSystemPrompt }
+
+    fun refreshAiKeys() {
+        aiKeys = aiKeyStore.listKeys()
+        aiHasKey = aiKeys.isNotEmpty()
+    }
+    fun saveKeyAction() {
+        val key = aiKeyInput.trim()
+        if (key.isBlank() || aiTestingKey) return
+        aiTestingKey = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { AiClient.testConnection(key) }
+            aiTestingKey = false
+            when (result) {
+                is AiClient.Result.Ok -> {
+                    val added = withContext(Dispatchers.IO) { aiKeyStore.addKey(key) }
+                    if (added) {
+                        aiKeyInput = ""
+                        aiKeyError = null
+                        refreshAiKeys()
+                        aiKeyStatus = "API key verified and saved on this device."
+                        toast.show("API key verified and saved on this device.")
+                    } else {
+                        aiKeyError = "The key must be 8-256 characters."
+                    }
+                }
+                is AiClient.Result.Err -> {
+                    aiKeyError = result.message
+                    toast.show(result.message)
+                }
+            }
+        }
+    }
+    fun fetchModelsAction() {
+        val key = aiKeyStore.loadFirstKey() ?: return
+        aiFetchingModels = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { AiClient.fetchModels(key) }
+            aiFetchingModels = false
+            when (result) {
+                is AiClient.Result.Ok -> {
+                    aiModels = result.value
+                    aiModelStatus = "${result.value.size} model(s) available."
+                    toast.show("Fetched ${result.value.size} model(s).")
+                }
+                is AiClient.Result.Err -> aiModelStatus = result.message
+            }
+        }
+    }
 
     val importFont = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -526,111 +583,254 @@ fun SettingsScreen(
 
         },
         SettingsCat("AI", "Optional Gemini assistant, off by default", Icons.Rounded.AutoAwesome, Tone.Violet) {
+            // Tabs: Assistant (always), Model (only when a key exists), Keys (only when AI is on).
+            val aiTabOptions = mutableListOf("Assistant")
+            if (aiHasKey) aiTabOptions += "Model"
+            if (s.aiConsent) aiTabOptions += "Keys"
+            val aiTabIndex = aiTab.coerceIn(0, aiTabOptions.lastIndex.coerceAtLeast(0))
+            val aiSelected = aiTabOptions.getOrElse(aiTabIndex) { "Assistant" }
             item {
                 HairlineCard {
-                    SectionLabel("AI assistant (beta)")
-                    SwitchRow("Use Gemini assistant", s.aiConsent) { onChange(s.copy(aiConsent = it)) }
+                    SectionLabel("AI settings")
                     Text(
-                        "Off until you turn it on. When you ask a question, text from the module you " +
-                            "have open is sent to Google Gemini using your own API key. Questions and " +
-                            "answers stay in memory and are never put in a backup.",
-                        Modifier.padding(top = 8.dp),
+                        "Assistant is always shown. Model appears once a key exists; Keys appears once " +
+                            "the AI assistant is on.",
+                        Modifier.padding(top = 4.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Text(
-                        "AI can be wrong. Check important medical information against authoritative sources.",
-                        Modifier.padding(top = 6.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Segmented(aiTabOptions, aiTabIndex) { aiTab = it }
                 }
             }
-            item {
-                HairlineCard {
-                    SectionLabel("Model")
-                    Text(
-                        "Flash is faster; Pro is more capable and may cost more.",
-                        Modifier.padding(top = 6.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    val modelIndex = AiClient.MODEL_OPTIONS.indexOf(s.aiModel).let { if (it >= 0) it else 0 }
-                    Segmented(listOf("2.5 Flash", "2.5 Pro"), modelIndex) { i ->
-                        onChange(s.copy(aiModel = AiClient.MODEL_OPTIONS[i]))
-                    }
-                }
-            }
-            item {
-                HairlineCard {
-                    SectionLabel("Your API key")
-                    Text(
-                        "Stored encrypted on this device and sent only to Google when you ask. " +
-                            "It is never written into settings or backups.",
-                        Modifier.padding(top = 6.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    OutlinedTextField(
-                        value = aiKeyInput,
-                        onValueChange = { aiKeyInput = it.take(256) },
-                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.large,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                        placeholder = {
-                            Text(
-                                if (aiHasKey) "Replace the saved key" else "Paste your Gemini API key",
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        },
-                    )
-                    aiKeyError?.let { error ->
+            when (aiSelected) {
+                "Assistant" -> item {
+                    HairlineCard {
+                        SectionLabel("AI assistant (beta)")
+                        SwitchRow("Use Gemini assistant", s.aiConsent) { onChange(s.copy(aiConsent = it)) }
                         Text(
-                            error,
+                            "Off until you turn it on. When you ask a question, text from the module you " +
+                                "have open is sent to Google Gemini using your own API key. Questions and " +
+                                "answers stay in memory and are never put in a backup.",
+                            Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            "AI can be wrong. Check important medical information against authoritative sources.",
                             Modifier.padding(top = 6.dp),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        Text(
+                            "Instructions (optional) — leave empty for the built-in default.",
+                            Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedTextField(
+                            value = aiPromptDraft,
+                            onValueChange = { aiPromptDraft = it.take(AiClient.MAX_PERSONA_CHARS) },
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            minLines = 3,
+                            maxLines = 8,
+                            shape = MaterialTheme.shapes.large,
+                            placeholder = {
+                                Text(
+                                    "Leave empty to use the built-in default instructions",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            },
+                        )
+                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            PillButton(
+                                "Save instructions",
+                                onClick = {
+                                    onChange(s.copy(aiSystemPrompt = aiPromptDraft))
+                                    toast.show("Instructions saved.")
+                                },
+                                Modifier.weight(1f),
+                                height = 46.dp,
+                            )
+                            PillButton(
+                                "Reset",
+                                onClick = {
+                                    aiPromptDraft = ""
+                                    onChange(s.copy(aiSystemPrompt = ""))
+                                    toast.show("Instructions reset to the built-in default.")
+                                },
+                                Modifier.weight(1f),
+                                height = 46.dp,
+                                filled = false,
+                            )
+                        }
                     }
-                    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                }
+                1 -> item {
+                    HairlineCard {
+                        SectionLabel("Model")
+                        Text(
+                            "Models are fetched from Google with your key. Flash is faster; Pro is more " +
+                                "capable and may cost more.",
+                            Modifier.padding(top = 6.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         PillButton(
-                            "Save key",
-                            onClick = {
-                                val saved = runCatching { aiKeyStore.saveKey(aiKeyInput) }.isSuccess
-                                if (saved) {
-                                    aiKeyInput = ""
-                                    aiKeyError = null
-                                    aiHasKey = true
-                                    toast.show("API key saved on this device.")
-                                } else {
-                                    aiKeyError = "The key must be 8–256 characters."
+                            "Fetch models",
+                            onClick = { fetchModelsAction() },
+                            modifier = Modifier.padding(top = 10.dp),
+                            enabled = !aiFetchingModels,
+                        )
+                        aiModelStatus?.let { status ->
+                            Text(
+                                status,
+                                Modifier.padding(top = 6.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (aiModels.isEmpty()) {
+                            Text(
+                                "No models fetched yet.",
+                                Modifier.padding(top = 8.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            Text(
+                                "Pick one:",
+                                Modifier.padding(top = 8.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Column(Modifier.padding(top = 4.dp)) {
+                                aiModels.forEach { m ->
+                                    val selected = s.aiModel == m
+                                    HairlineCard(
+                                        onClick = {
+                                            onChange(s.copy(aiModel = m))
+                                            toast.show("Model set to $m.")
+                                        },
+                                    ) {
+                                        Row(
+                                            Modifier,
+                                            Arrangement.SpaceBetween,
+                                            Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                m,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                            )
+                                            if (selected) {
+                                                Icon(
+                                                    Icons.Rounded.Check,
+                                                    null,
+                                                    Modifier.size(18.dp),
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
-                            },
-                            Modifier.weight(1f),
-                            height = 46.dp,
-                            enabled = aiKeyInput.isNotBlank(),
+                            }
+                        }
+                    }
+                }
+                "Keys" -> item {
+                    HairlineCard {
+                        SectionLabel("Your API keys")
+                        Text(
+                            "Stored encrypted on this device and sent only to Google. The list shows " +
+                                "masked labels; the last four characters identify the key.",
+                            Modifier.padding(top = 6.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        PillButton(
-                            if (aiHasKey) "Remove key" else "No key saved",
-                            onClick = {
-                                aiKeyStore.clearKey()
-                                aiKeyInput = ""
-                                aiKeyError = null
-                                aiHasKey = false
-                                toast.show("API key removed from this device.")
+                        if (aiKeys.isEmpty()) {
+                            Text(
+                                "No keys saved yet.",
+                                Modifier.padding(top = 8.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        aiKeys.forEach { k ->
+                            Row(
+                                Modifier.padding(top = 6.dp),
+                                Arrangement.SpaceBetween,
+                                Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        k.label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                    if (k.isExhausted) {
+                                        Text(
+                                            "Quota spent on this key.",
+                                            Modifier.padding(top = 2.dp),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                }
+                                PillButton(
+                                    "Remove",
+                                    onClick = {
+                                        aiKeyStore.removeKey(k.id)
+                                        refreshAiKeys()
+                                        toast.show("Key removed.")
+                                    },
+                                    height = 40.dp,
+                                    filled = false,
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = aiKeyInput,
+                            onValueChange = { aiKeyInput = it.take(256) },
+                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                            singleLine = true,
+                            shape = MaterialTheme.shapes.large,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                            placeholder = {
+                                Text(
+                                    if (aiKeys.isEmpty()) "Paste a Gemini API key" else "Add another key",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
                             },
-                            Modifier.weight(1f),
-                            filled = false,
-                            height = 46.dp,
-                            enabled = aiHasKey,
                         )
+                        aiKeyError?.let { error ->
+                            Text(
+                                error,
+                                Modifier.padding(top = 6.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        aiKeyStatus?.let { status ->
+                            Text(
+                                status,
+                                Modifier.padding(top = 6.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            PillButton(
+                                "Save key",
+                                onClick = { saveKeyAction() },
+                                Modifier.weight(1f),
+                                height = 46.dp,
+                                enabled = aiKeyInput.isNotBlank() && !aiTestingKey,
+                            )
+                        }
                     }
                 }
             }
-        },
-        SettingsCat("About", "Version, licence and credits", Icons.Rounded.Info, Tone.Teal) {
+        },SettingsCat("About", "Version, licence and credits", Icons.Rounded.Info, Tone.Teal) {
         item {
             HairlineCard(padding = 18.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

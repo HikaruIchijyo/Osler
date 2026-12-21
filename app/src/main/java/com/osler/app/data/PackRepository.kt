@@ -25,6 +25,11 @@ private fun packI(what: String, detail: String = "") {
     AppLog.i("Pack", what, detail)
 }
 
+/** Debug-only: expected conditions (a pack with a different schema) that are not failures. */
+private fun packD(what: String, detail: String = "") {
+    Log.d(PACK_LOG, if (detail.isBlank()) what else "$what: $detail")
+}
+
 /** A subject inside a pack's question database. */
 data class PackSubject(val id: Int, val name: String, val count: Int)
 
@@ -911,7 +916,12 @@ class PackRepository(context: Context) {
             // to clear its spinner in `finally`. Swallowing it here used to leave "Searching…" forever.
             throw ce
         } catch (t: Throwable) {
-            packW("Query failed", "${file.name}: ${t.message}", t)
+            // A pack with a different schema is normal (imported third-party packs); only log it at debug.
+            if (t.message?.contains("no such table", true) == true) {
+                packD("Query skipped (table missing)", "${file.name}: ${t.message}")
+            } else {
+                packW("Query failed", "${file.name}: ${t.message}", t)
+            }
             null
         } finally {
             runCatching { db.close() }

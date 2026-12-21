@@ -56,6 +56,7 @@ class SettingsStore(context: Context) {
         val debugLogging = booleanPreferencesKey("debug_logging")
         val aiConsent = booleanPreferencesKey("ai_consent")
         val aiModel = stringPreferencesKey("ai_model")
+        val aiSystemPrompt = stringPreferencesKey("ai_system_prompt")
     }
 
     val settings: Flow<AppSettings> = app.settingsDataStore.data
@@ -96,6 +97,7 @@ class SettingsStore(context: Context) {
                 debugLogging = p[Keys.debugLogging] ?: false,
                 aiConsent = p[Keys.aiConsent] ?: false,
                 aiModel = p[Keys.aiModel] ?: "gemini-2.5-flash",
+                aiSystemPrompt = p[Keys.aiSystemPrompt] ?: "",
             )
         }
 
@@ -135,6 +137,7 @@ class SettingsStore(context: Context) {
             p[Keys.debugLogging] = settings.debugLogging
             p[Keys.aiConsent] = settings.aiConsent
             p[Keys.aiModel] = settings.aiModel
+            p[Keys.aiSystemPrompt] = settings.aiSystemPrompt
         }
     }
 }
