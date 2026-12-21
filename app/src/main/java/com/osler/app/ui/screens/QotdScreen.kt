@@ -33,7 +33,7 @@ fun QotdScreen(onBack: () -> Unit, onStart: (QotdLaunch) -> Unit, onReport: () -
                 HairlineCard(onClick = onReport) {
                     Text("You've done today's question", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                     Text(
-                        "Result: $resultLabel · Streak ${settings.qotdStreak}.",
+                        "Result: $resultLabel · Streak ${StudyInsights.effectiveStreak(settings, today)}.",
                         Modifier.padding(top = 4.dp),
                         style = MaterialTheme.typography.bodyMedium,
                         color = resultColor,
@@ -57,7 +57,7 @@ fun QotdScreen(onBack: () -> Unit, onStart: (QotdLaunch) -> Unit, onReport: () -
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    "Answered today: ${if (answeredToday) "yes" else "not yet"} · Streak: ${settings.qotdStreak}",
+                    "Answered today: ${if (answeredToday) "yes" else "not yet"} · Streak: ${StudyInsights.effectiveStreak(settings, today)}",
                     Modifier.padding(top = 8.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,

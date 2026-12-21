@@ -116,6 +116,14 @@ object StudyInsights {
     fun isQotdAnswered(settings: AppSettings, epochDay: Long = todayEpochDay()): Boolean =
         settings.qotdLastAnsweredEpochDay == epochDay && settings.qotdQuestionId > 0
 
+    /** Streak as of [epochDay], counting a break when the last answer was before yesterday. */
+    fun effectiveStreak(settings: AppSettings, epochDay: Long = todayEpochDay()): Int {
+        val last = settings.qotdLastAnsweredEpochDay
+        val streak = settings.qotdStreak.coerceAtLeast(0)
+        if (streak <= 0 || last < 0) return 0
+        return if (last == epochDay || last == epochDay - 1) streak else 0
+    }
+
     fun qotdStreakAfterAnswer(settings: AppSettings, epochDay: Long = todayEpochDay(), correct: Boolean): Int {
         val prevDay = settings.qotdLastAnsweredEpochDay
         val prevStreak = settings.qotdStreak.coerceAtLeast(0)
@@ -128,7 +136,7 @@ object StudyInsights {
         return (if (prevDay == epochDay) base else base + 1).coerceAtLeast(1)
     }
 
-    data class QotdDay(val epochDay: Long, val correct: Boolean, val streak: Int)
+    data class QotdDay(val epochDay: Long, val correct: Boolean, val streak: Int, val known: Boolean = true)
 
     fun qotdHistory(settings: AppSettings): Map<Long, QotdDay> {
         return runCatching {
@@ -139,7 +147,8 @@ object StudyInsights {
                 val k = keys.next()
                 val day = k.toLongOrNull() ?: continue
                 val v = obj.optJSONObject(k) ?: continue
-                out[day] = QotdDay(day, v.optBoolean("c", false), v.optInt("s", 0).coerceAtLeast(0))
+                val known = v.has("c")
+                out[day] = QotdDay(day, v.optBoolean("c", false), v.optInt("s", 0).coerceAtLeast(0), known)
             }
             out
         }.getOrDefault(emptyMap())
@@ -150,6 +159,42 @@ object StudyInsights {
         val entry = org.json.JSONObject().put("c", correct).put("s", streak.coerceAtLeast(0))
         obj.put(day.toString(), entry)
         // keep last 120 days max to bound size
+        val keys = obj.keys().asSequence().mapNotNull { it.toLongOrNull() }.sorted().toList()
+        val drop = (keys.size - 120).coerceAtLeast(0)
+        keys.take(drop).forEach { obj.remove(it.toString()) }
+        return obj.toString()
+    }
+
+    /**
+     * Repairs missing history entries implied by the stored streak/last-answered day.
+     * Older app versions tracked streak but not per-day history; this backfills those
+     * days as "attempted" (correctness unknown) so calendar/stats match the streak.
+     */
+    fun repairQotdHistory(settings: AppSettings, epochDay: Long = todayEpochDay()): String? {
+        val last = settings.qotdLastAnsweredEpochDay
+        val streak = settings.qotdStreak.coerceAtLeast(0)
+        if (last < 0 || streak <= 0) return null
+        // Only backfill when the stored streak is still current (ends today or yesterday).
+        if (last != epochDay && last != epochDay - 1) return null
+        val obj = runCatching { org.json.JSONObject(settings.qotdHistoryJson.ifBlank { "{}" }) }.getOrDefault(org.json.JSONObject())
+        var changed = false
+        // Ensure the last answered day exists (we know its correctness).
+        val lastKey = last.toString()
+        if (!obj.has(lastKey)) {
+            obj.put(lastKey, org.json.JSONObject().put("c", settings.qotdLastCorrect).put("s", streak))
+            changed = true
+        }
+        // Backfill previous consecutive streak days as attempted (correctness unknown).
+        for (i in 1 until streak.coerceAtMost(120)) {
+            val day = last - i
+            val key = day.toString()
+            if (obj.has(key)) continue
+            val entry = org.json.JSONObject().put("s", (streak - i).coerceAtLeast(1))
+            // no "c" key => known=false
+            obj.put(key, entry)
+            changed = true
+        }
+        if (!changed) return null
         val keys = obj.keys().asSequence().mapNotNull { it.toLongOrNull() }.sorted().toList()
         val drop = (keys.size - 120).coerceAtLeast(0)
         keys.take(drop).forEach { obj.remove(it.toString()) }

@@ -177,7 +177,7 @@ fun QotdCard(
                         color = resultColor,
                     )
                     Text(
-                        "Streak ${settings.qotdStreak} · Tap to see monthly streak and analysis.",
+                        "Streak ${StudyInsights.effectiveStreak(settings, StudyInsights.todayEpochDay())} · Tap to see monthly streak and analysis.",
                         Modifier.padding(top = 6.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -41,9 +41,18 @@ fun QotdReportScreen(onBack: () -> Unit) {
     val settings by store.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
     val today = remember { LocalDate.now() }
     var month by remember(today) { mutableStateOf(YearMonth.from(today)) }
-    val storedHistory = remember(settings.qotdHistoryJson) { StudyInsights.qotdHistory(settings) }
-    val answeredToday = StudyInsights.isQotdAnswered(settings, today.toEpochDay())
     val todayDay = today.toEpochDay()
+    val storedHistory = remember(settings.qotdHistoryJson, todayDay) {
+        val base = StudyInsights.qotdHistory(settings)
+        val repairedJson = StudyInsights.repairQotdHistory(settings, todayDay)
+        if (repairedJson != null) StudyInsights.qotdHistory(settings.copy(qotdHistoryJson = repairedJson)) else base
+    }
+    val answeredToday = StudyInsights.isQotdAnswered(settings, todayDay)
+    // Persist repaired history once so calendar/stats stay consistent everywhere.
+    androidx.compose.runtime.LaunchedEffect(settings.qotdHistoryJson, settings.qotdStreak, settings.qotdLastAnsweredEpochDay, todayDay) {
+        val repairedJson = StudyInsights.repairQotdHistory(settings, todayDay)
+        if (repairedJson != null) store.update(settings.copy(qotdHistoryJson = repairedJson))
+    }
     val history = remember(storedHistory, answeredToday, settings.qotdLastCorrect, settings.qotdStreak, todayDay) {
         if (answeredToday && !storedHistory.containsKey(todayDay)) {
             storedHistory + (todayDay to StudyInsights.QotdDay(todayDay, settings.qotdLastCorrect, settings.qotdStreak))
@@ -53,8 +62,9 @@ fun QotdReportScreen(onBack: () -> Unit) {
     val monthDays = (1..month.lengthOfMonth()).map { month.atDay(it) }
     val monthEntries = monthDays.mapNotNull { d -> history[d.toEpochDay()] }
     val attempted = monthEntries.size
-    val correct = monthEntries.count { it.correct }
-    val accuracy = if (attempted == 0) 0 else (correct * 100 / attempted)
+    val correct = monthEntries.count { it.known && it.correct }
+    val known = monthEntries.count { it.known }
+    val accuracy = if (known == 0) 0 else (correct * 100 / known)
     val cs = MaterialTheme.colorScheme
     val tones = LocalOsler.current.tones
 
@@ -65,6 +75,7 @@ fun QotdReportScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             HairlineCard {
+                val streak = StudyInsights.effectiveStreak(settings, todayDay)
                 val resultLabel = when {
                     !answeredToday -> "Not attempted today"
                     settings.qotdLastCorrect -> "Today: Correct"
@@ -77,7 +88,7 @@ fun QotdReportScreen(onBack: () -> Unit) {
                 }
                 Text(resultLabel, style = MaterialTheme.typography.titleMedium, color = resultColor)
                 Text(
-                    "Streak ${settings.qotdStreak} day${if (settings.qotdStreak == 1) "" else "s"} · ${if (answeredToday) "Come back tomorrow for a new question." else "Answer today's question to keep your streak."}",
+                    "Streak $streak day${if (streak == 1) "" else "s"} · ${if (answeredToday) "Come back tomorrow for a new question." else "Answer today's question to keep your streak."}",
                     Modifier.padding(top = 4.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurfaceVariant,
@@ -123,24 +134,26 @@ fun QotdReportScreen(onBack: () -> Unit) {
                                 val isToday = day == today
                                 val bg = when {
                                     day == null -> androidx.compose.ui.graphics.Color.Transparent
-                                    rec?.correct == true -> cs.primary.fade(.24f)
-                                    rec != null -> tones.rose.fade(.20f)
-                                    isToday -> cs.surfaceContainerHighest
-                                    else -> cs.surfaceContainerLow
+                                    rec == null -> if (isToday) cs.surfaceContainerHighest else cs.surfaceContainerLow
+                                    !rec.known -> tones.amber.fade(.22f)
+                                    rec.correct -> cs.primary.fade(.24f)
+                                    else -> tones.rose.fade(.20f)
                                 }
                                 val fg = when {
                                     day == null -> androidx.compose.ui.graphics.Color.Transparent
-                                    rec?.correct == true -> cs.primary
-                                    rec != null -> tones.rose
-                                    else -> cs.onSurface
+                                    rec == null -> cs.onSurface
+                                    !rec.known -> tones.amber
+                                    rec.correct -> cs.primary
+                                    else -> tones.rose
                                 }
                                 val label = if (day == null) "" else buildString {
                                     append("${month.month.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${day.dayOfMonth}")
                                     append(
                                         when {
-                                            rec?.correct == true -> ", correct"
-                                            rec != null -> ", incorrect"
-                                            else -> ", no attempt"
+                                            rec == null -> ", no attempt"
+                                            !rec.known -> ", attempted"
+                                            rec.correct -> ", correct"
+                                            else -> ", incorrect"
                                         }
                                     )
                                     if (isToday) append(", today")
@@ -173,7 +186,7 @@ fun QotdReportScreen(onBack: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     LegendDot(color = cs.primary, label = "Correct")
                     LegendDot(color = tones.rose, label = "Incorrect")
-                    LegendDot(color = cs.onSurfaceVariant, label = "Missed")
+                    LegendDot(color = tones.amber, label = "Attempted")
                 }
                 Text(
                     "Today's date is outlined in the accent colour.",
@@ -189,7 +202,7 @@ fun QotdReportScreen(onBack: () -> Unit) {
                 StatRow("Attempted in ${month.month.getDisplayName(TextStyle.SHORT, Locale.getDefault())}", "$attempted / ${month.lengthOfMonth()}")
                 StatRow("Correct", "$correct")
                 StatRow("Accuracy", "$accuracy%")
-                StatRow("Current streak", "${settings.qotdStreak} day${if (settings.qotdStreak == 1) "" else "s"}")
+                StatRow("Current streak", "$streak day${if (streak == 1) "" else "s"}")
                 Text(
                     if (attempted == 0) "No QOTD attempts recorded in this month yet."
                     else if (accuracy >= 70) "Good consistency. Keep the daily streak going."
