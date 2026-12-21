@@ -162,28 +162,30 @@ object AiClient {
             .toString()
     }
 
-    private fun parse(body: String): Result<String> = try {
-        val root = JSONObject(body)
-        val candidates = root.optJSONArray("candidates")
-        val first = candidates?.optJSONObject(0)
-            ?: return Result.Err("Gemini returned no answer. Try again.")
-        val reason = first.optString("finishReason", "")
-        if (reason == "SAFETY" || reason == "RECITATION" || reason == "BLOCKLIST") {
-            return Result.Err("Gemini couldn't answer that request. Try a different question.")
-        }
-        val parts = first.optJSONObject("content")?.optJSONArray("parts")
-            ?: return Result.Err("Gemini returned no answer. Try again.")
-        val text = buildString {
-            for (i in 0 until parts.length()) {
-                val part = parts.optJSONObject(i) ?: continue
-                val t = part.optString("text", "")
-                if (t.isNotBlank()) append(t).append('\n')
+    private fun parse(body: String): Result<String> {
+        return try {
+            val root = JSONObject(body)
+            val candidates = root.optJSONArray("candidates")
+            val first = candidates?.optJSONObject(0)
+                ?: return Result.Err("Gemini returned no answer. Try again.")
+            val reason = first.optString("finishReason", "")
+            if (reason == "SAFETY" || reason == "RECITATION" || reason == "BLOCKLIST") {
+                return Result.Err("Gemini couldn't answer that request. Try a different question.")
             }
-        }.trim()
-        if (text.isBlank()) return Result.Err("Gemini returned no answer. Try again.")
-        Result.Ok(KEY_LIKE.replace(AiContext.clip(text, MAX_ANSWER_CHARS), "[redacted]"))
-    } catch (t: Throwable) {
-        AppLog.e("AI", "Could not read Gemini response", "reason=${t.javaClass.simpleName}")
-        Result.Err("Gemini's reply couldn't be read. Try again.")
+            val parts = first.optJSONObject("content")?.optJSONArray("parts")
+                ?: return Result.Err("Gemini returned no answer. Try again.")
+            val text = buildString {
+                for (i in 0 until parts.length()) {
+                    val part = parts.optJSONObject(i) ?: continue
+                    val t = part.optString("text", "")
+                    if (t.isNotBlank()) append(t).append('\n')
+                }
+            }.trim()
+            if (text.isBlank()) return Result.Err("Gemini returned no answer. Try again.")
+            Result.Ok(KEY_LIKE.replace(AiContext.clip(text, MAX_ANSWER_CHARS), "[redacted]"))
+        } catch (t: Throwable) {
+            AppLog.e("AI", "Could not read Gemini response", "reason=${t.javaClass.simpleName}")
+            Result.Err("Gemini's reply couldn't be read. Try again.")
+        }
     }
 }
