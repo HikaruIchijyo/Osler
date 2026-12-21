@@ -4,6 +4,7 @@ import android.content.Context
 import com.osler.app.ui.theme.AppSettings
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
 
 /**
  * Builds a portable JSON snapshot of everything the learner has done on this device: settings,
@@ -17,6 +18,9 @@ object StudyBackup {
 
     /** A backup with inline note pictures can be large; this cap stops a crafted file eating RAM. */
     const val BACKUP_MAX_BYTES = 128 * 1024 * 1024
+
+    /** Backup schema version. v1 files (no version/checksum) are still accepted on restore. */
+    const val FORMAT_VERSION = 2
     private const val MAX_PACKS = 200
     private const val MAX_ITEMS = 20_000
     private const val MAX_KEY = 200
@@ -31,6 +35,7 @@ object StudyBackup {
         val root = JSONObject()
         root.put("app", "Osler")
         root.put("version", com.osler.app.BuildConfig.VERSION_NAME)
+        root.put("backupFormat", FORMAT_VERSION)
         root.put("exportedAt", System.currentTimeMillis())
 
         root.put("settings", JSONObject().apply {
@@ -107,6 +112,10 @@ object StudyBackup {
             })
         }
         root.put("packs", packs)
+        // Checksum covers every other field, so a truncated or hand-edited file is rejected on
+        // restore before any device data is touched. org.json uses insertion-ordered maps, so a
+        // parse + re-serialise round trip reproduces exactly the string hashed here.
+        root.put("checksum", sha256(root.toString()))
         return root
     }
 
@@ -165,6 +174,8 @@ object StudyBackup {
      * oversized collections are skipped. Returns how many packs were restored.
      */
     fun restore(context: Context, root: JSONObject, replace: Boolean = false): Int {
+        // Reject tampered/truncated v2 files before a single preference is written.
+        verifyIntegrity(root)
         val progress = ProgressStore(context)
         val study = StudyStore(context)
         val installed = PackStore(context).installedPacks().map { it.folderName }.toSet()
@@ -210,6 +221,38 @@ object StudyBackup {
             restored++
         }
         return restored
+    }
+
+    /**
+     * Accepts legacy v1 files as-is; for v2 files recomputes the SHA-256 over the document with
+     * the `checksum` field removed. Throws [IllegalArgumentException] on an unknown version, a
+     * missing checksum or a mismatch — the caller surfaces a single "could not restore" message.
+     */
+    private fun verifyIntegrity(root: JSONObject) {
+        val format = root.optInt("backupFormat", 1)
+        require(isSupportedFormat(format)) { "Unsupported backup format: $format" }
+        if (format == FORMAT_VERSION) {
+            val expected = root.optString("checksum")
+            require(expected.isNotBlank()) { "Missing backup checksum" }
+            val withoutChecksum = JSONObject(root.toString())
+            withoutChecksum.remove("checksum")
+            require(sha256(withoutChecksum.toString()) == expected) { "Backup checksum mismatch" }
+        }
+    }
+
+    /** True for legacy v1 (no explicit field → 1) up to the current format. Pure, so it is testable. */
+    internal fun isSupportedFormat(format: Int): Boolean = format in 1..FORMAT_VERSION
+
+    /** Hex SHA-256 used by the backup integrity field; no Android dependency, so it is unit-testable. */
+    internal fun sha256(text: String): String {
+        val bytes = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+        val hex = "0123456789abcdef"
+        val out = StringBuilder(64)
+        for (b in bytes) {
+            val v = b.toInt() and 0xff
+            out.append(hex[v shr 4]).append(hex[v and 0x0f])
+        }
+        return out.toString()
     }
 
     private fun intArray(array: JSONArray?): Set<Int> {
