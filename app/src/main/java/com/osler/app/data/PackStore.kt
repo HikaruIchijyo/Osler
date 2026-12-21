@@ -539,15 +539,31 @@ class PackStore(context: Context) {
         val kind = draft.type.lowercase()
         val needsDb = kind in setOf("qbank", "q-bank", "quiz", "mcq", "flashcard", "flashcards", "cards") || kind.isBlank()
         if (needsDb) {
-            val safeNamed = draft.dbName.takeIf { it.isNotBlank() }?.let { containedFile(source, it) }
-            val hasDb = safeNamed != null || source.listFiles().orEmpty().any {
+            val stagedDb = stagedDatabaseFile(draft, source)
+                ?: error("The pack is missing its database file")
+            // ZIP-5: proving a file exists is not enough. A truncated or non-SQLite file must be
+            // rejected here, before an old working install is backed up and replaced — otherwise
+            // a bad pack silently destroys a good one and its backup is deleted as "successful".
+            // Open read-write so a shipped WAL can be read (read-only WAL needs a writable -shm);
+            // this is the staging copy, so a journal file created here is harmless.
+            val readable = runCatching {
+                SQLiteDatabase.openDatabase(stagedDb.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+                    db.rawQuery("SELECT count(*) FROM sqlite_master", null).use { it.moveToFirst() }
+                }
+                true
+            }.getOrDefault(false)
+            if (!readable) error("The pack's database is corrupt or unreadable")
+        }
+    }
+
+    /** Locates the staged pack's DB with the same containment rules as [databaseFile]. */
+    private fun stagedDatabaseFile(draft: PackInfo, source: File): File? =
+        draft.dbName.takeIf { it.isNotBlank() }?.let { containedFile(source, it) }
+            ?: source.listFiles().orEmpty().firstOrNull {
                 it.isFile && !it.name.startsWith('.') &&
                     runCatching { it.canonicalPath.startsWith(source.canonicalPath + File.separator) }.getOrDefault(false) &&
                     (it.name.endsWith(".db", true) || it.name.endsWith(".sqlite", true))
             }
-            if (!hasDb) error("The pack is missing its database file")
-        }
-    }
 
     private fun postInstallNormalize(
         installed: PackInfo,
