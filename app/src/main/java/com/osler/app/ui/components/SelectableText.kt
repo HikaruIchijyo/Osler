@@ -37,6 +37,7 @@ import com.osler.app.ui.theme.Figtree
 import com.osler.app.ui.theme.Sans
 import com.osler.app.ui.theme.Serif
 import com.osler.app.ui.theme.fade
+import com.osler.app.ui.theme.highlightColorFor
 
 private const val ID_SEARCH = 10001
 private const val ID_HIGHLIGHT = 10002
@@ -83,14 +84,15 @@ fun OslerSelectableText(
 ) {
     val cs = MaterialTheme.colorScheme
     val resolvedColor = if (color != Color.Unspecified) color else cs.onSurface
-    val tint = cs.primary.fade(.28f)
     val selectionTint = cs.primary.fade(.30f)
-    val annotated = remember(text, marks, tint) {
+    val annotated = remember(text, marks, cs.primary) {
         buildAnnotatedString {
             append(text)
-            marks.mapNotNull { HighlightMark.resolve(text, it) }
-                .sortedBy { it.first }
-                .forEach { addStyle(SpanStyle(background = tint), it.first, it.last + 1) }
+            marks.mapNotNull { mark -> HighlightMark.resolve(text, mark)?.let { mark to it } }
+                .sortedBy { it.second.first }
+                .forEach { (mark, range) ->
+                    addStyle(SpanStyle(background = highlightColorFor(mark.colorId, cs.primary)), range.first, range.last + 1)
+                }
         }
     }
 

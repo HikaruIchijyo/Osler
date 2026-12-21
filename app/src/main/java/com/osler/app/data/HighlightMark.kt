@@ -14,6 +14,8 @@ data class HighlightMark(
     val end: Int = -1,
     val before: String = "",
     val after: String = "",
+    /** Highlight palette id; -1 keeps the legacy accent tint for marks saved before colours. */
+    val colorId: Int = -1,
 ) {
     val isLegacy: Boolean get() = start < 0 || end <= start
 
@@ -28,6 +30,7 @@ data class HighlightMark(
             .put("e", end)
             .put("b", before)
             .put("a", after)
+            .put("c", colorId)
             .toString()
     }
 
@@ -46,6 +49,7 @@ data class HighlightMark(
                     end = o.optInt("e", -1),
                     before = o.optString("b"),
                     after = o.optString("a"),
+                    colorId = o.optInt("c", -1),
                 )
             }.getOrNull()?.takeIf { it.text.isNotBlank() }
         }
@@ -53,13 +57,13 @@ data class HighlightMark(
         fun legacy(text: String): HighlightMark = HighlightMark(text = text)
 
         /** Builds an anchored mark for [selected] found at [start] inside [full]. */
-        fun anchor(full: String, start: Int, end: Int): HighlightMark {
+        fun anchor(full: String, start: Int, end: Int, colorId: Int = -1): HighlightMark {
             val safeStart = start.coerceIn(0, full.length)
             val safeEnd = end.coerceIn(safeStart, full.length)
             val text = full.substring(safeStart, safeEnd)
             val before = full.substring((safeStart - CTX).coerceAtLeast(0), safeStart)
             val after = full.substring(safeEnd, (safeEnd + CTX).coerceAtMost(full.length))
-            return HighlightMark(text = text, start = safeStart, end = safeEnd, before = before, after = after)
+            return HighlightMark(text = text, start = safeStart, end = safeEnd, before = before, after = after, colorId = colorId)
         }
 
         /** Resolves a mark to a range in [full], or null if it can't be located. */
@@ -115,10 +119,10 @@ data class HighlightMark(
  * for that range when present, otherwise adds it. The chip and the selection tooltip share this
  * so "Highlight" on a marked selection removes the mark instead of duplicating it.
  */
-fun toggleHighlight(marks: Set<HighlightMark>, text: String, start: Int, end: Int): Set<HighlightMark> {
+fun toggleHighlight(marks: Set<HighlightMark>, text: String, start: Int, end: Int, colorId: Int = -1): Set<HighlightMark> {
     if (end <= start) return marks
     val target = start until end
     val hit = marks.filter { m -> HighlightMark.resolve(text, m)?.let { it == target } == true }
     if (hit.isNotEmpty()) return marks - hit.toSet()
-    return marks + HighlightMark.anchor(text, start, end)
+    return marks + HighlightMark.anchor(text, start, end, colorId)
 }

@@ -1,17 +1,24 @@
 package com.osler.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
@@ -21,7 +28,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
 import com.osler.app.data.HighlightMark
+import com.osler.app.ui.theme.HighlightPalette
 import com.osler.app.ui.theme.fade
+import com.osler.app.ui.theme.highlightColorFor
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -38,27 +47,31 @@ fun HighlightableText(
     marks: Set<HighlightMark>,
     editing: Boolean,
     style: TextStyle,
+    activeColorId: Int = -1,
+    onActiveColorChange: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
     onMarks: (Set<HighlightMark>) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    var active by remember(activeColorId) { mutableStateOf(activeColorId) }
     val resolved = remember(text, marks) {
         marks.mapNotNull { mark -> HighlightMark.resolve(text, mark)?.let { mark to it } }
             .sortedBy { it.second.first }
     }
-    val saved = remember(resolved) { mergeRanges(resolved.map { it.second }) }
-    val tint = cs.primary.fade(.28f)
-    val previewTint = cs.primary.fade(.16f)
     val haptic = rememberHaptic()
 
     var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
     var preview by remember(text) { mutableStateOf<IntRange?>(null) }
 
-    val styled = remember(text, saved, preview) {
+    val styled = remember(text, resolved, preview, active, cs.primary) {
         buildAnnotatedString {
             append(text)
-            saved.forEach { addStyle(SpanStyle(background = tint), it.first, it.last + 1) }
-            preview?.takeIf { !it.isEmpty() }?.let { addStyle(SpanStyle(background = previewTint), it.first, it.last + 1) }
+            resolved.forEach { (mark, range) ->
+                addStyle(SpanStyle(background = highlightColorFor(mark.colorId, cs.primary)), range.first, range.last + 1)
+            }
+            preview?.takeIf { !it.isEmpty() }?.let {
+                addStyle(SpanStyle(background = highlightColorFor(active, cs.primary, .16f)), it.first, it.last + 1)
+            }
         }
     }
 
@@ -68,7 +81,7 @@ fun HighlightableText(
             style = style,
             color = cs.onSurface,
             onTextLayout = { layout = it },
-            modifier = Modifier.pointerInput(text, editing, marks) {
+            modifier = Modifier.pointerInput(text, editing, marks, active) {
                 if (!editing) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -77,7 +90,7 @@ fun HighlightableText(
                         waitForUpOrCancellation()
                     }
                     if (up != null) {
-                        tapMarks(text, layout, down.position, marks)?.let(onMarks)
+                        tapMarks(text, layout, down.position, marks, active)?.let(onMarks)
                         return@awaitEachGesture
                     }
                     val held = currentEvent.changes.firstOrNull { it.id == down.id }
@@ -104,35 +117,36 @@ fun HighlightableText(
                         }
                         if (!change.pressed) break
                     }
-                    preview?.let { selection -> addMark(text, marks, selection)?.let(onMarks) }
+                    preview?.let { selection -> addMark(text, marks, selection, active)?.let(onMarks) }
                     preview = null
                 }
             },
         )
         if (editing) {
+            Row(
+                Modifier.padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                HighlightPalette.forEach { option ->
+                    val selected = active == option.id
+                    Surface(
+                        onClick = { active = option.id; onActiveColorChange(option.id) },
+                        modifier = Modifier.size(26.dp),
+                        shape = CircleShape,
+                        color = option.base.fade(if (selected) 1f else .6f),
+                        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) cs.primary else cs.outlineVariant),
+                    ) { }
+                }
+            }
             Text(
-                "Long-press and drag to select; tap a word to mark it, a highlight to remove it.",
+                "Pick a colour, then long-press and drag to select; tap a word to mark it, a highlight to remove it.",
                 Modifier.padding(top = 8.dp),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.primary,
             )
         }
     }
-}
-
-/** Sorted, non-overlapping ranges so adjacent marks read as one continuous bar. */
-private fun mergeRanges(ranges: List<IntRange>): List<IntRange> {
-    val out = mutableListOf<IntRange>()
-    ranges.sortedBy { it.first }.forEach { r ->
-        if (r.isEmpty()) return@forEach
-        val last = out.lastOrNull()
-        if (last != null && r.first <= last.last + 1) {
-            out[out.lastIndex] = last.first..maxOf(last.last, r.last)
-        } else {
-            out += r
-        }
-    }
-    return out
 }
 
 private fun offsetAt(text: String, layout: TextLayoutResult?, position: Offset): Int? {
@@ -175,16 +189,17 @@ private fun tapMarks(
     layout: TextLayoutResult?,
     position: Offset,
     marks: Set<HighlightMark>,
+    colorId: Int,
 ): Set<HighlightMark>? {
     val offset = offsetAt(text, layout, position) ?: return null
     val hit = marks.firstOrNull { mark -> HighlightMark.resolve(text, mark)?.let { offset in it } == true }
     if (hit != null) return marks - hit
     val range = wordAt(text, offset) ?: sentenceAt(text, offset) ?: return null
-    return addMark(text, marks, range)
+    return addMark(text, marks, range, colorId)
 }
 
-/** Adds [range] as one mark, merging any marks it overlaps into the same highlighted span. */
-private fun addMark(text: String, marks: Set<HighlightMark>, range: IntRange): Set<HighlightMark>? {
+/** Adds [range] as one mark with [colorId], merging any marks it overlaps into the same span. */
+private fun addMark(text: String, marks: Set<HighlightMark>, range: IntRange, colorId: Int): Set<HighlightMark>? {
     if (range.isEmpty()) return null
     val clipped = range.first.coerceIn(0, text.length - 1)..range.last.coerceIn(0, text.length - 1)
     val overlapping = marks.filter { mark ->
@@ -195,5 +210,5 @@ private fun addMark(text: String, marks: Set<HighlightMark>, range: IntRange): S
     val start = minOf(clipped.first, starts.minOrNull() ?: clipped.first)
     val end = maxOf(clipped.last, ends.maxOrNull() ?: clipped.last)
     if (text.substring(start, end + 1).isBlank()) return null
-    return (marks - overlapping.toSet()) + HighlightMark.anchor(text, start, end + 1)
+    return (marks - overlapping.toSet()) + HighlightMark.anchor(text, start, end + 1, colorId)
 }

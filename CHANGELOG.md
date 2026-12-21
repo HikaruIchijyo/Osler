@@ -6,6 +6,7 @@
 
 - **Commit-ID pre-releases.** Every push to `dev` or a `feature/**` branch builds an APK and publishes a pre-release labelled `v1.4.4 - <short commit id>`; `main` keeps the release tags. No version or tag is bumped for development builds.
 - **A clearer Modules screen.** A rescan button, an installed-module and on-disk-size summary, a distinct icon/tone per family, id and size on each row, and an import shortcut. Switched-off packs stay installed but collapse into a hidden-modules disclosure instead of disappearing.
+- **Multi-colour highlights.** Pick one of five highlighter colours before marking text; every mark keeps its own colour in the reader, the quiz stem and backup/restore. Highlights saved before this change keep their accent tint.
 
 ## [1.4.4] — 2026-12-20
 

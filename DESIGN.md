@@ -64,7 +64,7 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
 | Icon button | `RoundIconButton` |
 | Icons | `OslerIcons` — style from Settings › Appearance: Rounded, Outlined, Filled, Sharp, Lucide, Line, Glyph |
 | Tabs / filters | `Segmented` (2–4 short options), `FilterPill` rows (scrollable, 4+) |
-| Exact-selection highlights | `HighlightableText(text, marks, editing, style, onMarks)` (edit mode) / `OslerSelectableText(text, style, marks, onSearch, onHighlight)` (read mode) + `data/HighlightMark` |
+| Exact-selection highlights | `HighlightableText(text, marks, editing, style, activeColorId, onActiveColorChange, onMarks)` (edit mode, palette row) / `OslerSelectableText(text, style, marks, onSearch, onHighlight)` (read mode) + `data/HighlightMark` |
 | Settings choice row | `Segmented` / `FilterPill`; imported content fonts use a radio row with a delete action |
 | Leading tile | `InitialsChip` (letters), `IconChip` (icon) |
 | Progress | `ProgressRing`, `ProgressHairline` (accent colour) |
@@ -108,7 +108,7 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
   a `SectionLabel` per topic, then note rows (`titleMedium` item title, `bodyMedium` note,
   `bodySmall` pack · topic · `#tag`). Tap opens the item; long-press offers Edit/Delete. Empty
   state = `IconChip` + title + one-line body. Notes in the reader and quiz use the same
-  `HighlightableText` accent tint.
+  `HighlightableText` per-mark highlight colours.
 - **About**: `HairlineCard` with `BrandMark`, version, a one-line description, then either a
   "Version x is available" line with *Release notes* / *Later* pills, or a `labelLarge` primary
   text action to check again.
@@ -164,7 +164,8 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
 - Selected / progress / CTA → `primary`. Text on it → `onPrimary`.
 - Wrong / review / delete → `LocalOsler.current.tones.rose`.
 - Correct → `primary` tint (not a separate green) in Stream.
-- Highlights → `primary.fade(.28f)` background.
+- Highlights → per-mark palette background via `highlightColorFor(mark.colorId, primary)`; marks with no colour (id `-1`) fall back to `primary.fade(.28f)`. The selection preview uses the same helper at `.16f`, while the native selection toolbar keeps `primary.fade(.30f)`.
+- Highlighter palette → `HighlightPalette` in `theme/Color.kt`: five fixed content hues (Yellow, Green, Blue, Pink, Purple; ids 0–4). These are content decoration like the identity tones, not theme tokens. Edit mode shows a palette row in `HighlightableText` and stores the chosen id as `c` on `HighlightMark`; read mode renders each saved mark in its own colour.
 
 ## 8. Adding a feature (checklist)
 1. Reuse a recipe from §6 and components from §5. If none fits, extend a shared component, don't fork.

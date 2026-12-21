@@ -14,6 +14,28 @@ val DarkTones = Tones(Color(0xFF2DD4BF), Color(0xFFA78BFA), Color(0xFF4ADE80), C
 val StreamLightTones = LightTones.copy(rose = Color(0xFFC0392B))
 val StreamDarkTones = DarkTones.copy(rose = Color(0xFFFF6A4D))
 
+/**
+ * Fixed highlighter hues. These are content decoration (like the identity tones), not theme
+ * tokens: faded over the surface they read as distinct tints in both light and dark themes while
+ * `onSurface` text stays legible. [id] -1 means "accent", the legacy default for existing marks.
+ */
+@Immutable
+data class HighlightColor(val id: Int, val base: Color, val name: String)
+
+val HighlightPalette: List<HighlightColor> = listOf(
+    HighlightColor(0, Color(0xFFFFCA28), "Yellow"),
+    HighlightColor(1, Color(0xFF66BB6A), "Green"),
+    HighlightColor(2, Color(0xFF42A5F5), "Blue"),
+    HighlightColor(3, Color(0xFFEC407A), "Pink"),
+    HighlightColor(4, Color(0xFFAB47BC), "Purple"),
+)
+
+/** Background tint for a mark of [id], or the accent for legacy/unknown ids. */
+fun highlightColorFor(id: Int, fallbackAccent: Color, alpha: Float = .28f): Color {
+    val base = if (id < 0) fallbackAccent else (HighlightPalette.firstOrNull { it.id == id }?.base ?: fallbackAccent)
+    return base.fade(alpha)
+}
+
 /** Muted tinted tiles (category tiles, covers, poster art): background + matching foreground per slot. */
 @Immutable
 data class Tints(val bg: List<Color>, val fg: List<Color>) {
