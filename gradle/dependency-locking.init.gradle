@@ -1,0 +1,9 @@
+// CI-only init script: enables Gradle dependency locking so a resolved gradle.lockfile is
+// emitted for the app's runtime classpath. OSV-Scanner reads that lockfile to find known
+// vulnerabilities in the dependency tree. Applied with `-I` only in CI; it never changes
+// the versions resolved, so release/debug builds are byte-for-byte unaffected.
+allprojects {
+    dependencyLocking {
+        lockAllConfigurations()
+    }
+}
