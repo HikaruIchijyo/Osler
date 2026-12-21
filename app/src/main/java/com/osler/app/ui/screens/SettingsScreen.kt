@@ -106,8 +106,10 @@ fun SettingsScreen(
     var aiModels by remember { mutableStateOf<List<String>>(emptyList()) }
     var aiModelStatus by remember { mutableStateOf<String?>(null) }
     var aiFetchingModels by remember { mutableStateOf(false) }
-    var aiPromptDraft by remember { mutableStateOf(s.aiSystemPrompt) }
-    androidx.compose.runtime.LaunchedEffect(s.aiSystemPrompt) { aiPromptDraft = s.aiSystemPrompt }
+    var aiPromptDraft by remember { mutableStateOf(s.aiSystemPrompt.ifBlank { AiClient.DEFAULT_PERSONA }) }
+    androidx.compose.runtime.LaunchedEffect(s.aiSystemPrompt) {
+        aiPromptDraft = s.aiSystemPrompt.ifBlank { AiClient.DEFAULT_PERSONA }
+    }
 
     fun refreshAiKeys() {
         aiKeys = aiKeyStore.listKeys()
@@ -658,7 +660,7 @@ fun SettingsScreen(
                                 height = 46.dp,
                                 filled = false,
                             )
-                        )
+                        }
                     }
                 }
                 "Model" -> item {

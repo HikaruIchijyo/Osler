@@ -65,6 +65,7 @@ fun QotdReportScreen(onBack: () -> Unit) {
     val correct = monthEntries.count { it.known && it.correct }
     val known = monthEntries.count { it.known }
     val accuracy = if (known == 0) 0 else (correct * 100 / known)
+    val streak = StudyInsights.effectiveStreak(settings, todayDay)
     val cs = MaterialTheme.colorScheme
     val tones = LocalOsler.current.tones
 
@@ -75,7 +76,6 @@ fun QotdReportScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             HairlineCard {
-                val streak = StudyInsights.effectiveStreak(settings, todayDay)
                 val resultLabel = when {
                     !answeredToday -> "Not attempted today"
                     settings.qotdLastCorrect -> "Today: Correct"
