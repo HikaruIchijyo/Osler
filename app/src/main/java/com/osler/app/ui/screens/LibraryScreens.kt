@@ -61,8 +61,9 @@ private data class Crumb(val id: Int, val name: String)
 fun LibraryScreen(folder: String, onBack: () -> Unit, onOpenDoc: (Int) -> Unit) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    val row by produceState<CatalogRow?>(null, folder) {
-        value = withContext(Dispatchers.IO) {
+    var row by remember(folder) { mutableStateOf<CatalogRow?>(null) }
+    LaunchedEffect(folder) {
+        row = withContext(Dispatchers.IO) {
             val pack = PackStore(context).find(folder) ?: return@withContext null
             CatalogRow(pack, PackCatalog.kindOf(pack, PackRepository(context)), 0, emptyList(), emptyList(), 0, 0)
         }
@@ -70,16 +71,18 @@ fun LibraryScreen(folder: String, onBack: () -> Unit, onOpenDoc: (Int) -> Unit) 
     var crumbs by remember(folder) { mutableStateOf(listOf(Crumb(0, "Contents"))) }
     val here = crumbs.last()
     var query by rememberSaveable(folder) { mutableStateOf("") }
-    val entries by produceState<List<LibraryEntry>?>(null, folder, here.id, row) {
+    var entries by remember(folder, here.id, row) { mutableStateOf<List<LibraryEntry>?>(null) }
+    LaunchedEffect(folder, here.id, row) {
         val pack = row?.pack
-        value = if (pack == null) emptyList() else withContext(Dispatchers.IO) {
+        entries = if (pack == null) emptyList() else withContext(Dispatchers.IO) {
             PackRepository(context).libraryEntries(pack, here.id)
         }
     }
-    val results by produceState<List<LibraryDoc>?>(null, folder, query) {
+    var results by remember(folder, query) { mutableStateOf<List<LibraryDoc>?>(null) }
+    LaunchedEffect(folder, query) {
         val pack = row?.pack
         val q = query.trim()
-        value = if (pack == null || q.length < 2) null else withContext(Dispatchers.IO) {
+        results = if (pack == null || q.length < 2) null else withContext(Dispatchers.IO) {
             PackRepository(context).searchLibrary(pack, q)
         }
     }
@@ -370,12 +373,13 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit, onAskAi: () -> 
     val cacheKey = "$folder#$docId"
     var attempt by remember(folder, docId) { mutableIntStateOf(0) }
     val cached = remember(folder, docId) { ReaderCache.get(cacheKey) }
-    val state by produceState<ReaderState>(cached ?: ReaderState.Loading, folder, docId, attempt) {
+    var state by remember(folder, docId, attempt) { mutableStateOf<ReaderState>(cached ?: ReaderState.Loading) }
+    LaunchedEffect(folder, docId, attempt) {
         val existing = ReaderCache.get(cacheKey)
         if (existing != null && attempt == 0) {
-            value = existing
+            state = existing
         } else {
-            value = existing ?: ReaderState.Loading
+            state = existing ?: ReaderState.Loading
             val loaded = withContext(Dispatchers.IO) {
                 val started = android.os.SystemClock.elapsedRealtime()
                 Log.i("OslerPack", "reader $folder#$docId start")
@@ -391,8 +395,8 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit, onAskAi: () -> 
                             val preview = parseReaderSections(doc.body.take(12000))
                             if (preview.isNotEmpty()) {
                                 withContext(Dispatchers.Main) {
-                                    val current = value
-                                    if (current !is ReaderState.Ready) value = ReaderState.Ready(doc, preview)
+                                    val current = state
+                                    if (current !is ReaderState.Ready) state = ReaderState.Ready(doc, preview)
                                 }
                             }
                         }
@@ -416,7 +420,7 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit, onAskAi: () -> 
                 }
             }
             if (loaded is ReaderState.Ready) ReaderCache.put(cacheKey, loaded)
-            value = loaded
+            state = loaded
         }
     }
     val ready = state as? ReaderState.Ready

@@ -37,8 +37,9 @@ fun BookmarksScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     var revision by remember { mutableIntStateOf(0) }
-    val entries by produceState<List<BookmarkEntry>?>(null, revision) {
-        value = withContext(Dispatchers.IO) {
+    var entries by remember(revision) { mutableStateOf<List<BookmarkEntry>?>(null) }
+    LaunchedEffect(revision) {
+        entries = withContext(Dispatchers.IO) {
             val rows = PackCatalog.rows(context)
             rows.flatMap { row ->
                 study.bookmarks(row.pack.folderName).map { key ->

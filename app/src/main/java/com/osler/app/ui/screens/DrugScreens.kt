@@ -39,8 +39,9 @@ import kotlinx.coroutines.withContext
 fun DrugsScreen(folder: String, onBack: () -> Unit, onOpenDoc: (Int) -> Unit) {
     val context = LocalContext.current
     val repo = remember { PackRepository(context) }
-    val row by produceState<CatalogRow?>(null, folder) {
-        value = withContext(Dispatchers.IO) { PackCatalog.row(context, folder) }
+    var row by remember(folder) { mutableStateOf<CatalogRow?>(null) }
+    LaunchedEffect(folder) {
+        row = withContext(Dispatchers.IO) { PackCatalog.row(context, folder) }
     }
     var lexi by remember(folder) { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(folder, row) {
@@ -61,13 +62,15 @@ private fun DrugLibraryScreen(folder: String, onBack: () -> Unit, onOpenDrug: (I
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val repo = remember { PackRepository(context) }
-    val row by produceState<CatalogRow?>(null, folder) {
-        value = withContext(Dispatchers.IO) { PackCatalog.row(context, folder) }
+    var row by remember(folder) { mutableStateOf<CatalogRow?>(null) }
+    LaunchedEffect(folder) {
+        row = withContext(Dispatchers.IO) { PackCatalog.row(context, folder) }
     }
     val pack = row?.pack
 
-    val chapters by produceState<List<DrugChapter>>(emptyList(), folder, pack) {
-        value = if (pack == null) emptyList() else withContext(Dispatchers.IO) { repo.drugChapters(pack) }
+    var chapters by remember(folder, pack) { mutableStateOf<List<DrugChapter>>(emptyList()) }
+    LaunchedEffect(folder, pack) {
+        chapters = if (pack == null) emptyList() else withContext(Dispatchers.IO) { repo.drugChapters(pack) }
     }
     var chapterId by rememberSaveable(folder) { mutableStateOf<Int?>(null) }
     val activeChapter = chapters.firstOrNull { it.id == chapterId } ?: chapters.firstOrNull { it.docCount > 0 }
@@ -154,8 +157,9 @@ fun DrugMonographScreen(folder: String, docId: Int, onBack: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val repo = remember { PackRepository(context) }
     var failed by remember(folder, docId) { mutableStateOf(false) }
-    val monograph by produceState<DrugMonograph?>(null, folder, docId) {
-        value = withContext(Dispatchers.IO) {
+    var monograph by remember(folder, docId) { mutableStateOf<DrugMonograph?>(null) }
+    LaunchedEffect(folder, docId) {
+        monograph = withContext(Dispatchers.IO) {
             val pack = PackCatalog.row(context, folder)?.pack ?: run { failed = true; return@withContext null }
             runCatching { repo.drugMonograph(pack, docId) }.getOrElse { failed = true; null }
         }

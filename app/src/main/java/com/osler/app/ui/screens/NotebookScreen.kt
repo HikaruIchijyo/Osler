@@ -58,8 +58,9 @@ fun NotebookScreen(
     var version by remember { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
 
-    val entries by produceState<List<NoteEntry>?>(null, version) {
-        value = withContext(Dispatchers.IO) {
+    var entries by remember(version) { mutableStateOf<List<NoteEntry>?>(null) }
+    LaunchedEffect(version) {
+        entries = withContext(Dispatchers.IO) {
             val repo = PackRepository(context)
             PackCatalog.rows(context).flatMap { row ->
                 val notes = study.notes(row.pack.folderName)

@@ -123,14 +123,16 @@ fun ExamPlanScreen(
         return filtered.ifEmpty { rows }
     }
     val selectionMissing = selectedBanks.isNotEmpty() && allBanks.isNotEmpty() && allBanks.none { it.pack.folderName in selectedBanks }
-    val answered by produceState(0, selectedBanks, allBanks) {
-        value = withContext(Dispatchers.IO) {
+    var answered by remember(selectedBanks, allBanks) { mutableIntStateOf(0) }
+    LaunchedEffect(selectedBanks, allBanks) {
+        answered = withContext(Dispatchers.IO) {
             val progress = ProgressStore(context)
             scopedBanks(allBanks).sumOf { progress.answeredCount(it.pack.folderName) }
         }
     }
-    val scopedTotal by produceState(0, selectedBanks, allBanks) {
-        value = withContext(Dispatchers.IO) {
+    var scopedTotal by remember(selectedBanks, allBanks) { mutableIntStateOf(0) }
+    LaunchedEffect(selectedBanks, allBanks) {
+        scopedTotal = withContext(Dispatchers.IO) {
             scopedBanks(allBanks).sumOf { it.total.coerceAtLeast(0) }
         }
     }

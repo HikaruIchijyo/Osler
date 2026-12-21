@@ -554,11 +554,13 @@ fun SubjectsScreen(
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    val row = produceState<CatalogRow?>(null, folder) {
-        value = withContext(Dispatchers.IO) { PackCatalog.row(context, folder) }
-    }.value
-    val allRows by produceState<List<CatalogRow>>(emptyList()) {
-        value = withContext(Dispatchers.IO) { PackCatalog.rows(context) }
+    var row by remember(folder) { mutableStateOf<CatalogRow?>(null) }
+    LaunchedEffect(folder) {
+        row = withContext(Dispatchers.IO) { PackCatalog.row(context, folder) }
+    }
+    var allRows by remember { mutableStateOf<List<CatalogRow>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        allRows = withContext(Dispatchers.IO) { PackCatalog.rows(context) }
     }
 
     val stream = LocalOsler.current.stream

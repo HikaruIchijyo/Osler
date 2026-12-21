@@ -648,8 +648,9 @@ private fun QuestionReferences(
     onOpenQuestion: (String, Int, String) -> Unit,
 ) {
     val context = LocalContext.current
-    val links by produceState(emptyList<QuestionLinks.Related>(), question.id, folder) {
-        value = withContext(Dispatchers.IO) {
+    var links by remember(question.id, folder) { mutableStateOf(emptyList<QuestionLinks.Related>()) }
+    LaunchedEffect(question.id, folder) {
+        links = withContext(Dispatchers.IO) {
             if (folder.isBlank()) return@withContext emptyList()
             val p = PackStore(context).find(folder) ?: return@withContext emptyList()
             val repo = PackRepository(context)

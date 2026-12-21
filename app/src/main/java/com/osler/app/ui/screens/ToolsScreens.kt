@@ -53,8 +53,9 @@ fun ToolsScreen(onOpen: (String) -> Unit) {
     val context = LocalContext.current
     var query by rememberSaveable { mutableStateOf("") }
     val term = query.trim()
-    val lexi by produceState<List<LexiCalcSummary>>(initialValue = emptyList(), context) {
-        value = withContext(Dispatchers.IO) { runCatching { LexiCalculatorRepository(context).list() }.getOrDefault(emptyList()) }
+    var lexi by remember(context) { mutableStateOf<List<LexiCalcSummary>>(emptyList()) }
+    LaunchedEffect(context) {
+        lexi = withContext(Dispatchers.IO) { runCatching { LexiCalculatorRepository(context).list() }.getOrDefault(emptyList()) }
     }
     val nativeMatches = remember(term) {
         if (term.isEmpty()) Calculators.all

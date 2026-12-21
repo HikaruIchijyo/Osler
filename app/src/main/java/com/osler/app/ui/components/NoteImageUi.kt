@@ -45,8 +45,9 @@ import kotlinx.coroutines.withContext
 /** One decoded thumbnail. Decoding happens off the main thread and at a reduced sample size. */
 @Composable
 fun NoteImageView(dataUrl: String, modifier: Modifier = Modifier) {
-    val bitmap by produceState<Bitmap?>(null, dataUrl) {
-        value = withContext(Dispatchers.IO) { decodeNoteImage(dataUrl) }
+    var bitmap by remember(dataUrl) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(dataUrl) {
+        bitmap = withContext(Dispatchers.IO) { decodeNoteImage(dataUrl) }
     }
     val image = bitmap
     if (image != null) {
