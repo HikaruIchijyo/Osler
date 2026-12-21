@@ -18,7 +18,9 @@ class StudyStore(context: Context) {
     fun setBookmarked(pack: String, item: String, on: Boolean) {
         val next = prefs.getStringSet(marksKey(pack), null)?.toMutableSet() ?: mutableSetOf()
         if (on) next += item else next -= item
-        prefs.edit().putStringSet(marksKey(pack), next).apply()
+        // commit() for every write here: notes, highlights and bookmarks are study data and
+        // must survive an immediate process kill, which apply() would silently drop.
+        prefs.edit().putStringSet(marksKey(pack), next).commit()
     }
 
     fun bookmarkCount(pack: String): Int = prefs.getStringSet(marksKey(pack), null)?.size ?: 0
@@ -46,7 +48,7 @@ class StudyStore(context: Context) {
         // Bound and validate whatever reaches storage: editors, autosave and restored backups all
         // pass through here, so a malformed image token can never grow unbounded or hijack a note.
         val safe = sanitizeNoteText(text)
-        prefs.edit().apply { if (safe.isBlank()) remove(key) else putString(key, safe) }.apply()
+        prefs.edit().apply { if (safe.isBlank()) remove(key) else putString(key, safe) }.commit()
     }
 
     // ---- Highlights: text ranges the learner marked in a stem or article ----
@@ -70,7 +72,7 @@ class StudyStore(context: Context) {
             h != null && (h.sameAnchor(mark) || (h.isLegacy && h.text == mark.text))
         }
         if (existing != null) next.remove(existing) else next += encoded
-        prefs.edit().apply { if (next.isEmpty()) remove(hlKey(pack, item)) else putStringSet(hlKey(pack, item), next) }.apply()
+        prefs.edit().apply { if (next.isEmpty()) remove(hlKey(pack, item)) else putStringSet(hlKey(pack, item), next) }.commit()
     }
 
     /** Replaces every mark on an item, used by the exact-selection editor. */
@@ -78,7 +80,7 @@ class StudyStore(context: Context) {
         val encoded = marks.mapNotNull { it.encode().takeIf { s -> s.isNotBlank() } }.toSet()
         prefs.edit().apply {
             if (encoded.isEmpty()) remove(hlKey(pack, item)) else putStringSet(hlKey(pack, item), encoded)
-        }.apply()
+        }.commit()
     }
 
     /** Convenience for old callers: toggles a plain sentence (legacy anchor). */
@@ -125,14 +127,14 @@ class StudyStore(context: Context) {
         if (lastDoc != null) {
             edit.putInt("last_doc_$pack", lastDoc).putString("last_doc_title_$pack", lastDocTitle)
         }
-        edit.apply()
+        edit.commit()
     }
 
     // ---- Resume: the last article opened in a pack ----
     fun lastDoc(pack: String): Int? = prefs.getInt("last_doc_$pack", 0).takeIf { it > 0 }
     fun lastDocTitle(pack: String): String = prefs.getString("last_doc_title_$pack", "").orEmpty()
     fun setLastDoc(pack: String, docId: Int, title: String) {
-        prefs.edit().putInt("last_doc_$pack", docId).putString("last_doc_title_$pack", title).apply()
+        prefs.edit().putInt("last_doc_$pack", docId).putString("last_doc_title_$pack", title).commit()
     }
 
     /** Every highlight in a pack as (item key, mark). */

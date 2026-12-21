@@ -32,11 +32,12 @@ class PackMetaStore(context: Context) {
             put("displayName", clean.displayName)
             put("sourceLabel", clean.sourceLabel)
         }
-        prefs.edit().putString(key(folderName), o.toString()).apply()
+        // commit(): local overrides are durable settings, not disposable cache.
+        prefs.edit().putString(key(folderName), o.toString()).commit()
     }
 
     fun clear(folderName: String) {
-        prefs.edit().remove(key(folderName)).apply()
+        prefs.edit().remove(key(folderName)).commit()
     }
 
     fun all(): Map<String, PackMeta> {

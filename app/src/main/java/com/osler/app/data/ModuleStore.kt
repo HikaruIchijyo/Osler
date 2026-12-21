@@ -13,8 +13,9 @@ class ModuleStore(context: Context) {
     fun setEnabled(folder: String, enabled: Boolean) {
         val next = disabled().toMutableSet()
         if (enabled) next -= folder else next += folder
-        prefs.edit().putStringSet("disabled", next).apply()
+        // commit(): a visibility choice must not be lost to an immediate process kill.
+        prefs.edit().putStringSet("disabled", next).commit()
     }
 
-    fun clear() = prefs.edit().remove("disabled").apply()
+    fun clear() = prefs.edit().remove("disabled").commit()
 }

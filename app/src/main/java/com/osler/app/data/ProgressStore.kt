@@ -57,13 +57,15 @@ class ProgressStore(context: Context) {
         val correct = prefs.getStringSet(correctKey, null)?.toMutableSet() ?: mutableSetOf()
         answered += questionId.toString()
         if (correctAnswer) correct += questionId.toString() else correct -= questionId.toString()
+        // commit() everywhere in this store: progress is study data and must survive an
+        // immediate process kill / force-stop, which apply() would silently drop.
         prefs.edit().apply {
             putStringSet(answeredKey, answered)
             putStringSet(correctKey, correct)
             putString(srsKey(pack, questionId), encode(next))
             if (choiceId == null) remove(choiceKey(pack, questionId))
             else putString(choiceKey(pack, questionId), choiceId.toString())
-        }.apply()
+        }.commit()
         changed()
     }
 
@@ -106,7 +108,7 @@ class ProgressStore(context: Context) {
     /** Mark/unmark a missed question as mastered (suspended from the comeback loop). */
     fun setMastered(pack: String, questionId: Int, mastered: Boolean) {
         val current = schedule(pack, questionId) ?: return
-        prefs.edit().putString(srsKey(pack, questionId), encode(current.copy(mastered = mastered))).apply()
+        prefs.edit().putString(srsKey(pack, questionId), encode(current.copy(mastered = mastered))).commit()
         changed()
     }
 
@@ -147,20 +149,20 @@ class ProgressStore(context: Context) {
                 remove(srsKey(pack, id))
                 remove(choiceKey(pack, id))
             }
-        }.apply()
+        }.commit()
         changed()
     }
 
     /** The bank the learner opened last; drives the Resume card on Home. */
     fun last(): String? = prefs.getString("last_folder", null)
-    fun setLast(folder: String) { prefs.edit().putString("last_folder", folder).apply() }
+    fun setLast(folder: String) { prefs.edit().putString("last_folder", folder).commit() }
 
     fun reset(pack: String) {
         prefs.edit().apply {
             remove("answered_$pack")
             remove("correct_$pack")
             prefs.all.keys.filter { it.startsWith("srs_${pack}_") || it.startsWith("choice_${pack}_") }.forEach { remove(it) }
-        }.apply()
+        }.commit()
         changed()
     }
 
@@ -215,7 +217,7 @@ class ProgressStore(context: Context) {
             putStringSet("correct_$pack", mergedCorrect.map { it.toString() }.toSet())
             srs.forEach { (id, raw) -> putString(srsKey(pack, id), raw) }
             choices.forEach { (id, choice) -> putString(choiceKey(pack, id), choice.toString()) }
-        }.apply()
+        }.commit()
         changed()
     }
 

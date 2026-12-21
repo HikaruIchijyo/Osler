@@ -27,19 +27,20 @@ class SearchHistoryStore(context: Context) {
         kept.removeAll { it.equals(q, ignoreCase = true) }
         kept.add(0, q)
         val next = kept.take(MAX)
-        prefs.edit().putString(KEY, next.joinToString("\n")).apply()
+        // commit(): a settled search must survive an immediate process kill.
+        prefs.edit().putString(KEY, next.joinToString("\n")).commit()
         AppLog.i("Search", "Saved recent search", "q=$q count=${next.size}")
     }
 
     fun remove(term: String) {
         val q = term.trim()
         val next = all().filterNot { it.equals(q, ignoreCase = true) }
-        prefs.edit().putString(KEY, next.joinToString("\n")).apply()
+        prefs.edit().putString(KEY, next.joinToString("\n")).commit()
         AppLog.i("Search", "Removed recent search", "q=$q count=${next.size}")
     }
 
     fun clear() {
-        prefs.edit().remove(KEY).apply()
+        prefs.edit().remove(KEY).commit()
         AppLog.i("Search", "Cleared recent searches")
     }
 

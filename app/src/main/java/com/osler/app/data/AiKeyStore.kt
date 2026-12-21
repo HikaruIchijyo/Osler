@@ -31,10 +31,11 @@ class AiKeyStore(context: Context) {
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         val iv = cipher.iv
         val cipherText = cipher.doFinal(trimmed.toByteArray(Charsets.UTF_8))
+        // commit(): the key must be on disk before we report success to the user.
         prefs.edit()
             .putString(PREF_CIPHER, Base64.encodeToString(cipherText, Base64.NO_WRAP))
             .putString(PREF_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
-            .apply()
+            .commit()
         AppLog.i("AI", "Stored API key on this device")
     }
 
@@ -57,7 +58,7 @@ class AiKeyStore(context: Context) {
     }
 
     fun clearKey() {
-        prefs.edit().remove(PREF_CIPHER).remove(PREF_IV).apply()
+        prefs.edit().remove(PREF_CIPHER).remove(PREF_IV).commit()
         AppLog.i("AI", "Removed stored API key")
     }
 
