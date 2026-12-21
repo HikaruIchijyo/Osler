@@ -672,8 +672,14 @@ private fun HighlightableBody(
     onMarks: (Set<com.osler.app.data.HighlightMark>) -> Unit,
 ) {
     val searchOpener = LocalSearchOpener.current
+    var activeColorId by rememberSaveable { mutableStateOf(-1) }
     if (editing) {
-        HighlightableText(text, marks, true, style = readerBody(), onMarks = onMarks)
+        HighlightableText(
+            text, marks, true, style = readerBody(),
+            activeColorId = activeColorId,
+            onActiveColorChange = { activeColorId = it },
+            onMarks = onMarks,
+        )
     } else {
         OslerSelectableText(
             text = text,
@@ -681,7 +687,7 @@ private fun HighlightableBody(
             marks = marks,
             onSearch = { q -> searchOpener?.invoke(q) },
             onHighlight = { start, end ->
-                onMarks(com.osler.app.data.toggleHighlight(marks, text, start, end))
+                onMarks(com.osler.app.data.toggleHighlight(marks, text, start, end, activeColorId))
             },
         )
     }

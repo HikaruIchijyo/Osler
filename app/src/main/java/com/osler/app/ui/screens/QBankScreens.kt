@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -607,13 +608,19 @@ private fun HighlightableStem(
 ) {
     val cs = MaterialTheme.colorScheme
     val searchOpener = LocalSearchOpener.current
+    var activeColorId by rememberSaveable { mutableStateOf(-1) }
     Surface(
         Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = cs.surfaceContainerLow,
         border = BorderStroke(if (editing) 1.5.dp else 1.dp, if (editing) cs.primary else cs.outlineVariant),
     ) {
         Column(Modifier.padding(20.dp)) {
             if (editing) {
-                HighlightableText(text, marks, true, style = style, onMarks = onMarks)
+                HighlightableText(
+                    text, marks, true, style = style,
+                    activeColorId = activeColorId,
+                    onActiveColorChange = { activeColorId = it },
+                    onMarks = onMarks,
+                )
             } else {
                 OslerSelectableText(
                     text = text,
@@ -621,7 +628,7 @@ private fun HighlightableStem(
                     marks = marks,
                     onSearch = { q -> searchOpener?.invoke(q) },
                     onHighlight = { start, end ->
-                        onMarks(com.osler.app.data.toggleHighlight(marks, text, start, end))
+                        onMarks(com.osler.app.data.toggleHighlight(marks, text, start, end, activeColorId))
                     },
                 )
             }

@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -59,6 +60,9 @@ fun HighlightableText(
             .sortedBy { it.second.first }
     }
     val haptic = rememberHaptic()
+    // Keep the gesture handler's callback fresh when the parent recreates it without changing
+    // any of the pointerInput keys (e.g. the composable is reused for a different item).
+    val onMarksUpdated = rememberUpdatedState(onMarks)
 
     var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
     var preview by remember(text) { mutableStateOf<IntRange?>(null) }
@@ -90,7 +94,7 @@ fun HighlightableText(
                         waitForUpOrCancellation()
                     }
                     if (up != null) {
-                        tapMarks(text, layout, down.position, marks, active)?.let(onMarks)
+                        tapMarks(text, layout, down.position, marks, active)?.let { onMarksUpdated.value(it) }
                         return@awaitEachGesture
                     }
                     val held = currentEvent.changes.firstOrNull { it.id == down.id }
@@ -117,7 +121,7 @@ fun HighlightableText(
                         }
                         if (!change.pressed) break
                     }
-                    preview?.let { selection -> addMark(text, marks, selection, active)?.let(onMarks) }
+                    preview?.let { selection -> addMark(text, marks, selection, active)?.let { onMarksUpdated.value(it) } }
                     preview = null
                 }
             },
@@ -198,12 +202,15 @@ private fun tapMarks(
     return addMark(text, marks, range, colorId)
 }
 
-/** Adds [range] as one mark with [colorId], merging any marks it overlaps into the same span. */
+/** Adds [range] as one mark with [colorId], merging overlapping marks of the same colour only. */
 private fun addMark(text: String, marks: Set<HighlightMark>, range: IntRange, colorId: Int): Set<HighlightMark>? {
     if (range.isEmpty()) return null
     val clipped = range.first.coerceIn(0, text.length - 1)..range.last.coerceIn(0, text.length - 1)
+    // Only absorb same-colour marks: a different colour layered over this range keeps both marks
+    // (they render stacked), so recolouring one word never silently erases the earlier colour.
     val overlapping = marks.filter { mark ->
-        HighlightMark.resolve(text, mark)?.let { it.first <= clipped.last && clipped.first <= it.last } == true
+        mark.colorId == colorId &&
+            HighlightMark.resolve(text, mark)?.let { it.first <= clipped.last && clipped.first <= it.last } == true
     }
     val starts = overlapping.mapNotNull { HighlightMark.resolve(text, it)?.first }
     val ends = overlapping.mapNotNull { HighlightMark.resolve(text, it)?.last }
