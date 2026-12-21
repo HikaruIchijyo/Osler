@@ -180,6 +180,8 @@ object StudyBackup {
             aiConsent = false,
             aiModel = com.osler.app.data.AiClient.DEFAULT_MODEL,
             aiSystemPrompt = "",
+            aiPromptsJson = "[]",
+            aiActivePromptId = "default",
         )
     }
 

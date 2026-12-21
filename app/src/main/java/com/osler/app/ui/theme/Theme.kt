@@ -77,8 +77,12 @@ data class AppSettings(
     val aiConsent: Boolean = false,
     /** Gemini model used by the AI assistant. The API key itself never lives in AppSettings. */
     val aiModel: String = "gemini-2.5-flash",
-    /** Custom AI assistant persona. Empty = use the built-in default (security rules always apply). */
+    /** Legacy single custom persona (migrated into [aiPromptsJson]). Kept for migration only. */
     val aiSystemPrompt: String = "",
+    /** Selectable AI instruction prompts (JSON). Always includes the built-in default. */
+    val aiPromptsJson: String = "[]",
+    /** Active prompt id from [aiPromptsJson]. */
+    val aiActivePromptId: String = "default",
 )
 
 @Immutable

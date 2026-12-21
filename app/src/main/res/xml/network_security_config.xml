@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- All app traffic (the GitHub release check) is HTTPS. Never permit cleartext. -->
-    <base-config cleartextTrafficPermitted="false" />
+    <!-- All app traffic (Gemini + GitHub release check) is HTTPS. Never permit cleartext. -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
 </network-security-config>

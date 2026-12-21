@@ -57,6 +57,8 @@ class SettingsStore(context: Context) {
         val aiConsent = booleanPreferencesKey("ai_consent")
         val aiModel = stringPreferencesKey("ai_model")
         val aiSystemPrompt = stringPreferencesKey("ai_system_prompt")
+        val aiPromptsJson = stringPreferencesKey("ai_prompts_json")
+        val aiActivePromptId = stringPreferencesKey("ai_active_prompt_id")
     }
 
     val settings: Flow<AppSettings> = app.settingsDataStore.data
@@ -98,6 +100,8 @@ class SettingsStore(context: Context) {
                 aiConsent = p[Keys.aiConsent] ?: false,
                 aiModel = p[Keys.aiModel] ?: "gemini-2.5-flash",
                 aiSystemPrompt = p[Keys.aiSystemPrompt] ?: "",
+                aiPromptsJson = p[Keys.aiPromptsJson] ?: "[]",
+                aiActivePromptId = p[Keys.aiActivePromptId] ?: "default",
             )
         }
 
@@ -138,6 +142,8 @@ class SettingsStore(context: Context) {
             p[Keys.aiConsent] = settings.aiConsent
             p[Keys.aiModel] = settings.aiModel
             p[Keys.aiSystemPrompt] = settings.aiSystemPrompt
+            p[Keys.aiPromptsJson] = settings.aiPromptsJson
+            p[Keys.aiActivePromptId] = settings.aiActivePromptId
         }
     }
 }

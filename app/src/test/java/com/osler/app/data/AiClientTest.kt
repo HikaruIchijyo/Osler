@@ -32,7 +32,7 @@ class AiClientTest {
     @Test
     fun systemPrompt_defaultUsesBuiltInPersona() {
         val prompt = AiClient.systemPrompt("Topic: diabetes")
-        assertTrue(prompt.contains("Osler's concise medical-exam study assistant"))
+        assertTrue(prompt.contains("Osler, a calm, precise medical-study tutor"))
         assertTrue(prompt.contains("<<<REFERENCE>>>"))
     }
 }

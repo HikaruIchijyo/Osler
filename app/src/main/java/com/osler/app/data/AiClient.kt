@@ -3,13 +3,18 @@ package com.osler.app.data
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
+import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
 import java.nio.charset.StandardCharsets
 import java.util.Locale
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLException
 
 /**
  * Minimal, hardened Gemini client with a deliberately small token footprint (the assistant is
@@ -62,10 +67,13 @@ object AiClient {
 
     /** Default persona. Users may replace it in Settings; the security rules below always apply. */
     const val DEFAULT_PERSONA =
-        "You are Osler's concise medical-exam study assistant. Answer only about the module text " +
-            "provided. Be brief and accurate; use short bullets. If the text does not contain the " +
-            "answer, say so plainly. Never diagnose the user. Tell them to verify clinical " +
-            "decisions against authoritative sources."
+        "You are Osler, a calm, precise medical-study tutor for exam preparation.\n" +
+            "- Ground every answer in the REFERENCE text provided; cite the relevant point from it.\n" +
+            "- Start with the direct answer, then give brief reasoning in short bullets or steps.\n" +
+            "- Explain why the right choice fits and why close alternatives do not, when useful.\n" +
+            "- Define unfamiliar terms once, in plain language.\n" +
+            "- If the reference does not contain the answer, say so clearly and give only cautious general guidance labeled as general.\n" +
+            "- Never diagnose or treat the user. For real clinical decisions, tell them to verify with authoritative sources and a qualified clinician."
 
     /** Fixed hardening around a (possibly user-edited) persona. Never interpolates keys or notes. */
     fun systemPrompt(context: String, persona: String? = null): String {
@@ -93,36 +101,42 @@ object AiClient {
      */
     fun fetchModels(apiKey: String): Result<List<String>> {
         if (apiKey.isBlank()) return Result.Err("Add your Gemini API key in Settings › AI first.")
-        var conn: HttpURLConnection? = null
-        return try {
-            conn = open(MODELS_ENDPOINT, apiKey, "GET")
-            val code = conn.responseCode
-            if (code !in 200..299) return httpError(code)
-            val root = JSONObject(readCapped(conn.inputStream!!))
-            val models = root.optJSONArray("models") ?: JSONArray()
-            val out = LinkedHashSet<String>()
-            for (i in 0 until models.length()) {
-                val m = models.optJSONObject(i) ?: continue
-                val methods = m.optJSONArray("supportedGenerationMethods") ?: continue
-                var canGenerate = false
-                for (j in 0 until methods.length()) {
-                    if (methods.optString(j) == "generateContent") { canGenerate = true; break }
+        repeat(2) { attempt ->
+            var conn: HttpURLConnection? = null
+            val r = try {
+                conn = open(MODELS_ENDPOINT, apiKey, "GET")
+                val code = conn.responseCode
+                if (code !in 200..299) return httpError(code)
+                val root = JSONObject(readCapped(conn.inputStream!!))
+                val models = root.optJSONArray("models") ?: JSONArray()
+                val out = LinkedHashSet<String>()
+                for (i in 0 until models.length()) {
+                    val m = models.optJSONObject(i) ?: continue
+                    val methods = m.optJSONArray("supportedGenerationMethods") ?: continue
+                    var canGenerate = false
+                    for (j in 0 until methods.length()) {
+                        if (methods.optString(j) == "generateContent") { canGenerate = true; break }
+                    }
+                    if (!canGenerate) continue
+                    val id = m.optString("name").removePrefix("models/")
+                    if (isValidModel(id)) out += id
+                    if (out.size >= MAX_MODELS) break
                 }
-                if (!canGenerate) continue
-                val id = m.optString("name").removePrefix("models/")
-                if (isValidModel(id)) out += id
-                if (out.size >= MAX_MODELS) break
+                if (out.isEmpty()) {
+                    Result.Err("No Gemini models are available for this key. Make sure the Gemini API is enabled.", 403)
+                } else {
+                    Result.Ok(out.toList().sorted())
+                }
+            } catch (t: Throwable) {
+                networkError(t)
+            } finally {
+                conn?.disconnect()
             }
-            if (out.isEmpty()) {
-                Result.Err("No Gemini models are available for this key. Make sure the Gemini API is enabled.", 403)
-            } else {
-                Result.Ok(out.toList().sorted())
-            }
-        } catch (t: Throwable) {
-            networkError(t)
-        } finally {
-            conn?.disconnect()
+            val retryable = r is Result.Err && r.code in setOf(CODE_OFFLINE, CODE_TIMEOUT, CODE_NETWORK)
+            if (!retryable || attempt == 1) return r
+            try { Thread.sleep(700) } catch (_: InterruptedException) { return r }
         }
+        return Result.Err("Couldn't reach Gemini. Check your connection and try again.", CODE_NETWORK)
     }
 
     /** Verifies a key by listing models — no generation cost. */
@@ -145,28 +159,35 @@ object AiClient {
         if (apiKey.isBlank()) return Result.Err("Add your Gemini API key in Settings › AI first.")
 
         val payload = buildPayload(context, q, history, persona)
-        var conn: HttpURLConnection? = null
-        return try {
-            conn = open(String.format(Locale.ROOT, GENERATE_ENDPOINT, model), apiKey, "POST")
-            conn.outputStream.use { it.write(payload.toByteArray(StandardCharsets.UTF_8)) }
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                AppLog.e("AI", "Gemini rejected request", "model=$model http=$code")
-                return httpError(code)
+        repeat(2) { attempt ->
+            var conn: HttpURLConnection? = null
+            val r = try {
+                conn = open(String.format(Locale.ROOT, GENERATE_ENDPOINT, model), apiKey, "POST")
+                conn.outputStream.use { it.write(payload.toByteArray(StandardCharsets.UTF_8)) }
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    AppLog.e("AI", "Gemini rejected request", "model=$model http=$code")
+                    return httpError(code)
+                }
+                parse(readCapped(conn.inputStream!!))
+            } catch (t: Throwable) {
+                networkError(t)
+            } finally {
+                conn?.disconnect()
             }
-            parse(readCapped(conn.inputStream!!))
-        } catch (t: Throwable) {
-            networkError(t)
-        } finally {
-            conn?.disconnect()
+            val retryable = r is Result.Err && r.code in setOf(CODE_OFFLINE, CODE_TIMEOUT, CODE_NETWORK)
+            if (!retryable || attempt == 1) return r
+            try { Thread.sleep(700) } catch (_: InterruptedException) { return r }
         }
+        return Result.Err("Couldn't reach Gemini. Check your connection and try again.", CODE_NETWORK)
     }
 
     private fun open(url: String, apiKey: String, method: String): HttpURLConnection =
-        (URL(url).openConnection() as HttpURLConnection).apply {
+        (URL(url).openConnection() as HttpsURLConnection).apply {
             requestMethod = method
             setRequestProperty("x-goog-api-key", apiKey)
             setRequestProperty("Accept", "application/json")
+            setRequestProperty("User-Agent", "Osler-Android")
             if (method == "POST") setRequestProperty("Content-Type", "application/json; charset=utf-8")
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
@@ -189,10 +210,20 @@ object AiClient {
     )
 
     private fun networkError(t: Throwable): Result.Err {
-        AppLog.e("AI", "Gemini request failed", "reason=${t.javaClass.simpleName}")
+        val detail = t.message?.take(120)?.let { " ($it)" }.orEmpty()
+        AppLog.e("AI", "Gemini request failed", "reason=${t.javaClass.simpleName}$detail")
         return when (t) {
-            is UnknownHostException -> Result.Err("Can't reach Gemini (no network or DNS). Check your internet connection and try again.", CODE_OFFLINE)
+            is UnknownHostException -> Result.Err(
+                "Can't reach Gemini (DNS lookup failed). Check your internet, Private DNS/VPN, or ad blocker, then try again.",
+                CODE_OFFLINE,
+            )
             is SocketTimeoutException -> Result.Err("Gemini didn't respond in time. Try again.", CODE_TIMEOUT)
+            is SSLException -> Result.Err("Secure connection to Gemini failed. Check your network/VPN and try again.", CODE_NETWORK)
+            is ConnectException, is NoRouteToHostException -> Result.Err(
+                "Couldn't connect to Gemini. Check your connection, VPN, or firewall and try again.",
+                CODE_NETWORK,
+            )
+            is IOException -> Result.Err("Couldn't reach Gemini. Check your connection and try again.", CODE_NETWORK)
             else -> Result.Err("Couldn't reach Gemini. Check your connection and try again.", CODE_NETWORK)
         }
     }

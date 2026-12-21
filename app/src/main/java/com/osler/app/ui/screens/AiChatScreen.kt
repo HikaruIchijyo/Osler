@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.osler.app.data.AiClient
 import com.osler.app.data.AiContext
 import com.osler.app.data.AiKeyStore
+import com.osler.app.data.AiPrompts
 import com.osler.app.data.PackStore
 import com.osler.app.data.SettingsStore
 import com.osler.app.data.Tone
@@ -85,14 +86,16 @@ fun AiChatScreen(
             val model = if (AiClient.isValidModel(settings.aiModel)) settings.aiModel else AiClient.DEFAULT_MODEL
             // Try the saved keys in order. When one hits its quota the next key takes over the
             // same question, so the conversation resumes where it stopped.
-            val keys = withContext(Dispatchers.IO) {
-                keyStore.loadKeys().filter { (id, _) -> !keyStore.isExhausted(id) }
+            val (usableKeys, hasSaved) = withContext(Dispatchers.IO) {
+                val all = keyStore.loadKeys()
+                all.filter { (id, _) -> !keyStore.isExhausted(id) } to keyStore.hasKey()
             }
+            val promptText = AiPrompts.activeText(settings)
             var reply: String? = null
             var error: String? = null
-            for ((id, key) in keys) {
+            for ((id, key) in usableKeys) {
                 val result = withContext(Dispatchers.IO) {
-                    AiClient.generate(key, model, reference, history, question, settings.aiSystemPrompt)
+                    AiClient.generate(key, model, reference, history, question, promptText)
                 }
                 when (result) {
                     is AiClient.Result.Ok -> {
@@ -112,8 +115,12 @@ fun AiChatScreen(
                     }
                 }
             }
-            if (keys.isEmpty()) {
-                error = "All saved keys are exhausted (quota spent). Add another key in Settings › AI."
+            if (usableKeys.isEmpty()) {
+                error = if (hasSaved) {
+                    "No usable API key right now (keys are cooling down after quota). Add another key or try again shortly."
+                } else {
+                    "No API key found. Add your Gemini API key in Settings › AI."
+                }
             }
             lines = lines + ChatLine(nextId++, false, reply ?: error ?: "Could not reach Gemini.")
             sending = false
