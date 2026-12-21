@@ -5,18 +5,24 @@ what the app trusts; this file records what was wrong and how it was fixed.
 
 ## 1. Findings
 
-| # | Finding | Risk | Fix |
-|---|---|---|---|
-| 1 | No threat model of trust boundaries / untrusted inputs | Unknown exposure of study data | [`THREAT_MODEL.md`](THREAT_MODEL.md) (§2–§4) |
-| 2 | CI used floating action tags and broad token permissions | Supply-chain and data exposure through CI | Actions pinned to immutable SHAs; least-privilege token permissions; secret + dependency scans (commit `64daf45`) |
-| 3 | Study data and settings could be lost on a crash mid-write | Data loss | All writes to DataStore now use `commit()` (commit `1362685`) |
-| 4 | Merge restore overwrote device-local notes and highlights | Silent data loss | Merge unions answers, bookmarks and progress instead of overwriting (commit `dd844e2`) |
-| 5 | Backups had no integrity check; a truncated file could restore garbage | Corruption / tampered restore | Versioned checksum (`fd8f58a`), pre-validation, and rollback on failure (commits `fd8f58a`, `987df7f`) |
-| 6 | Unbounded zip entries could exhaust memory/disk (zip-bomb) | DoS | Extracted files are bounded by bytes actually read, not by the declared size (commit `ec6f6ef`) |
-| 7 | Corrupt pack databases were replaced silently on install | Data loss / crash | Corrupt pack DBs are rejected before an install is replaced (commit `5fcedc1`) |
-| 8 | Non-QBank packs ran `Questions`/`Subjects`/`Systems` queries and logged "no such table" as WARN | Log spam | Non-QBank packs skip those queries (PackCatalog); expected "no such table" is debug-only (PackRepository) |
-| 9 | Gemini client had no model discovery, no offline/quota error mapping, and a fat prompt | Cost, confusing errors, prompt bloat | Models are fetched from Google with the key (Settings › AI → Model); token economy cut the prompt/context/history/answer caps; `UnknownHostException` maps to an offline message; quota errors (HTTP 429/403) are distinguishable (AiClient, AiChatScreen) |
-| 10 | A dead key was stored without verification | Wasted quota / broken AI | Saving a key now runs a connection test first; a key that doesn't work is not stored (Settings › AI → Keys) |
+| # | Finding | Severity | Location | Risk | Fix |
+|---|---|---|---|---|---|
+| 1 | No threat model of trust boundaries / untrusted inputs | Info | `docs/THREAT_MODEL.md` | Unknown exposure of study data | [`THREAT_MODEL.md`](THREAT_MODEL.md) (§2–§4) |
+| 2 | CI used floating action tags and broad token permissions | High | `.github/workflows/` | Supply-chain and data exposure through CI | Pinned SHAs, least-privilege permissions, secret+dependency scans (`64daf45`) |
+| 3 | Study data and settings could be lost on a crash mid-write | High | stores | Data loss | Critical writes use `commit()` (`1362685`) |
+| 4 | Merge restore overwrote device-local notes and highlights | High | `StudyBackup`/stores | Silent data loss | Merge unions instead of overwriting (`dd844e2`) |
+| 5 | Backups had no integrity check; truncated file could restore garbage | High | `StudyBackup` | Corruption / tampered restore | Versioned checksum + pre-validation + rollback (`fd8f58a`, `987df7f`) |
+| 6 | Unbounded zip entries could exhaust memory/disk (zip-bomb) | High | `PackStore.importZip` | DoS | Bound bytes actually read, not declared size (`ec6f6ef`) |
+| 7 | Corrupt pack DBs were replaced silently on install | High | `PackStore` | Data loss / crash | Reject corrupt DB before replacing install (`5fcedc1`) |
+| 8 | Non-QBank packs ran QBank-only queries and logged "no such table" as WARN | Low | `PackCatalog`/`PackRepository` | Log spam | Skip QBank-only queries; demote expected missing table to debug |
+| 9 | Gemini client had no model discovery, offline/quota mapping, or prompt budget | Medium | `AiClient`/AI screens | Cost/confusing errors/prompt bloat | Model fetch, token caps, offline/quota error mapping |
+| 10 | A dead key was stored without verification | Medium | `SettingsScreen`/`AiClient` | Wasted quota / broken AI | Verify key against models endpoint before saving |
+| 11 | Zip import accepted NUL/absolute/drive-letter entry names; no compression-ratio cap; manifest read unbounded | High | `app/src/main/java/com/osler/app/data/PackStore.kt` | Path confusion / zip-bomb / OOM | Reject unsafe names, cap ratio (200x) and manifest (2 MB) |
+| 12 | Staged DB validation opened read-write and skipped integrity check; trusted WAL/SHM sidecars | High | `PackStore.validateStagedPack` | Corrupt/malicious DB could be accepted | Delete sidecars, open read-only, `PRAGMA quick_check(1)` |
+| 13 | Abandoned import temp dirs not cleaned on startup | Low | `PackStore` | Disk fill / stale temp data | Cleanup stale `.incoming-*` / `.backup-tmp-*` on scan |
+| 14 | SQL table/column identifiers interpolated from untrusted pack DB schema | Medium | `app/src/main/java/com/osler/app/data/PackRepository.kt` | SQL identifier breakout via crafted schema | Quote schema identifiers via `ident()` helper |
+| 15 | java.time used without core library desugaring (minSdk 24) | Medium | `app/build.gradle.kts`, `ExamPlanScreen.kt` | Runtime crash on API 24-25 | Enable core library desugaring |
+| 16 | 86 lint errors blocked CI (NewApi + ProduceStateDoesNotAssignValue) | Medium | multiple UI files | CI gate broken | Fix errors; keep lint report visible (abortOnError left non-blocking for pre-existing warning debt) |
 
 ## 2. Residual risks (unverified)
 

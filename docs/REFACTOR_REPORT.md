@@ -50,3 +50,9 @@ changed; backup format kept v1-compatible.
 
 - Existing unit tests are unchanged and still pass; no new tests were added because the touched
   code paths need Android framework (Keystore, SQLite) and live Google endpoints.
+
+## 6. Follow-up hardening pass
+
+- `PackStore`: reject NUL/absolute/drive-letter zip entry names, cap compression ratio and manifest size, clean abandoned temp dirs, validate staged DB read-only with a quick integrity check and no trusted WAL sidecars.
+- `PackRepository`: quote schema-derived SQLite identifiers via `ident()` instead of raw string interpolation.
+- Lint: enabled core library desugaring for `java.time` on minSdk 24; replaced `produceState` usages flagged by lint with `LaunchedEffect` + local state (no behavior change).
