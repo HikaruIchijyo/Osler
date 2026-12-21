@@ -118,46 +118,52 @@ sealed class ImagePick {
  * Reads an image URI, rejects non-images and oversized sources, downscales it and re-encodes as
  * JPEG. Re-encoding drops EXIF and other metadata (privacy) and bounds what goes into a note.
  */
-fun prepareNoteImage(context: Context, uri: Uri): ImagePick = try {
-    val stream = context.contentResolver.openInputStream(uri)
-        ?: return ImagePick.Error("That image could not be opened.")
-    val source = stream.use { readCapped(it, SOURCE_MAX_BYTES) }
-        ?: return ImagePick.Error("That file is too large to add (12 MB limit).")
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(source, 0, source.size, bounds)
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return ImagePick.Error("That file is not an image.")
-    if (bounds.outWidth > 8000 || bounds.outHeight > 8000) {
-        return ImagePick.Error("That image has very large dimensions.")
-    }
-    var sample = 1
-    while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > NOTE_IMAGE_MAX_DIMENSION) sample *= 2
-    val decoded = BitmapFactory.decodeByteArray(
-        source, 0, source.size, BitmapFactory.Options().apply { inSampleSize = sample },
-    ) ?: return ImagePick.Error("That image could not be read.")
+fun prepareNoteImage(context: Context, uri: Uri): ImagePick {
+    return try {
+        val stream = context.contentResolver.openInputStream(uri)
+            ?: return ImagePick.Error("That image could not be opened.")
+        val source = stream.use { readCapped(it, SOURCE_MAX_BYTES) }
+            ?: return ImagePick.Error("That file is too large to add (12 MB limit).")
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(source, 0, source.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            return ImagePick.Error("That file is not an image.")
+        }
+        if (bounds.outWidth > 8000 || bounds.outHeight > 8000) {
+            return ImagePick.Error("That image has very large dimensions.")
+        }
+        var sample = 1
+        while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > NOTE_IMAGE_MAX_DIMENSION) sample *= 2
+        val decoded = BitmapFactory.decodeByteArray(
+            source, 0, source.size, BitmapFactory.Options().apply { inSampleSize = sample },
+        ) ?: return ImagePick.Error("That image could not be read.")
 
-    // Flatten onto white so transparent PNGs don't turn black, and drop any embedded metadata.
-    val flat = Bitmap.createBitmap(decoded.width, decoded.height, Bitmap.Config.ARGB_8888)
-    Canvas(flat).apply {
-        drawColor(android.graphics.Color.WHITE)
-        drawBitmap(decoded, 0f, 0f, null)
-    }
-    decoded.recycle()
+        // Flatten onto white so transparent PNGs don't turn black, and drop any embedded metadata.
+        val flat = Bitmap.createBitmap(decoded.width, decoded.height, Bitmap.Config.ARGB_8888)
+        Canvas(flat).apply {
+            drawColor(android.graphics.Color.WHITE)
+            drawBitmap(decoded, 0f, 0f, null)
+        }
+        decoded.recycle()
 
-    val out = ByteArrayOutputStream()
-    var quality = 82
-    var encoded: ByteArray
-    while (true) {
-        out.reset()
-        flat.compress(Bitmap.CompressFormat.JPEG, quality, out)
-        encoded = out.toByteArray()
-        if (encoded.size <= NOTE_IMAGE_MAX_BYTES || quality <= 45) break
-        quality -= 12
+        val out = ByteArrayOutputStream()
+        var quality = 82
+        var encoded: ByteArray
+        while (true) {
+            out.reset()
+            flat.compress(Bitmap.CompressFormat.JPEG, quality, out)
+            encoded = out.toByteArray()
+            if (encoded.size <= NOTE_IMAGE_MAX_BYTES || quality <= 45) break
+            quality -= 12
+        }
+        flat.recycle()
+        if (encoded.size > NOTE_IMAGE_MAX_BYTES) {
+            return ImagePick.Error("That image is too large even after compression.")
+        }
+        ImagePick.Ok(DATA_URL + Base64.encodeToString(encoded, Base64.NO_WRAP))
+    } catch (t: Throwable) {
+        ImagePick.Error("That image could not be added.")
     }
-    flat.recycle()
-    if (encoded.size > NOTE_IMAGE_MAX_BYTES) return ImagePick.Error("That image is too large even after compression.")
-    ImagePick.Ok(DATA_URL + Base64.encodeToString(encoded, Base64.NO_WRAP))
-} catch (t: Throwable) {
-    ImagePick.Error("That image could not be added.")
 }
 
 /** Decodes a stored note image with a sample size so list rows never hold full-size bitmaps. */
