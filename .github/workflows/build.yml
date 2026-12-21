@@ -2,7 +2,7 @@ name: Build & Release
 
 on:
   push:
-    branches: [ main, 'feature/**' ]
+    branches: [ main, dev, 'feature/**' ]
   workflow_dispatch:
 
 permissions:
@@ -57,8 +57,17 @@ jobs:
         id: v
         run: |
           VERSION=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts | head -1)
+          SHORT_SHA="${GITHUB_SHA:0:7}"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
+          # Pre-releases (dev / feature) carry the commit id in their label; main keeps the plain version.
+          if [ "$GITHUB_REF_NAME" = "main" ] || [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            BUILD_LABEL="$VERSION"
+          else
+            BUILD_LABEL="$VERSION-dev-$SHORT_SHA"
+          fi
+          echo "build_label=$BUILD_LABEL" >> "$GITHUB_OUTPUT"
           # Release notes come from the matching section of CHANGELOG.md.
           awk -v v="$VERSION" '
             index($0, "## [" v "]") == 1 { found = 1; next }
@@ -70,9 +79,10 @@ jobs:
           fi
           {
             cat release-notes.md
-            printf '\n---\n\n**Install:** download `osler-%s.apk` below and open it on your phone. ' "$VERSION"
+            L="$BUILD_LABEL"
+            printf '\n---\n\n**Install:** download `osler-%s.apk` below and open it on your phone. ' "$L"
             printf 'Signed with the same key as earlier builds, so it updates in place. '
-            printf '`osler-%s-debug.apk` is only for debugging.\n' "$VERSION"
+            printf '`osler-%s-debug.apk` is only for debugging.\n' "$L"
           } > release-notes-final.md
           mv release-notes-final.md release-notes.md
           echo "--- release notes for $VERSION ---"
@@ -80,46 +90,49 @@ jobs:
 
       - name: Stage APK artifacts
         run: |
-          V="${{ steps.v.outputs.version }}"
+          L="${{ steps.v.outputs.build_label }}"
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/osler-$V.apk"
-          cp app/build/outputs/apk/debug/app-debug.apk "dist/osler-$V-debug.apk"
+          rm -f dist/*.apk
+          cp app/build/outputs/apk/release/app-release.apk "dist/osler-$L.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/osler-$L-debug.apk"
           ls -la dist
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: osler-${{ steps.v.outputs.version }}
+          name: osler-${{ steps.v.outputs.build_label }}
           path: dist/*.apk
           retention-days: 90
 
-      - name: Publish pre-release (feature branches)
-        # Feature branches publish a pre-release tagged v<version>-pre, never the final tag.
-        if: startsWith(github.ref, 'refs/heads/feature/')
+      - name: Publish commit-ID pre-release (dev and feature branches)
+        # Every dev/feature commit publishes its own pre-release tagged with the commit id.
+        # The final v<version> release tag is reserved for main and is never bumped here.
+        if: github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/heads/feature/')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.v.outputs.version }}
-          PRE_TAG: ${{ steps.v.outputs.tag }}-pre
+          SHORT_SHA: ${{ steps.v.outputs.short_sha }}
+          PRE_TAG: v${{ steps.v.outputs.version }}-dev-${{ steps.v.outputs.short_sha }}
         run: |
           {
-            echo "> Pre-release build from \`${GITHUB_REF_NAME}\` at \`${GITHUB_SHA:0:7}\`."
-            echo "> The final ${VERSION} release ships from \`main\`."
+            echo "> Pre-release build from \`${GITHUB_REF_NAME}\` at commit \`${GITHUB_SHA}\` (\`${SHORT_SHA}\`)."
+            echo "> Version label: \`v${VERSION} - ${SHORT_SHA}\`. The final \`v${VERSION}\` release ships from \`main\`; the version/tag is not bumped for pre-releases."
             echo
             cat release-notes.md
           } > release-notes-pre.md
           if gh release view "$PRE_TAG" > /dev/null 2>&1; then
             gh release upload "$PRE_TAG" dist/*.apk --clobber
-            gh release edit "$PRE_TAG" --title "Osler $VERSION pre-release" --notes-file release-notes-pre.md --prerelease
+            gh release edit "$PRE_TAG" --title "v$VERSION - $SHORT_SHA" --notes-file release-notes-pre.md --prerelease
           else
             gh release create "$PRE_TAG" dist/*.apk \
-              --title "Osler $VERSION pre-release" \
+              --title "v$VERSION - $SHORT_SHA" \
               --notes-file release-notes-pre.md \
               --prerelease \
               --target "$GITHUB_SHA"
           fi
 
       - name: Publish GitHub release
-        # Feature-branch builds only verify the build; releases come from main (and tags).
+        # Dev/feature builds only produce pre-releases; final releases come from main (and tags).
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
