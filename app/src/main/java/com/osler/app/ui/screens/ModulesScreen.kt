@@ -291,11 +291,11 @@ fun ModulesScreen(onBack: () -> Unit, onImport: () -> Unit) {
     }
     Column(Modifier.fillMaxSize()) {
         BackBar("Modules", onBack, trailing = {
-            RoundIconButton(Icons.Rounded.Replay, "Rescan modules") {
+            RoundIconButton(Icons.Rounded.Replay, "Rescan modules", onClick = {
                 revision++
                 toast.show("Modules rescanned")
                 AppLog.d("Modules", "Manual rescan requested")
-            }
+            })
         })
         val list = rows
         if (list == null) {
