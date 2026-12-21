@@ -117,14 +117,18 @@ class StudyStore(context: Context) {
             edit.putStringSet(marksKey(pack), merged)
         }
         notes.forEach { (item, text) ->
+            // "Merge keeps what is already on this device": never overwrite a note written
+            // locally after the backup was taken. Replace cleared these keys above.
+            if (!replace && prefs.contains(noteKey(pack, item))) return@forEach
             val safe = sanitizeNoteText(text)
             if (safe.isNotBlank()) edit.putString(noteKey(pack, item), safe)
         }
         highlights.forEach { (item, sentences) ->
+            if (!replace && prefs.contains(hlKey(pack, item))) return@forEach
             val marks = sentences.mapNotNull { HighlightMark.decode(it)?.encode() }.toSet()
             if (marks.isNotEmpty()) edit.putStringSet(hlKey(pack, item), marks)
         }
-        if (lastDoc != null) {
+        if (lastDoc != null && (replace || !prefs.contains("last_doc_$pack"))) {
             edit.putInt("last_doc_$pack", lastDoc).putString("last_doc_title_$pack", lastDocTitle)
         }
         edit.commit()
