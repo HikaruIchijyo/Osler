@@ -29,6 +29,20 @@ object StudyBackup {
     private val ITEM_KEY = Regex("^[A-Za-z0-9._:#-]{1,$MAX_KEY}$")
     private val FOLDER_KEY = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
+    /** One fully parsed, bounded pack, ready to apply. Populated before any device write. */
+    private data class RestoredPack(
+        val folder: String,
+        val answered: Set<Int>,
+        val correct: Set<Int>,
+        val srs: Map<Int, String>,
+        val choices: Map<Int, Int>,
+        val bookmarks: List<String>,
+        val notes: Map<String, String>,
+        val highlights: Map<String, Set<String>>,
+        val lastDoc: Int?,
+        val lastDocTitle: String,
+    )
+
     fun build(context: Context, settings: AppSettings): JSONObject {
         val progress = ProgressStore(context)
         val study = StudyStore(context)
@@ -180,47 +194,73 @@ object StudyBackup {
         val study = StudyStore(context)
         val installed = PackStore(context).installedPacks().map { it.folderName }.toSet()
         val packs = root.optJSONArray("packs") ?: return 0
-        var restored = 0
+
+        // Phase 1 — parse and bound the entire file before touching device data. A malformed
+        // later pack can therefore never leave earlier packs half-restored.
+        val parsed = ArrayList<RestoredPack>(minOf(packs.length(), MAX_PACKS))
         for (i in 0 until minOf(packs.length(), MAX_PACKS)) {
             val pack = packs.optJSONObject(i) ?: continue
             val folder = pack.optString("folder")
             // Only installed packs are accepted: a crafted file cannot invent prefs key namespaces.
             if (!FOLDER_KEY.matches(folder) || folder !in installed) continue
 
-            progress.restorePack(
-                pack = folder,
-                answered = intArray(pack.optJSONArray("answered")),
-                correct = intArray(pack.optJSONArray("correct")),
-                srs = intKeyMap(pack.optJSONObject("srs")),
-                choices = intMap(pack.optJSONObject("choices")),
-                replace = replace,
-            )
-
             val notesObj = pack.optJSONObject("notes")
-            val notes = mutableMapOf<String, String>()
+            val notes = LinkedHashMap<String, String>()
             notesObj?.keys()?.forEach { key ->
                 if (ITEM_KEY.matches(key) && notes.size < MAX_ITEMS) notes[key] = notesObj.optString(key)
             }
             val hlObj = pack.optJSONObject("highlights")
-            val highlights = mutableMapOf<String, Set<String>>()
+            val highlights = LinkedHashMap<String, Set<String>>()
             hlObj?.keys()?.forEach { key ->
                 if (ITEM_KEY.matches(key) && highlights.size < MAX_ITEMS) {
                     highlights[key] = stringArray(hlObj.optJSONArray(key), MAX_MARK)
                 }
             }
-
-            study.restorePack(
-                pack = folder,
+            parsed += RestoredPack(
+                folder = folder,
+                answered = intArray(pack.optJSONArray("answered")),
+                correct = intArray(pack.optJSONArray("correct")),
+                srs = intKeyMap(pack.optJSONObject("srs")),
+                choices = intMap(pack.optJSONObject("choices")),
                 bookmarks = stringArray(pack.optJSONArray("bookmarks"), MAX_KEY).toList(),
                 notes = notes,
                 highlights = highlights,
                 lastDoc = pack.optInt("lastDoc", 0).takeIf { it > 0 },
                 lastDocTitle = pack.optString("lastDocTitle").take(256),
-                replace = replace,
             )
-            restored++
         }
-        return restored
+        if (parsed.isEmpty()) return 0
+
+        // Phase 2 — snapshot both stores, then apply every pack. If any commit throws, roll both
+        // stores back to their pre-restore state so the device never keeps a half-applied backup.
+        val progressSnapshot = progress.captureState()
+        val studySnapshot = study.captureState()
+        try {
+            parsed.forEach { p ->
+                progress.restorePack(
+                    pack = p.folder,
+                    answered = p.answered,
+                    correct = p.correct,
+                    srs = p.srs,
+                    choices = p.choices,
+                    replace = replace,
+                )
+                study.restorePack(
+                    pack = p.folder,
+                    bookmarks = p.bookmarks,
+                    notes = p.notes,
+                    highlights = p.highlights,
+                    lastDoc = p.lastDoc,
+                    lastDocTitle = p.lastDocTitle,
+                    replace = replace,
+                )
+            }
+        } catch (t: Throwable) {
+            progress.restoreState(progressSnapshot)
+            study.restoreState(studySnapshot)
+            throw t
+        }
+        return parsed.size
     }
 
     /**

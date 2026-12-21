@@ -134,6 +134,12 @@ class StudyStore(context: Context) {
         edit.commit()
     }
 
+    /** Snapshot hooks for atomic backup restore; prefs stay private to this store. */
+    internal fun captureState() = PrefsSnapshot.capture(prefs)
+    internal fun restoreState(snapshot: Map<String, Any?>) {
+        check(PrefsSnapshot.restore(prefs, snapshot)) { "Could not roll back study data" }
+    }
+
     // ---- Resume: the last article opened in a pack ----
     fun lastDoc(pack: String): Int? = prefs.getInt("last_doc_$pack", 0).takeIf { it > 0 }
     fun lastDocTitle(pack: String): String = prefs.getString("last_doc_title_$pack", "").orEmpty()

@@ -221,6 +221,13 @@ class ProgressStore(context: Context) {
         changed()
     }
 
+    /** Snapshot hooks for atomic backup restore; prefs stay private to this store. */
+    internal fun captureState() = PrefsSnapshot.capture(prefs)
+    internal fun restoreState(snapshot: Map<String, Any?>) {
+        check(PrefsSnapshot.restore(prefs, snapshot)) { "Could not roll back progress" }
+        changed()
+    }
+
     private fun srsKey(pack: String, id: Int) = "srs_${pack}_$id"
     private fun choiceKey(pack: String, id: Int) = "choice_${pack}_$id"
 
