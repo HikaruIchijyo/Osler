@@ -282,7 +282,7 @@ class PackStore(context: Context) {
             files.forEach { file ->
                 val path = runCatching { file.canonicalPath }.getOrNull() ?: return@forEach
                 if (!path.startsWith(dirPath + File.separator)) return@forEach
-                if (runCatching { java.nio.file.Files.isSymbolicLink(file.toPath()) }.getOrDefault(false)) return@forEach
+                if (isSymlink(file)) return@forEach
                 val e = java.util.zip.ZipEntry("$folder/${file.name}")
                 e.time = 0L
                 zos.putNextEntry(e)
@@ -534,7 +534,7 @@ class PackStore(context: Context) {
             if (srcPath != srcRoot && !srcPath.startsWith(srcRoot + File.separator)) {
                 error("Refusing to read outside source dir")
             }
-            if (runCatching { java.nio.file.Files.isSymbolicLink(src.toPath()) }.getOrDefault(false)) {
+            if (isSymlink(src)) {
                 AppLog.w("PackStore", "Skipping symlink during copy", src.name)
                 return
             }
@@ -686,6 +686,16 @@ class PackStore(context: Context) {
         }
     }
 
+
+    private fun isSymlink(file: File): Boolean = runCatching {
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            java.nio.file.Files.isSymbolicLink(file.toPath())
+        } else {
+            val canon = file.canonicalFile
+            val abs = file.absoluteFile
+            canon.path != abs.path
+        }
+    }.getOrDefault(false)
     private fun sanitize(raw: String): String =
         raw.trim()
             .replace(Regex("[^A-Za-z0-9._-]"), "_")
