@@ -87,6 +87,7 @@ fun SettingsScreen(
     onSnoozeUpdate: () -> Unit = {},
     onLogs: () -> Unit = {},
     onBack: (() -> Unit)? = null,
+    initialCategory: String? = null,
 ) {
     androidx.compose.runtime.LaunchedEffect(Unit) { com.osler.app.data.AppLog.d("Settings", "Settings screen opened") }
     val context = LocalContext.current
@@ -141,18 +142,33 @@ fun SettingsScreen(
         }
     }
     fun fetchModelsAction() {
-        val key = aiKeyStore.loadFirstKey() ?: return
+        val key = aiKeyStore.loadFirstKey()
+        if (key.isNullOrBlank() || aiFetchingModels) {
+            if (key.isNullOrBlank()) toast.show("Add an API key first.")
+            return
+        }
         aiFetchingModels = true
+        aiModelStatus = "Fetching models…"
         scope.launch {
             val result = withContext(Dispatchers.IO) { AiClient.fetchModels(key) }
             aiFetchingModels = false
             when (result) {
                 is AiClient.Result.Ok -> {
                     aiModels = result.value
-                    aiModelStatus = "${result.value.size} model(s) available."
-                    toast.show("Fetched ${result.value.size} model(s).")
+                    val auto = if (!AiClient.isValidModel(s.aiModel) || s.aiModel == AiClient.DEFAULT_MODEL) AiClient.pickEconomicalModel(result.value) else null
+                    if (auto != null && auto != s.aiModel) {
+                        onChange(s.copy(aiModel = auto))
+                        aiModelStatus = "${result.value.size} model(s) available. Auto-selected economical model: $auto."
+                        toast.show("Models updated. Selected $auto.")
+                    } else {
+                        aiModelStatus = "${result.value.size} model(s) available for this key."
+                        toast.show("Models updated.")
+                    }
                 }
-                is AiClient.Result.Err -> aiModelStatus = result.message
+                is AiClient.Result.Err -> {
+                    aiModelStatus = result.message
+                    toast.show(result.message)
+                }
             }
         }
     }
@@ -257,7 +273,7 @@ fun SettingsScreen(
         )
     }
 
-    var page by rememberSaveable { mutableStateOf<String?>(null) }
+    var page by rememberSaveable { mutableStateOf<String?>(initialCategory) }
     // Stream is one fixed look: dark surfaces with glass always on. The theme and glass controls
     // belong to Classic, where glass is optional (and dark-only while it is on).
     val stream = s.uiStyle == 1
@@ -680,6 +696,9 @@ fun SettingsScreen(
                     if (sheetPrompt != null) {
                         androidx.compose.material3.ModalBottomSheet(
                             onDismissRequest = { promptSheetId = null },
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f),
                         ) {
                             Column(
                                 Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
@@ -783,12 +802,30 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        PillButton(
-                            "Fetch models",
-                            onClick = { fetchModelsAction() },
-                            modifier = Modifier.padding(top = 10.dp),
-                            enabled = !aiFetchingModels,
-                        )
+                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            PillButton(
+                                "Fetch models",
+                                onClick = { fetchModelsAction() },
+                                modifier = Modifier.weight(1f),
+                                enabled = !aiFetchingModels,
+                            )
+                            PillButton(
+                                "Auto economical",
+                                onClick = {
+                                    val pick = com.osler.app.data.AiClient.pickEconomicalModel(aiModels)
+                                    if (pick == null) {
+                                        toast.show("Fetch models first.")
+                                    } else {
+                                        onChange(s.copy(aiModel = pick))
+                                        toast.show("Model set to $pick")
+                                        AppLog.i("AI", "Auto-selected economical model", pick)
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                filled = false,
+                                enabled = aiModels.isNotEmpty(),
+                            )
+                        }
                         aiModelStatus?.let { status ->
                             Text(
                                 status,

@@ -466,7 +466,13 @@ private fun QuizActionBar(
             modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 14.dp, vertical = 12.dp),
             Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
         ) {
-            Surface(onCancel, Modifier.weight(1f).height(52.dp), shape = CircleShape, color = cs.surfaceContainerHighest) {
+            Surface(
+                onCancel,
+                Modifier.weight(1f).height(52.dp),
+                shape = CircleShape,
+                color = cs.surfaceContainerHigh.copy(alpha = 0.92f),
+                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+            ) {
                 Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Cancel", style = MaterialTheme.typography.titleMedium, color = cs.onSurface) }
             }
             Button(
@@ -501,6 +507,8 @@ private fun QuizActionBar(
                 onClick = onCancel,
                 modifier = Modifier.weight(1f).height(50.dp),
                 shape = btnShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = cs.surfaceContainer.copy(alpha = 0.92f), contentColor = cs.onSurface),
+                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.85f)),
             ) { Text("Cancel") }
             Button(
                 onClick = { haptic(Tick.Success); if (revealed) onNext() else onSubmit() },

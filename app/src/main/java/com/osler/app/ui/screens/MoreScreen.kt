@@ -4,13 +4,16 @@ import androidx.compose.foundation.layout.*
 import com.osler.app.ui.components.OslerIcons as Icons
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.osler.app.data.Tone
+import com.osler.app.data.SettingsStore
 import com.osler.app.ui.components.HubEntry
 import com.osler.app.ui.components.HubGrid
 import com.osler.app.ui.components.SectionLabel
+import com.osler.app.ui.theme.AppSettings
 
 /**
  * More hub: the entry point to the Clinical and Study hubs, pack management and settings.
@@ -24,6 +27,7 @@ fun MoreScreen(
     onModules: () -> Unit,
     onImport: () -> Unit,
     onLogs: () -> Unit,
+    onAi: () -> Unit = {},
 ) {
     androidx.compose.runtime.LaunchedEffect(Unit) { com.osler.app.data.AppLog.d("More", "More screen opened") }
     val browse = listOf(
@@ -34,10 +38,16 @@ fun MoreScreen(
         HubEntry("modules", "Modules", "Turn imported packs on or off", Icons.Rounded.Tune, Tone.Violet),
         HubEntry("import", "Import packs", "Add one or several .zip packs at once", Icons.Rounded.FileDownload, Tone.Teal),
     )
-    val app = listOf(
-        HubEntry("logs", "Logs", "App diagnostics and errors", Icons.Rounded.Description, Tone.Blue),
-        HubEntry("settings", "Settings", "Appearance, navigation, study data", Icons.Rounded.Settings, Tone.Green),
-    )
+    val context = LocalContext.current
+    val settingsStore = remember { SettingsStore(context) }
+    val settings by settingsStore.settings.collectAsState(initial = AppSettings())
+    val app = buildList {
+        if (settings.aiConsent) {
+            add(HubEntry("ai", "AI chats", "Ask Osler AI about any installed module", Icons.Rounded.AutoAwesome, Tone.Violet))
+        }
+        add(HubEntry("logs", "Logs", "App diagnostics and errors", Icons.Rounded.Description, Tone.Blue))
+        add(HubEntry("settings", "Settings", "Appearance, navigation, study data", Icons.Rounded.Settings, Tone.Green))
+    }
     TopLevelScreen("More", subtitle = "Clinical, study and app") {
         item { SectionLabel("Browse", Modifier.padding(top = 12.dp)) }
         item {
@@ -61,6 +71,7 @@ fun MoreScreen(
         item {
             HubGrid(app) { e ->
                 when (e.key) {
+                    "ai" -> onAi()
                     "logs" -> onLogs()
                     "settings" -> onSettings()
                 }

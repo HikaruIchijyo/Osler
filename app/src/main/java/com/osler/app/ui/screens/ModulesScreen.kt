@@ -105,6 +105,7 @@ fun ModulesScreen(onBack: () -> Unit, onImport: () -> Unit) {
 
     // Share asks which format first, exactly like Save does.
     var shareFormatFor by remember { mutableStateOf<CatalogRow?>(null) }
+    var metadataFor by remember { mutableStateOf<CatalogRow?>(null) }
 
     fun exportShare(row: CatalogRow) {
         if (exporting != null) return
@@ -242,6 +243,30 @@ fun ModulesScreen(onBack: () -> Unit, onImport: () -> Unit) {
         )
     }
 
+    metadataFor?.let { row ->
+        val p = row.pack
+        AlertDialog(
+            onDismissRequest = { metadataFor = null },
+            title = { Text("Module metadata") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MetadataLine("Title", p.title)
+                    MetadataLine("Folder", p.folderName)
+                    MetadataLine("ID", p.id)
+                    MetadataLine("Type", p.type)
+                    MetadataLine("Version", p.version)
+                    MetadataLine("Installed", p.installedAt)
+                    MetadataLine("DB", p.dbName)
+                    MetadataLine("Publisher", p.publisher)
+                    MetadataLine("Source", p.source)
+                    MetadataLine("Tags", p.tags.joinToString(", "))
+                    MetadataLine("Description", p.description)
+                }
+            },
+            confirmButton = { TextButton(onClick = { metadataFor = null }) { Text("Close") } },
+        )
+    }
+
     val selectedRow = selected
     if (selectedRow != null) {
         val on = selectedRow.pack.folderName !in disabled
@@ -249,8 +274,10 @@ fun ModulesScreen(onBack: () -> Unit, onImport: () -> Unit) {
         androidx.compose.material3.ModalBottomSheet(
             onDismissRequest = { selected = null },
             sheetState = sheetState,
-            containerColor = cs.surfaceContainer,
+            containerColor = cs.surfaceContainerHigh.copy(alpha = 0.96f),
             contentColor = cs.onSurface,
+            scrimColor = cs.scrim.copy(alpha = 0.32f),
+            tonalElevation = 0.dp,
         ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(selectedRow.pack.displayTitle(), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
@@ -276,6 +303,9 @@ fun ModulesScreen(onBack: () -> Unit, onImport: () -> Unit) {
                     })
                 }
                 HorizontalDivider(color = cs.outlineVariant)
+                ModuleActionRow("Metadata", Icons.Rounded.Info, cs.primary) {
+                    metadataFor = selectedRow; selected = null
+                }
                 ModuleActionRow("Share module", Icons.Rounded.Share, cs.primary, loading = exporting == selectedRow.pack.folderName) {
                     val row = selectedRow; selected = null; exportShare(row)
                 }
@@ -472,6 +502,14 @@ private fun ModuleActionRow(label: String, icon: androidx.compose.ui.graphics.ve
             if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(icon, null, tint = tint)
             Text(label, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge, color = cs.onSurface)
         }
+    }
+}
+
+@Composable
+private fun MetadataLine(label: String, value: String) {
+    Column {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value.ifBlank { "—" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 

@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,7 +98,25 @@ private object Routes {
     const val Logs = "logs"
     const val Qotd = "qotd"
     const val QotdReport = "qotd-report"
-    const val AiChat = "aichat/{folder}?qid={qid}&docId={docId}"
+    const val AiHome = "aichat-home"
+    const val AiChat = "aichat/{folder}?qid={qid}&docId={docId}&chatId={chatId}&prefill={prefill}"
+    const val SettingsAi = "settings?tab={tab}"
+}
+
+/** Placeholder shown when the AI routes are opened while the AI assistant is off. */
+@Composable
+private fun AiOffPlaceholder(title: String) {
+    TopLevelScreen(title, subtitle = "AI is off") {
+        item {
+            Text("AI is off", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Turn it on in Settings › AI.",
+                Modifier.padding(top = 6.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 @Composable
@@ -287,7 +306,9 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                         val folder = entry.arguments?.getString("folder").orEmpty()
                         val docId = entry.arguments?.getString("docId")?.toIntOrNull() ?: 0
                         ReaderScreen(folder, docId, { nav.popBackStack() }) {
-                            nav.navigate("aichat/$folder?docId=$docId")
+                            if (settings.aiConsent) {
+                                nav.navigate("aichat/$folder?docId=$docId&prefill=${java.net.URLEncoder.encode("Summarize this article and explain the key clinical points.", "UTF-8")}")
+                            }
                         }
                     }
                     composable(Routes.Drugs) { entry ->
@@ -308,7 +329,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             startReview(folder, listOf(qid), "Question")
                         }
                     }
-                    composable(TopDest.Tools.route) { ToolsScreen { nav.navigate("calc/$it") } }
+                    composable(TopDest.Tools.route) { ToolsScreen({ nav.navigate("calc/$it") }) { nav.navigate(Routes.AiHome) } }
                     composable(TopDest.More.route) {
                         MoreScreen(
                             onClinical = { go(TopDest.Clinical) },
@@ -317,6 +338,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onModules = { nav.navigate(Routes.Modules) },
                             onImport = { nav.navigate(Routes.Import) },
                             onLogs = { nav.navigate(Routes.Logs) },
+                            onAi = { nav.navigate(Routes.AiHome) },
                         )
                     }
                     composable(TopDest.Clinical.route) {
@@ -368,8 +390,9 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onOpenDrug = { folder, drugId -> nav.navigate("drug/$folder/$drugId") },
                         )
                     }
-                    composable(Routes.Settings) {
+                    composable(Routes.Settings) { entry ->
                         val update by vm.update.collectAsState()
+                        val tab = entry.arguments?.getString("tab")
                         SettingsScreen(
                             settings,
                             { n -> vm.update { n } },
@@ -380,6 +403,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onSnoozeUpdate = { vm.snoozeUpdate() },
                             onLogs = { nav.navigate(Routes.Logs) },
                             onBack = { nav.popBackStack() },
+                            initialCategory = when (tab) { "ai" -> "AI" else -> null },
                         )
                     }
                     composable(Routes.Modules) {
@@ -440,20 +464,40 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                                 }
                             },
                             onOpenQuestion = { folder, id, title -> startReview(folder, listOf(id), title) },
-                            onAskAi = { id -> nav.navigate("aichat/${quiz.folder}?qid=$id") },
+                            onAskAi = { id -> if (settings.aiConsent) nav.navigate("aichat/${quiz.folder}?qid=$id&prefill=${java.net.URLEncoder.encode("Explain this question and why the correct answer is right.", "UTF-8")}") },
                         )
                     }
+                    composable(Routes.AiHome) {
+                        if (settings.aiConsent) {
+                            AiHomeScreen(
+                                onBack = { nav.popBackStack() },
+                                onOpenChat = { chatId -> nav.navigate("aichat/_?chatId=$chatId") },
+                                onNewChat = { nav.navigate("aichat/_") },
+                                onOpenSettings = { nav.navigate("settings?tab=ai") },
+                            )
+                        } else {
+                            AiOffPlaceholder("AI chats")
+                        }
+                    }
                     composable(Routes.AiChat) { entry ->
-                        val folder = entry.arguments?.getString("folder").orEmpty()
-                        val qid = entry.arguments?.getString("qid")?.toIntOrNull()
-                        val docId = entry.arguments?.getString("docId")?.toIntOrNull()
-                        AiChatScreen(
-                            folder = folder,
-                            qid = qid,
-                            docId = docId,
-                            onBack = { nav.popBackStack() },
-                            onOpenSettings = { nav.navigate(Routes.Settings) },
-                        )
+                        val folder = entry.arguments?.getString("folder").orEmpty().let { if (it == "_") "" else it }
+                        val qid = entry.arguments?.getString("qid")?.toIntOrNull()?.takeIf { it > 0 }
+                        val docId = entry.arguments?.getString("docId")?.toIntOrNull()?.takeIf { it > 0 }
+                        val chatId = entry.arguments?.getString("chatId")?.takeIf { !it.isNullOrBlank() }
+                        val prefill = entry.arguments?.getString("prefill")?.takeIf { !it.isNullOrBlank() }
+                        if (settings.aiConsent) {
+                            AiChatScreen(
+                                folder = folder,
+                                qid = qid,
+                                docId = docId,
+                                chatId = chatId,
+                                prefill = prefill,
+                                onBack = { nav.popBackStack() },
+                                onOpenSettings = { nav.navigate("settings?tab=ai") },
+                            )
+                        } else {
+                            AiOffPlaceholder("Ask AI")
+                        }
                     }
                     composable(Routes.Results) {
                         ResultsScreen(quiz, { nav.popBackStack() }, { go(TopDest.QBank) })

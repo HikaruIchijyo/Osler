@@ -3,6 +3,7 @@ package com.osler.app.data
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import javax.net.ssl.HttpsURLConnection
 
 /** A newer GitHub release than the one installed. */
 data class UpdateInfo(val version: String, val url: String)
@@ -18,10 +19,14 @@ object UpdateChecker {
 
     fun latest(currentVersion: String): UpdateInfo? {
         val conn = try {
-            (URL(RELEASES).openConnection() as HttpURLConnection).apply {
+            val u = URL(RELEASES)
+            if (u.protocol.lowercase() != "https" || u.host.lowercase() != "api.github.com") return null
+            (u.openConnection() as HttpsURLConnection).apply {
                 connectTimeout = 8000
                 readTimeout = 8000
                 requestMethod = "GET"
+                instanceFollowRedirects = false
+                useCaches = false
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("User-Agent", "Osler/$currentVersion")
             }
@@ -29,8 +34,9 @@ object UpdateChecker {
             return null
         }
         return try {
-            if (conn.responseCode != HttpURLConnection.HTTP_OK) return null
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val code = conn.responseCode
+            if (code != HttpURLConnection.HTTP_OK) return null
+            val body = conn.inputStream.bufferedReader().use { it.readText().take(64_000) }
             val json = JSONObject(body)
             val tag = json.optString("tag_name").trim().removePrefix("v").removePrefix("V")
             if (tag.isBlank() || !isNewer(tag, currentVersion)) return null
