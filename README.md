@@ -116,7 +116,7 @@ no uninstall needed. For automatic update notices, add the repository to
 | Version | 1.1.0 (versionCode 110) |
 | minSdk | 24 — Android 7.0 |
 | compile / target SDK | 35 |
-| Permissions | Internet (GitHub release check only) |
+| Permissions | Internet (optional GitHub release check and, only if you enable it, the Gemini AI assistant) |
 | Language | Kotlin, Jetpack Compose, Material 3 |
 | Modules | single `:app` |
 
@@ -201,9 +201,15 @@ issue is welcome.
 - One read-only request to GitHub's public releases API, made at launch and from *Settings → About*,
   to say when a newer version exists. It sends no study data, can be dismissed for 8 hours, and
   fails silently when offline.
-- No analytics, no accounts, no ads.
-- Packs and study data live in the app's private storage.
-- The only data that leaves the app is what you export yourself: a PDF, an Anki deck or a JSON backup.
+- The optional AI assistant is **off by default**. If you turn it on in *Settings → AI* and add your
+  own Gemini API key, asking a question sends only a bounded excerpt of the module you have open to
+  Google's Gemini API. The key is encrypted in the Android Keystore and sent only to Google; the chat
+  stays in memory and is discarded when you leave the screen. No AI settings, key or chat text are
+  included in backups.
+- No analytics, no accounts, no ads, no third-party SDKs that read your study data.
+- Packs and study data live in the app's private storage. Apart from the two network calls above,
+  the only data that leaves the app is what you export or share yourself: a PDF, an Anki deck or a
+  JSON backup.
 
 ## Roadmap
 
