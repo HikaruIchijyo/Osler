@@ -689,7 +689,7 @@ class PackStore(context: Context) {
     private fun sanitize(raw: String): String =
         raw.trim()
             .replace(Regex("[^A-Za-z0-9._-]"), "_")
-            .replace(Regex("\.{2,}"), "_")
+            .replace(Regex("""\.{2,}"""), "_")
             .trim('.', '_')
             .take(64)
 
