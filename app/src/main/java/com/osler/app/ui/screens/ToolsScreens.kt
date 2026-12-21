@@ -132,7 +132,10 @@ private fun trimNumber(value: Double): String =
     if (value == value.toLong().toDouble()) value.toLong().toString()
     else String.format(Locale.US, "%.4f", value).trimEnd('0').trimEnd('.')
 
-private fun parseNumber(text: String): Double? = text.trim().replace(',', '.').toDoubleOrNull()
+private fun parseNumber(text: String): Double? {
+    val v = text.trim().replace(',', '.').toDoubleOrNull() ?: return null
+    return if (v.isFinite()) v else null
+}
 
 /** Calculator detail: native calculators keep the form UI; Lexicom calculators render the bundled pack. */
 @Composable
@@ -194,7 +197,12 @@ private fun LexiCalculatorBody(docId: Int, onBack: () -> Unit) {
                             settings.domStorageEnabled = false
                             settings.allowFileAccess = false
                             settings.allowContentAccess = false
+                            @Suppress("DEPRECATION")
+                            settings.allowFileAccessFromFileURLs = false
+                            @Suppress("DEPRECATION")
+                            settings.allowUniversalAccessFromFileURLs = false
                             settings.javaScriptCanOpenWindowsAutomatically = false
+                            settings.setSupportMultipleWindows(false)
                             settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                             settings.builtInZoomControls = true
                             settings.displayZoomControls = false
@@ -207,8 +215,8 @@ private fun LexiCalculatorBody(docId: Int, onBack: () -> Unit) {
                                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
                                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                                     val scheme = request.url.scheme?.lowercase()
-                                    return if (scheme == "http" || scheme == "https") {
-                                        WebResourceResponse("text/plain", "utf-8", null)
+                                    return if (scheme == "http" || scheme == "https" || scheme == "file" || scheme == "content") {
+                                        WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
                                     } else {
                                         super.shouldInterceptRequest(view, request)
                                     }
@@ -250,9 +258,12 @@ private fun CalculatorBody(def: CalcDef, onBack: () -> Unit) {
     }
     var revision by remember(def) { mutableIntStateOf(0) }
     val result = remember(def, revision) {
-        runCatching { def.compute(values.toMap()) }.getOrNull()
+        runCatching { def.compute(values.toMap()) }.getOrNull()?.let { r ->
+            val n = r.numeric
+            if (n != null && !n.isFinite()) null else r
+        }
     }
-    val band = result?.numeric?.let { def.bandFor(it) }
+    val band = result?.numeric?.takeIf { it.isFinite() }?.let { def.bandFor(it) }
 
     Column(Modifier.fillMaxSize()) {
         BackBar(def.name, onBack)
@@ -270,9 +281,15 @@ private fun CalculatorBody(def: CalcDef, onBack: () -> Unit) {
                             field = field,
                             text = texts[field.id].orEmpty(),
                             onChange = { text ->
-                                texts[field.id] = text
-                                val parsed = parseNumber(text)
-                                if (parsed != null) values[field.id] = parsed else values.remove(field.id)
+                                val filtered = text.filter { it.isDigit() || it == '.' || it == ',' || (it == '-' && text.indexOf('-') == text.indexOf(it)) }
+                                    .take(12)
+                                texts[field.id] = filtered
+                                val parsed = parseNumber(filtered)
+                                if (parsed != null && parsed >= field.min && parsed <= field.max) {
+                                    values[field.id] = parsed
+                                } else {
+                                    values.remove(field.id)
+                                }
                                 revision++
                             },
                         )

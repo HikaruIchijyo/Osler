@@ -22,6 +22,8 @@ data class CalcField(
     val options: List<CalcOption> = emptyList(),
     val default: Double? = null,
     val optional: Boolean = false,
+    val min: Double = 0.0,
+    val max: Double = 100000.0,
 )
 
 /** Interpretation range: low is inclusive, high is exclusive; null means open-ended. */
@@ -61,9 +63,10 @@ data class CalcDef(
 }
 
 private fun roundTo(value: Double, digits: Int): Double {
-    if (value.isNaN() || value.isInfinite()) return 0.0
+    if (!value.isFinite()) return 0.0
     val p = 10.0.pow(digits)
-    return round(value * p) / p
+    val r = round(value * p) / p
+    return if (r.isFinite()) r else 0.0
 }
 
 private fun n(value: Double, digits: Int = 0): String {
@@ -101,8 +104,12 @@ object Calculators {
             id = "bmi", name = "BMI", desc = "Body Mass Index", group = BODY,
             fields = listOf(num("weight", "Weight", "kg"), num("height", "Height", "cm")),
             compute = { v ->
-                val bmi = (v["weight"] ?: 0.0) / ((v["height"] ?: 1.0) / 100.0).let { it * it }
-                CalcResult(n(bmi, 1), "kg/m²", numeric = roundTo(bmi, 1))
+                val weight = v["weight"] ?: 0.0
+                val heightCm = v["height"] ?: 0.0
+                val hm = heightCm / 100.0
+                val bmi = if (weight > 0.0 && hm > 0.0) weight / (hm * hm) else Double.NaN
+                if (!bmi.isFinite()) CalcResult("—", "kg/m²", "Enter a valid height and weight.")
+                else CalcResult(n(bmi, 1), "kg/m²", numeric = roundTo(bmi, 1))
             },
             bands = listOf(
                 band(null, 18.5, "Underweight"),
