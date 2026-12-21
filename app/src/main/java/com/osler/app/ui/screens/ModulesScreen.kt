@@ -31,11 +31,32 @@ import com.osler.app.ui.theme.fade
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.Locale
+
+/** Human-size label for an installed pack's files, using decimal-free binary multiples. */
+private fun moduleSizeLabel(bytes: Long): String = when {
+    bytes < 1024L -> "$bytes B"
+    bytes < 1024L * 1024 -> String.format(Locale.US, "%.1f KB", bytes / 1024.0)
+    bytes < 1024L * 1024 * 1024 -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+    else -> String.format(Locale.US, "%.1f GB", bytes / (1024.0 * 1024 * 1024))
+}
+
+/** One consistent icon + decorative tone per family, chosen from the family name. */
+private fun familyVisual(family: String): Pair<androidx.compose.ui.graphics.vector.ImageVector, Tone> {
+    val icons = listOf(
+        Icons.Rounded.MenuBook, Icons.Rounded.School, Icons.Rounded.Quiz,
+        Icons.Rounded.MedicalInformation, Icons.Rounded.Style, Icons.Rounded.Archive,
+    )
+    val tones = listOf(Tone.Blue, Tone.Violet, Tone.Teal, Tone.Green, Tone.Amber, Tone.Rose)
+    val index = family.fold(0) { acc, c -> acc + c.code } % icons.size
+    return icons[index] to tones[index]
+}
 
 /** Settings → Modules: all installed packs, switched on/off or deleted. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ModulesScreen(onBack: () -> Unit) {
+fun ModulesScreen(onBack: () -> Unit, onImport: () -> Unit) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val toast = LocalToast.current
@@ -44,6 +65,7 @@ fun ModulesScreen(onBack: () -> Unit) {
     val packStore = remember { PackStore(context) }
     val scope = rememberCoroutineScope()
     var rows by remember { mutableStateOf<List<CatalogRow>?>(null) }
+    var sizes by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
     var disabled by remember { mutableStateOf(store.disabled()) }
     var revision by remember { mutableIntStateOf(0) }
     var pendingDelete by remember { mutableStateOf<CatalogRow?>(null) }
@@ -51,6 +73,7 @@ fun ModulesScreen(onBack: () -> Unit) {
     var notice by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     val expandedGroups = remember { mutableStateMapOf<String, Boolean>() }
+    var hiddenExpanded by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<CatalogRow?>(null) }
 
     val pendingSaveFile = remember { mutableStateOf<java.io.File?>(null) }
@@ -144,12 +167,12 @@ fun ModulesScreen(onBack: () -> Unit) {
     }
 
     LaunchedEffect(revision) {
-        rows = withContext(Dispatchers.IO) {
+        val scanned = withContext(Dispatchers.IO) {
             val catalog = PackCatalog.rows(context)
             // PackCatalog hides disabled packs, so read the installed list for the ones switched off.
             val visible = catalog.associateBy { it.pack.folderName }
-            val all = PackStore(context).installedPacks()
-            all.map { pack ->
+            val all = packStore.installedPacks()
+            val scannedRows = all.map { pack ->
                 visible[pack.folderName] ?: CatalogRow(
                     pack = pack,
                     kind = PackKind.Other,
@@ -160,7 +183,17 @@ fun ModulesScreen(onBack: () -> Unit) {
                     correct = 0,
                 )
             }
+            // A fresh scan measures the files that are really on disk; nothing is estimated.
+            val measured = all.associate { pack ->
+                val dir = File(packStore.root, pack.folderName)
+                val bytes = runCatching { dir.walkTopDown().filter { it.isFile }.sumOf { it.length() } }.getOrDefault(0L)
+                pack.folderName to bytes
+            }
+            scannedRows to measured
         }
+        rows = scanned.first
+        sizes = scanned.second
+        AppLog.d("Modules", "Scanned ${scanned.first.size} installed modules")
     }
 
     val toDelete = pendingDelete
@@ -257,7 +290,13 @@ fun ModulesScreen(onBack: () -> Unit) {
         }
     }
     Column(Modifier.fillMaxSize()) {
-        BackBar("Modules", onBack)
+        BackBar("Modules", onBack, trailing = {
+            RoundIconButton(Icons.Rounded.Replay, "Rescan modules") {
+                revision++
+                toast.show("Modules rescanned")
+                AppLog.d("Modules", "Manual rescan requested")
+            }
+        })
         val list = rows
         if (list == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -270,8 +309,11 @@ fun ModulesScreen(onBack: () -> Unit) {
             q.isBlank() || row.pack.title.contains(q, true) || row.pack.id.contains(q, true) || row.pack.type.contains(q, true) || row.pack.publisher.contains(q, true) || row.pack.sourceLabel().contains(q, true)
         }
         val metaStore = remember(context) { com.osler.app.data.PackMetaStore(context) }
-        val groups = remember(shown, revision) {
-            shown.groupBy { row -> familyOf(row.pack, metaStore.get(row.pack.folderName)) }
+        // Disabled packs are kept installed but collapsed into a disclosure, like search-only data
+        // in the reference design: nothing is deleted, and re-enabling stays one tap away.
+        val (shownOn, shownOff) = shown.partition { it.pack.folderName !in disabled }
+        val groups = remember(shownOn, revision) {
+            shownOn.groupBy { row -> familyOf(row.pack, metaStore.get(row.pack.folderName)) }
                 .toSortedMap(java.lang.String.CASE_INSENSITIVE_ORDER)
         }
         androidx.compose.foundation.lazy.LazyColumn(
@@ -279,18 +321,41 @@ fun ModulesScreen(onBack: () -> Unit) {
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item {
+            item(key = "summary") {
+                val active = list.filter { it.pack.folderName !in disabled }
+                val hidden = list.size - active.size
+                val totalBytes = list.sumOf { sizes[it.pack.folderName] ?: 0L }
                 HairlineCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconChip(Icons.Rounded.Tune, Tone.Violet, size = 36.dp, radius = 12.dp)
-                        Text(
-                            "Switch a module off to hide it without deleting files. Save or share offers an Osler pack or a MingMing-compatible zip. Delete removes imported files from this device.",
-                            Modifier.padding(start = 12.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
+                        IconChip(
+                            if (list.isEmpty()) Icons.Rounded.Folder else Icons.Rounded.Style,
+                            if (list.isEmpty()) Tone.Amber else Tone.Green,
+                            size = 44.dp,
                         )
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(
+                                if (list.isEmpty()) "No content installed" else "${
+                                    active.size
+                                } module${if (active.size == 1) "" else "s"} · ${moduleSizeLabel(totalBytes)}",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = cs.onSurface,
+                            )
+                            Text(
+                                if (list.isEmpty()) "The app ships no medical data" else
+                                    if (hidden == 0) "On this device · ${sizes.size} measured folder${if (sizes.size == 1) "" else "s"}"
+                                    else "$hidden hidden · switched off, not shown elsewhere",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
+                PillButton(
+                    "Import a module",
+                    onImport,
+                    Modifier.fillMaxWidth().padding(top = 10.dp),
+                    filled = false,
+                )
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -316,13 +381,20 @@ fun ModulesScreen(onBack: () -> Unit) {
                     val canCollapse = itemsInGroup.size > 1
                     // Groups start collapsed; single-module families show normally (no toggle).
                     val isExpanded = if (canCollapse) (expandedGroups[group] ?: false) else true
+                    val (groupIcon, groupTone) = familyVisual(group)
+                    val groupBytes = itemsInGroup.sumOf { sizes[it.pack.folderName] ?: 0L }
                     if (canCollapse) {
                         item(key = "group:$group") {
                             HairlineCard(onClick = { expandedGroups[group] = !isExpanded }, padding = 14.dp) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(group, style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
-                                        Text("${itemsInGroup.size} modules", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                                    IconChip(groupIcon, groupTone, size = 40.dp)
+                                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                        Text(group, style = MaterialTheme.typography.titleSmall, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            "${itemsInGroup.size} module${if (itemsInGroup.size == 1) "" else "s"} · ${moduleSizeLabel(groupBytes)}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = cs.onSurfaceVariant,
+                                        )
                                     }
                                     Text(if (isExpanded) "Hide" else "Show", style = MaterialTheme.typography.labelLarge, color = cs.primary)
                                 }
@@ -331,13 +403,54 @@ fun ModulesScreen(onBack: () -> Unit) {
                     }
                     if (isExpanded) {
                         items(itemsInGroup, key = { it.pack.folderName }) { row ->
-                            val on = row.pack.folderName !in disabled
                             ModuleRow(
                                 row = row,
-                                enabled = on,
+                                enabled = true,
+                                bytes = sizes[row.pack.folderName] ?: 0L,
                                 exporting = exporting == row.pack.folderName,
                                 onClick = { selected = row },
                             )
+                        }
+                    }
+                }
+                if (shownOff.isNotEmpty()) {
+                    item(key = "hidden") {
+                        val hiddenBytes = shownOff.sumOf { sizes[it.pack.folderName] ?: 0L }
+                        HairlineCard(onClick = { hiddenExpanded = !hiddenExpanded }, padding = 14.dp) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconChip(Icons.Rounded.Archive, Tone.Amber, size = 40.dp)
+                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                    Text("Hidden modules (${shownOff.size})", style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+                                    Text(
+                                        "Switched off · ${moduleSizeLabel(hiddenBytes)} · tap to ${if (hiddenExpanded) "hide" else "show"}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                }
+                                Icon(
+                                    if (hiddenExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    null, Modifier.size(20.dp), tint = cs.onSurfaceVariant,
+                                )
+                            }
+                            if (hiddenExpanded) {
+                                HorizontalDivider(Modifier.padding(vertical = 10.dp), color = cs.outlineVariant)
+                                Text(
+                                    "Hidden packs stay on this device but do not appear in Shelf, QBank or Search.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                                shownOff.forEach { row ->
+                                    Box(Modifier.padding(top = 8.dp)) {
+                                        ModuleRow(
+                                            row = row,
+                                            enabled = false,
+                                            bytes = sizes[row.pack.folderName] ?: 0L,
+                                            exporting = exporting == row.pack.folderName,
+                                            onClick = { selected = row },
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -363,7 +476,7 @@ private fun ModuleActionRow(label: String, icon: androidx.compose.ui.graphics.ve
 }
 
 @Composable
-private fun ModuleRow(row: CatalogRow, enabled: Boolean, exporting: Boolean, onClick: () -> Unit) {
+private fun ModuleRow(row: CatalogRow, enabled: Boolean, bytes: Long, exporting: Boolean, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val tone = when (row.kind) {
         PackKind.QBank -> Tone.Teal
@@ -376,14 +489,8 @@ private fun ModuleRow(row: CatalogRow, enabled: Boolean, exporting: Boolean, onC
         PackKind.Flashcards -> Icons.Rounded.School
         else -> Icons.Rounded.Tune
     }
-    Surface(
-        onClick = onClick,
-        Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, if (enabled) cs.outlineVariant else cs.outlineVariant.fade(.5f)),
-    ) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    HairlineCard(onClick = onClick, padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             IconChip(icon, tone, size = 38.dp, radius = 12.dp)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(
@@ -403,13 +510,21 @@ private fun ModuleRow(row: CatalogRow, enabled: Boolean, exporting: Boolean, onC
                     color = cs.onSurfaceVariant,
                     maxLines = 1,
                 )
+                Text(
+                    listOf(row.pack.id.ifBlank { row.pack.folderName }, moduleSizeLabel(bytes))
+                        .joinToString(" · "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             if (exporting) {
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
             } else {
                 Text(if (enabled) "On" else "Off", style = MaterialTheme.typography.labelMedium, color = if (enabled) cs.primary else cs.onSurfaceVariant)
             }
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.padding(start = 6.dp).size(18.dp), tint = cs.onSurfaceVariant)
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Open module", Modifier.padding(start = 6.dp).size(18.dp), tint = cs.onSurfaceVariant)
         }
     }
 }

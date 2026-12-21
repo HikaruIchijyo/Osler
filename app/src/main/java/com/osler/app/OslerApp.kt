@@ -379,7 +379,12 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onBack = { nav.popBackStack() },
                         )
                     }
-                    composable(Routes.Modules) { ModulesScreen { nav.popBackStack() } }
+                    composable(Routes.Modules) {
+                        ModulesScreen(
+                            onBack = { nav.popBackStack() },
+                            onImport = { nav.navigate(Routes.Import) { launchSingleTop = true } },
+                        )
+                    }
                     composable(Routes.Progress) {
                         ProgressScreen(
                             onBack = { nav.popBackStack() },
