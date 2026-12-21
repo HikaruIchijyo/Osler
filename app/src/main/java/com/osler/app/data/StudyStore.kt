@@ -43,7 +43,10 @@ class StudyStore(context: Context) {
 
     fun setNote(pack: String, item: String, text: String) {
         val key = noteKey(pack, item)
-        prefs.edit().apply { if (text.isBlank()) remove(key) else putString(key, text.trim()) }.apply()
+        // Bound and validate whatever reaches storage: editors, autosave and restored backups all
+        // pass through here, so a malformed image token can never grow unbounded or hijack a note.
+        val safe = sanitizeNoteText(text)
+        prefs.edit().apply { if (safe.isBlank()) remove(key) else putString(key, safe) }.apply()
     }
 
     // ---- Highlights: text ranges the learner marked in a stem or article ----
@@ -106,7 +109,10 @@ class StudyStore(context: Context) {
                 .forEach { edit.remove(it) }
         }
         if (bookmarks.isNotEmpty()) edit.putStringSet(marksKey(pack), bookmarks.toSet())
-        notes.forEach { (item, text) -> if (text.isNotBlank()) edit.putString(noteKey(pack, item), text) }
+        notes.forEach { (item, text) ->
+            val safe = sanitizeNoteText(text)
+            if (safe.isNotBlank()) edit.putString(noteKey(pack, item), safe)
+        }
         highlights.forEach { (item, sentences) ->
             val marks = sentences.mapNotNull { HighlightMark.decode(it)?.encode() }.toSet()
             if (marks.isNotEmpty()) edit.putStringSet(hlKey(pack, item), marks)

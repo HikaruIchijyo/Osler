@@ -66,6 +66,7 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
 | Tabs / filters | `Segmented` (2–4 short options), `FilterPill` rows (scrollable, 4+) |
 | Exact-selection highlights | `HighlightableText(text, marks, editing, style, activeColorId, onActiveColorChange, onMarks)` (edit mode, palette row) / `OslerSelectableText(text, style, marks, onSearch, onHighlight)` (read mode) + `data/HighlightMark` |
 | Settings choice row | `Segmented` / `FilterPill`; imported content fonts use a radio row with a delete action |
+| Note images | `NoteImageControls` (add/paste/remove thumbnails in an editor) / `NoteDisplay` (plain text + up to 3 thumbnails) + `data/NoteImages` (`noteEditorText`, `noteEdited`, `sanitizeNoteText`) |
 | Leading tile | `InitialsChip` (letters), `IconChip` (icon) |
 | Progress | `ProgressRing`, `ProgressHairline` (accent colour) |
 | Navigation row | `NavRow` |
@@ -108,7 +109,11 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
   a `SectionLabel` per topic, then note rows (`titleMedium` item title, `bodyMedium` note,
   `bodySmall` pack · topic · `#tag`). Tap opens the item; long-press offers Edit/Delete. Empty
   state = `IconChip` + title + one-line body. Notes in the reader and quiz use the same
-  `HighlightableText` per-mark highlight colours.
+  `HighlightableText` per-mark highlight colours. A note may hold up to six inline JPEG images as
+  bounded `[[osler-img:data:image/jpeg;base64,…]]` tokens: editors use `NoteImageControls` and show
+  `noteEditorText`/`noteEdited` so raw tokens never appear, lists use `NoteDisplay`, and
+  `StudyStore.setNote` re-sanitizes on every write. Images are re-encoded on insert (EXIF stripped),
+  capped at 700 KB each, and live inside the note string so a backup carries them with no file paths.
 - **About**: `HairlineCard` with `BrandMark`, version, a one-line description, then either a
   "Version x is available" line with *Release notes* / *Later* pills, or a `labelLarge` primary
   text action to check again.

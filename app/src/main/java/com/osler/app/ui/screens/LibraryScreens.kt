@@ -45,6 +45,8 @@ import com.osler.app.data.PackStore
 import com.osler.app.data.SettingsStore
 import com.osler.app.data.StudyStore
 import com.osler.app.data.Tone
+import com.osler.app.data.noteEdited
+import com.osler.app.data.noteEditorText
 import com.osler.app.ui.components.*
 import com.osler.app.ui.theme.LocalOsler
 import com.osler.app.ui.theme.fade
@@ -596,13 +598,14 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
                             TextButton(onClick = { study.setNote(folder, key, note); editing = false }) { Text("Save") }
                         }
                         OutlinedTextField(
-                            value = note,
-                            onValueChange = { note = it },
+                            value = noteEditorText(note),
+                            onValueChange = { note = noteEdited(it, note) },
                             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                             minLines = 4,
                             placeholder = { Text("Write what matters to you…", style = MaterialTheme.typography.bodyMedium) },
                             shape = RoundedCornerShape(14.dp),
                         )
+                        NoteImageControls(note, { note = it }, Modifier.padding(top = 8.dp))
                         Text(
                             "Tap Save to keep this note on this device.",
                             Modifier.padding(top = 6.dp),
@@ -619,14 +622,22 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit) {
                                 style = MaterialTheme.typography.labelLarge, color = cs.onSurface,
                             )
                         }
-                        Text(
-                            note.ifBlank { "Keep a personal note on this article." },
-                            Modifier.padding(top = 6.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (note.isBlank()) cs.onSurfaceVariant else cs.onSurface,
-                            maxLines = if (note.isBlank()) 1 else 8,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        if (note.isBlank()) {
+                            Text(
+                                "Keep a personal note on this article.",
+                                Modifier.padding(top = 6.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurfaceVariant,
+                            )
+                        } else {
+                            NoteDisplay(
+                                note,
+                                Modifier.padding(top = 6.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurface,
+                                maxLines = 8,
+                            )
+                        }
                     }
                 }
             }

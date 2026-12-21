@@ -18,6 +18,8 @@ import com.osler.app.data.PackCatalog
 import com.osler.app.data.PackRepository
 import com.osler.app.data.StudyStore
 import com.osler.app.data.Tone
+import com.osler.app.data.noteEdited
+import com.osler.app.data.noteEditorText
 import com.osler.app.ui.components.*
 import com.osler.app.ui.components.OslerIcons as Icons
 import com.osler.app.ui.theme.LocalOsler
@@ -215,7 +217,7 @@ fun NotebookScreen(
             onDismissRequest = { menuFor = null },
             title = { Text("Note") },
             text = {
-                Text(entry.text, style = MaterialTheme.typography.bodyMedium, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                NoteDisplay(entry.text, style = MaterialTheme.typography.bodyMedium, maxLines = 6)
             },
             confirmButton = {
                 TextButton({ menuFor = null; draft = entry.text; editFor = entry }) { Text("Edit") }
@@ -236,13 +238,14 @@ fun NotebookScreen(
             title = { Text("Edit note") },
             text = {
                 OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
+                    value = noteEditorText(draft),
+                    onValueChange = { draft = noteEdited(it, draft) },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 5,
                     placeholder = { Text("Write what matters to you…", style = MaterialTheme.typography.bodyMedium) },
                     shape = RoundedCornerShape(14.dp),
                 )
+                NoteImageControls(draft, { draft = it }, Modifier.padding(top = 8.dp))
             },
             confirmButton = {
                 TextButton({
@@ -308,13 +311,12 @@ private fun NoteRow(entry: NoteEntry, onClick: () -> Unit, onLongClick: () -> Un
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
+                NoteDisplay(
                     entry.text,
                     Modifier.padding(top = 4.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurface,
                     maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 if (entry.tags.isNotEmpty()) {
                     Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

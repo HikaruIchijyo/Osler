@@ -47,6 +47,8 @@ import com.osler.app.data.QuestionLinks
 import com.osler.app.data.PackRepository
 import com.osler.app.data.PackStore
 import com.osler.app.data.Tone
+import com.osler.app.data.noteEdited
+import com.osler.app.data.noteEditorText
 import com.osler.app.ui.components.*
 import com.osler.app.ui.theme.LocalOsler
 
@@ -333,13 +335,14 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                             }) { Text("Save") }
                         }
                         OutlinedTextField(
-                            value = note,
-                            onValueChange = { note = it },
+                            value = noteEditorText(note),
+                            onValueChange = { note = noteEdited(it, note) },
                             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                             minLines = 3,
                             placeholder = { Text("Why you missed it, a pearl to remember…", style = MaterialTheme.typography.bodyMedium) },
                             shape = RoundedCornerShape(14.dp),
                         )
+                        NoteImageControls(note, { note = it }, Modifier.padding(top = 8.dp))
                         Text(
                             "Tap Save to keep this note on this device.",
                             Modifier.padding(top = 6.dp),
@@ -356,13 +359,22 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                                 style = MaterialTheme.typography.labelLarge, color = cs.onSurface,
                             )
                         }
-                        Text(
-                            note.ifBlank { "Keep a private note on this question." },
-                            Modifier.padding(top = 6.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (note.isBlank()) cs.onSurfaceVariant else cs.onSurface,
-                            maxLines = if (note.isBlank()) 1 else 8,
-                        )
+                        if (note.isBlank()) {
+                            Text(
+                                "Keep a private note on this question.",
+                                Modifier.padding(top = 6.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurfaceVariant,
+                            )
+                        } else {
+                            NoteDisplay(
+                                note,
+                                Modifier.padding(top = 6.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurface,
+                                maxLines = 8,
+                            )
+                        }
                     }
                 }
             }
