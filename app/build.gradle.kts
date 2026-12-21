@@ -32,9 +32,11 @@ android {
                 val candidates = listOf(configured, "osler-release.jks")
                 val found = candidates.map(::file).firstOrNull { it.exists() }
                 storeFile = found ?: file(configured)
-                storePassword = keystoreProps.getProperty("storePassword")
-                keyAlias = keystoreProps.getProperty("keyAlias")
-                keyPassword = keystoreProps.getProperty("keyPassword")
+                // Prefer environment variables so CI and local builds need no plaintext secret
+                // file at all; the properties file remains a local-only fallback.
+                storePassword = System.getenv("OSLER_STORE_PASSWORD") ?: keystoreProps.getProperty("storePassword")
+                keyAlias = System.getenv("OSLER_KEY_ALIAS") ?: keystoreProps.getProperty("keyAlias")
+                keyPassword = System.getenv("OSLER_KEY_PASSWORD") ?: keystoreProps.getProperty("keyPassword")
             }
         }
     }

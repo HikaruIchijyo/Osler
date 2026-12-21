@@ -1,6 +1,9 @@
 package com.osler.app.ui.screens
 
 import android.view.ViewGroup
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
@@ -187,12 +190,29 @@ private fun LexiCalculatorBody(docId: Int, onBack: () -> Unit) {
                         WebView(ctx).apply {
                             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                             settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
+                            settings.domStorageEnabled = false
+                            settings.allowFileAccess = false
+                            settings.allowContentAccess = false
+                            settings.javaScriptCanOpenWindowsAutomatically = false
+                            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                             settings.builtInZoomControls = true
                             settings.displayZoomControls = false
                             settings.loadWithOverviewMode = true
                             settings.useWideViewPort = true
-                            webViewClient = WebViewClient()
+                            // Calculator HTML is local and fully self-contained. Block all
+                            // navigation and any network fetch so embedded JS cannot phone home
+                            // or load remote resources.
+                            webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
+                                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                                    val scheme = request.url.scheme?.lowercase()
+                                    return if (scheme == "http" || scheme == "https") {
+                                        WebResourceResponse("text/plain", "utf-8", null)
+                                    } else {
+                                        super.shouldInterceptRequest(view, request)
+                                    }
+                                }
+                            }
                         }
                     },
                     update = { webView ->

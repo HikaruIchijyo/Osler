@@ -198,6 +198,11 @@ class ProgressStore(context: Context) {
         choices: Map<Int, Int>,
         replace: Boolean,
     ) {
+        // Merge is the default: keep answers recorded on this device after the backup was taken.
+        // Replace clears the pack's progress first. SRS/choices are keyed by id, so restoring a
+        // backup's ids updates those keys without disturbing other questions in either mode.
+        val mergedAnswered = if (replace) answered else answered + ints(prefs.getStringSet("answered_$pack", null))
+        val mergedCorrect = if (replace) correct else correct + ints(prefs.getStringSet("correct_$pack", null))
         prefs.edit().apply {
             if (replace) {
                 remove("answered_$pack")
@@ -206,8 +211,8 @@ class ProgressStore(context: Context) {
                     .filter { it.startsWith("srs_${pack}_") || it.startsWith("choice_${pack}_") }
                     .forEach { remove(it) }
             }
-            putStringSet("answered_$pack", answered.map { it.toString() }.toSet())
-            putStringSet("correct_$pack", correct.map { it.toString() }.toSet())
+            putStringSet("answered_$pack", mergedAnswered.map { it.toString() }.toSet())
+            putStringSet("correct_$pack", mergedCorrect.map { it.toString() }.toSet())
             srs.forEach { (id, raw) -> putString(srsKey(pack, id), raw) }
             choices.forEach { (id, choice) -> putString(choiceKey(pack, id), choice.toString()) }
         }.apply()

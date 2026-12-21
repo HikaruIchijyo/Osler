@@ -322,6 +322,10 @@ class PackStore(context: Context) {
             emit("Reading archive", 0, 0L, line = "Opened archive")
             var count = 0
             var bytes = 0L
+            // Bound extraction to prevent zip bombs / resource exhaustion from untrusted packs.
+            val maxEntries = 5_000
+            val maxEntryBytes = 100L * 1024 * 1024
+            val maxTotalBytes = 200L * 1024 * 1024
             val buffer = ByteArray(64 * 1024)
             ZipInputStream(BufferedInputStream(input, 1 shl 16)).use { zin ->
                 var entry = zin.nextEntry
@@ -329,6 +333,8 @@ class PackStore(context: Context) {
                     val name = entry.name.replace('\\', '/')
                     val parts = name.split('/').filter { it.isNotEmpty() && it != "." && it != ".." }
                     if (!entry.isDirectory && parts.isNotEmpty()) {
+                        if (count >= maxEntries) error("The pack contains too many files")
+                        if (entry.size > maxEntryBytes) error("The pack contains a file that is too large")
                         val target = File(temp, parts.joinToString("/"))
                         if (!target.canonicalPath.startsWith(temp.canonicalPath + File.separator)) {
                             error("The pack contains an unsafe file path")
@@ -340,6 +346,7 @@ class PackStore(context: Context) {
                                 if (n <= 0) break
                                 out.write(buffer, 0, n)
                                 bytes += n
+                                if (bytes > maxTotalBytes) error("The pack is too large to import")
                             }
                         }
                         count++

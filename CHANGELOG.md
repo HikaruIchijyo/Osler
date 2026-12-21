@@ -9,6 +9,19 @@
 - **Multi-colour highlights.** Pick one of five highlighter colours before marking text; every mark keeps its own colour in the reader, the quiz stem and backup/restore. Highlights saved before this change keep their accent tint.
 - **Pictures in notes.** Add an image from the gallery or paste one into a Notebook, article or question note. Pictures are re-encoded to bounded JPEG (metadata stripped), kept inside the note itself, shown as thumbnails in lists, and travel with backup/restore. Up to six per note.
 
+### Security
+
+- **Backup restore is safe by default.** Restoring now asks you to choose Merge (keeps this device's newer notes, highlights and progress) or Replace (clears the listed packs first). Only installed packs can be restored, keys and collection sizes are bounded, oversized files are rejected, and a shared backup no longer re-enables debug logging here.
+- **Signing secrets can come from environment variables**, so neither CI nor a local build needs a plaintext `keystore.properties`.
+- **Smaller attack surface.** Cleartext network traffic is disabled, app backups are off, only the log-export folder is shareable, pack imports accept only local content/file URIs from known Zip types, and untrusted packs are capped on file count and extracted size (zip-bomb guard).
+- **Calculator pages are sandboxed.** The embedded WebView cannot navigate away, open windows, touch local files or make network requests.
+- **Verbose logs stay off unless you enable them.** Debug and info entries (which can contain study text, file names and URLs) are no longer recorded by default. Update links are restricted to this project's GitHub pages.
+
+### Fixed
+
+- **Restoring keeps what you did since the backup.** Merge now unions answers, bookmarks and progress with the device's existing data instead of overwriting it.
+- **Highlights keep their colours.** Layering one colour over another no longer erases the earlier mark, the highlight gesture stays in sync when a screen is reused, and highlighting selected text uses the colour you last picked.
+
 ## [1.4.4] — 2026-12-20
 
 ### Fixed

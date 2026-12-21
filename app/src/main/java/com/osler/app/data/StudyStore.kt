@@ -108,7 +108,12 @@ class StudyStore(context: Context) {
                 }
                 .forEach { edit.remove(it) }
         }
-        if (bookmarks.isNotEmpty()) edit.putStringSet(marksKey(pack), bookmarks.toSet())
+        if (bookmarks.isNotEmpty()) {
+            // Merge adds to bookmarks made since the backup; replace clears them first (above).
+            val merged = if (replace) bookmarks.toSet()
+            else bookmarks.toSet() + (prefs.getStringSet(marksKey(pack), null) ?: emptySet())
+            edit.putStringSet(marksKey(pack), merged)
+        }
         notes.forEach { (item, text) ->
             val safe = sanitizeNoteText(text)
             if (safe.isNotBlank()) edit.putString(noteKey(pack, item), safe)

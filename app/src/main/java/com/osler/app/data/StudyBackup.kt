@@ -9,8 +9,21 @@ import org.json.JSONObject
  * Builds a portable JSON snapshot of everything the learner has done on this device: settings,
  * answers and review schedules, bookmarks, notes, highlights and the last article read per pack.
  * The packs themselves are not copied — only the study data keyed by their install folder.
+ *
+ * Restore treats the file as untrusted input: only folders of installed packs are accepted, item
+ * keys and collection sizes are bounded, and note strings are re-sanitized at the write boundary.
  */
 object StudyBackup {
+
+    /** A backup with inline note pictures can be large; this cap stops a crafted file eating RAM. */
+    const val BACKUP_MAX_BYTES = 128 * 1024 * 1024
+    private const val MAX_PACKS = 200
+    private const val MAX_ITEMS = 20_000
+    private const val MAX_KEY = 200
+    private const val MAX_MARK = 4096
+    private const val MAX_DOCK_ROUTES = 16
+    private val ITEM_KEY = Regex("^[A-Za-z0-9._:#-]{1,$MAX_KEY}$")
+    private val FOLDER_KEY = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
     fun build(context: Context, settings: AppSettings): JSONObject {
         val progress = ProgressStore(context)
@@ -32,7 +45,7 @@ object StudyBackup {
             put("contentFont", settings.contentFont)
             put("uiStyle", settings.uiStyle)
             put("glass", settings.glass)
-            put("dockRoutes", org.json.JSONArray(settings.dockRoutes.take(64)))
+            put("dockRoutes", JSONArray(settings.dockRoutes.take(MAX_DOCK_ROUTES)))
             put("dockPosition", settings.dockPosition)
             put("examName", settings.examName.take(120))
             put("examDateEpochDay", settings.examDateEpochDay)
@@ -49,7 +62,8 @@ object StudyBackup {
             put("examTemplate", settings.examTemplate.take(64))
             put("examPlansJson", settings.examPlansJson.take(20000))
             put("activeExamPlanId", settings.activeExamPlanId.take(120))
-            put("debugLogging", settings.debugLogging)
+            // debugLogging is intentionally device-local: a shared backup must not re-enable
+            // verbose logcat output on another phone.
         })
 
         val folders = linkedSetOf<String>()
@@ -105,8 +119,9 @@ object StudyBackup {
                 folder.isNotBlank() && folder.length <= 120 && !folder.contains('/') && !folder.contains('\\')
             }
             .distinct().take(100).joinToString(",")
+        val contentFont = s.optString("contentFont", current.contentFont).take(64)
         return current.copy(
-            mode = runCatching {com.osler.app.ui.theme.ThemeMode.valueOf(s.optString("mode"))}.getOrDefault(current.mode),
+            mode = runCatching { com.osler.app.ui.theme.ThemeMode.valueOf(s.optString("mode")) }.getOrDefault(current.mode),
             accent = s.optInt("accent", current.accent),
             dynamicColor = s.optBoolean("dynamicColor", current.dynamicColor),
             haptics = s.optBoolean("haptics", current.haptics),
@@ -114,12 +129,12 @@ object StudyBackup {
             qbankStyle = s.optInt("qbankStyle", current.qbankStyle),
             iconStyle = s.optInt("iconStyle", current.iconStyle),
             readerTextSize = s.optInt("readerTextSize", current.readerTextSize),
-            contentFont = s.optString("contentFont", current.contentFont).take(64),
+            contentFont = if (contentFont.contains('/') || contentFont.contains('\\')) current.contentFont else contentFont,
             uiStyle = s.optInt("uiStyle", current.uiStyle),
             glass = s.optBoolean("glass", current.glass),
             dockRoutes = s.optJSONArray("dockRoutes")?.let { arr ->
-                (0 until arr.length()).map { arr.optString(it).take(64) }.filter { it.isNotBlank() }
-            }?.take(16)?.takeIf { it.isNotEmpty() } ?: current.dockRoutes,
+                (0 until minOf(arr.length(), MAX_DOCK_ROUTES)).map { arr.optString(it).take(64) }.filter { it.isNotBlank() }
+            }?.take(MAX_DOCK_ROUTES)?.takeIf { it.isNotEmpty() } ?: current.dockRoutes,
             dockPosition = s.optInt("dockPosition", current.dockPosition).coerceIn(0, 2),
             examName = s.optString("examName", current.examName).take(120),
             examDateEpochDay = s.optLong("examDateEpochDay", current.examDateEpochDay),
@@ -136,48 +151,56 @@ object StudyBackup {
             examTemplate = examTemplate,
             examPlansJson = s.optString("examPlansJson", current.examPlansJson).take(20000).ifBlank { current.examPlansJson },
             activeExamPlanId = s.optString("activeExamPlanId", current.activeExamPlanId).take(120),
-            debugLogging = s.optBoolean("debugLogging", current.debugLogging),
+            debugLogging = false,
         )
     }
 
     /**
-     * Writes a backup back into this device. Each pack in the file replaces that pack's local
-     * study data when [replace] is set, otherwise it is merged. Returns how many packs were
-     * restored.
+     * Writes a backup back into this device. Each pack in the file merges into that pack's local
+     * study data; with [replace] the listed packs are cleared first. Malformed folders, keys and
+     * oversized collections are skipped. Returns how many packs were restored.
      */
-    fun restore(context: Context, root: JSONObject, replace: Boolean = true): Int {
+    fun restore(context: Context, root: JSONObject, replace: Boolean = false): Int {
         val progress = ProgressStore(context)
         val study = StudyStore(context)
+        val installed = PackStore(context).installedPacks().map { it.folderName }.toSet()
         val packs = root.optJSONArray("packs") ?: return 0
         var restored = 0
-        for (i in 0 until packs.length()) {
+        for (i in 0 until minOf(packs.length(), MAX_PACKS)) {
             val pack = packs.optJSONObject(i) ?: continue
             val folder = pack.optString("folder")
-            if (folder.isBlank()) continue
+            // Only installed packs are accepted: a crafted file cannot invent prefs key namespaces.
+            if (!FOLDER_KEY.matches(folder) || folder !in installed) continue
 
             progress.restorePack(
                 pack = folder,
                 answered = intArray(pack.optJSONArray("answered")),
                 correct = intArray(pack.optJSONArray("correct")),
-                srs = stringMap(pack.optJSONObject("srs")),
+                srs = intKeyMap(pack.optJSONObject("srs")),
                 choices = intMap(pack.optJSONObject("choices")),
                 replace = replace,
             )
 
             val notesObj = pack.optJSONObject("notes")
             val notes = mutableMapOf<String, String>()
-            notesObj?.keys()?.forEach { key -> notes[key] = notesObj.optString(key) }
+            notesObj?.keys()?.forEach { key ->
+                if (ITEM_KEY.matches(key) && notes.size < MAX_ITEMS) notes[key] = notesObj.optString(key)
+            }
             val hlObj = pack.optJSONObject("highlights")
             val highlights = mutableMapOf<String, Set<String>>()
-            hlObj?.keys()?.forEach { key -> highlights[key] = stringArray(hlObj.optJSONArray(key)) }
+            hlObj?.keys()?.forEach { key ->
+                if (ITEM_KEY.matches(key) && highlights.size < MAX_ITEMS) {
+                    highlights[key] = stringArray(hlObj.optJSONArray(key), MAX_MARK)
+                }
+            }
 
             study.restorePack(
                 pack = folder,
-                bookmarks = stringArray(pack.optJSONArray("bookmarks")).toList(),
+                bookmarks = stringArray(pack.optJSONArray("bookmarks"), MAX_KEY).toList(),
                 notes = notes,
                 highlights = highlights,
                 lastDoc = pack.optInt("lastDoc", 0).takeIf { it > 0 },
-                lastDocTitle = pack.optString("lastDocTitle"),
+                lastDocTitle = pack.optString("lastDocTitle").take(256),
                 replace = replace,
             )
             restored++
@@ -187,25 +210,35 @@ object StudyBackup {
 
     private fun intArray(array: JSONArray?): Set<Int> {
         if (array == null) return emptySet()
-        return (0 until array.length()).mapNotNull { array.optInt(it, -1).takeIf { id -> id >= 0 } }.toSet()
+        return (0 until minOf(array.length(), MAX_ITEMS)).mapNotNull {
+            array.optInt(it, -1).takeIf { id -> id >= 0 }
+        }.toSet()
     }
 
-    private fun stringArray(array: JSONArray?): Set<String> {
+    private fun stringArray(array: JSONArray?, max: Int = MAX_KEY): Set<String> {
         if (array == null) return emptySet()
-        return (0 until array.length()).mapNotNull { i -> array.optString(i).takeIf { it.isNotBlank() } }.toSet()
+        return (0 until minOf(array.length(), MAX_ITEMS)).mapNotNull { i ->
+            array.optString(i).take(max).takeIf { it.isNotBlank() }
+        }.toSet()
     }
 
-    private fun stringMap(obj: JSONObject?): Map<Int, String> {
+    private fun intKeyMap(obj: JSONObject?): Map<Int, String> {
         if (obj == null) return emptyMap()
         val out = mutableMapOf<Int, String>()
-        obj.keys().forEach { key -> key.toIntOrNull()?.let { out[it] = obj.optString(key) } }
+        obj.keys().forEach { key ->
+            if (out.size >= MAX_ITEMS) return@forEach
+            key.toIntOrNull()?.let { out[it] = obj.optString(key).take(MAX_MARK) }
+        }
         return out
     }
 
     private fun intMap(obj: JSONObject?): Map<Int, Int> {
         if (obj == null) return emptyMap()
         val out = mutableMapOf<Int, Int>()
-        obj.keys().forEach { key -> key.toIntOrNull()?.let { out[it] = obj.optInt(key) } }
+        obj.keys().forEach { key ->
+            if (out.size >= MAX_ITEMS) return@forEach
+            key.toIntOrNull()?.let { out[it] = obj.optInt(key) }
+        }
         return out
     }
 }

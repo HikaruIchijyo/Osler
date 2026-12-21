@@ -81,6 +81,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun looksLikePackUri(uri: Uri): Boolean {
+        // Only local content/file URIs can be pack imports. Reject custom/remote schemes
+        // regardless of the claimed name or MIME type.
+        val scheme = uri.scheme?.lowercase()
+        if (scheme != "content" && scheme != "file") return false
         val name = displayName(uri) ?: uri.lastPathSegment.orEmpty()
         val lower = name.lowercase()
         val mime = runCatching { contentResolver.getType(uri) }.getOrNull()?.lowercase().orEmpty()

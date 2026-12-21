@@ -1,5 +1,7 @@
 package com.osler.app.ui.screens
 
+import android.content.ContentResolver
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -42,6 +44,24 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+
+/** Reads a picked backup up to a hard cap so a crafted file cannot exhaust memory. */
+private fun readBackupText(resolver: ContentResolver, uri: Uri, limit: Int): String? {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(64 * 1024)
+    var total = 0
+    resolver.openInputStream(uri)?.use { stream ->
+        while (true) {
+            val read = stream.read(buffer)
+            if (read < 0) break
+            total += read
+            if (total > limit) return null
+            out.write(buffer, 0, read)
+        }
+    } ?: return null
+    return String(out.toByteArray(), Charsets.UTF_8)
+}
 
 private val ThemeModeOptions = listOf(ThemeMode.Light, ThemeMode.Dark, ThemeMode.System, ThemeMode.Black)
 private val ThemeModeLabels = listOf("Light", "Dark", "System", "AMOLED")
@@ -66,6 +86,7 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val toast = com.osler.app.ui.components.LocalToast.current
     var backupStatus by remember { mutableStateOf<String?>(null) }
+    var pendingRestore by remember { mutableStateOf<Pair<JSONObject, Int>?>(null) }
     var fonts by remember { mutableStateOf(FontStore.list(context)) }
     var fontStatus by remember { mutableStateOf<String?>(null) }
 
@@ -104,29 +125,69 @@ fun SettingsScreen(
         }
     }
 
-    val restoreBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    fun applyRestore(root: JSONObject, replace: Boolean) {
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                        ?: error("no stream")
-                    val root = JSONObject(text)
-                    val packs = StudyBackup.restore(context, root)
+                    val packs = StudyBackup.restore(context, root, replace)
                     StudyBackup.restoreSettings(root, s) to packs
                 }.getOrNull()
             }
             if (result == null) {
-                val msg = "That file is not an Osler backup."
+                val msg = "Could not restore that backup."
                 backupStatus = msg
                 toast.show(msg)
             } else {
                 onChange(result.first)
-                val msg = "Restored ${result.second} pack(s) from the backup."
-                backupStatus = msg
-                toast.show(msg)
+                backupStatus = "Restored ${result.second} pack(s) from the backup."
+                toast.show(backupStatus!!)
             }
         }
+    }
+
+    val restoreBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val parsed = withContext(Dispatchers.IO) {
+                runCatching {
+                    val text = readBackupText(context.contentResolver, uri, StudyBackup.BACKUP_MAX_BYTES)
+                        ?: error("backup too large")
+                    val root = JSONObject(text)
+                    root to (root.optJSONArray("packs")?.length() ?: 0)
+                }.getOrNull()
+            }
+            if (parsed == null) {
+                val msg = "That file is not an Osler backup."
+                backupStatus = msg
+                toast.show(msg)
+            } else {
+                pendingRestore = parsed
+            }
+        }
+    }
+
+    pendingRestore?.let { (root, count) ->
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null },
+            title = { Text("Restore backup") },
+            text = {
+                Text(
+                    "This file has study data for up to $count pack(s). Merge keeps what is already " +
+                        "on this device and adds the backup's data. Replace clears those packs first — " +
+                        "their current notes, highlights and progress will be lost.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                TextButton({ pendingRestore = null; applyRestore(root, replace = false) }) { Text("Merge") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton({ pendingRestore = null; applyRestore(root, replace = true) }) { Text("Replace") }
+                    TextButton({ pendingRestore = null }) { Text("Cancel") }
+                }
+            },
+        )
     }
 
     var page by rememberSaveable { mutableStateOf<String?>(null) }
@@ -441,7 +502,7 @@ fun SettingsScreen(
             })
         }
         item {
-            NavRow(Icons.Rounded.Upload, Tone.Amber, "Restore backup", "Replace study data from an Osler JSON file", onClick = {
+            NavRow(Icons.Rounded.Upload, Tone.Amber, "Restore backup", "Merge study data from an Osler JSON file", onClick = {
                 restoreBackup.launch(arrayOf("application/json", "text/plain", "*/*"))
             })
         }

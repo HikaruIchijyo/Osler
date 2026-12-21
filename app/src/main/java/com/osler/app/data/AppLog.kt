@@ -35,7 +35,7 @@ data class LogEntry(
     }
 }
 
-/** In-memory app log. Debug entries are recorded only when debug logging is enabled. */
+/** In-memory app log. Debug/info entries are recorded only when debug logging is enabled. */
 object AppLog {
     private const val MAX = 2000
     private val entries = CopyOnWriteArrayList<LogEntry>()
@@ -57,7 +57,10 @@ object AppLog {
         log(LogLevel.ERROR, tag, message, detail, tr)
 
     fun log(level: LogLevel, tag: String, message: String, detail: String = "", tr: Throwable? = null) {
-        if (level == LogLevel.DEBUG && !debugEnabled.get()) return
+        // Verbose diagnostics (DEBUG and INFO) may contain study content, file names and URLs.
+        // Record them only when the user explicitly enables debug logging; WARN/ERROR stay on
+        // so real failures remain diagnosable.
+        if (!debugEnabled.get() && (level == LogLevel.DEBUG || level == LogLevel.INFO)) return
         val fullDetail = when {
             tr == null -> detail
             detail.isBlank() -> tr.stackTraceToString().lineSequence().take(8).joinToString(" | ")

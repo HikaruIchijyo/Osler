@@ -34,7 +34,12 @@ object UpdateChecker {
             val json = JSONObject(body)
             val tag = json.optString("tag_name").trim().removePrefix("v").removePrefix("V")
             if (tag.isBlank() || !isNewer(tag, currentVersion)) return null
-            val url = json.optString("html_url").ifBlank { "https://github.com/HikaruIchijyo/Osler/releases" }
+            // The release JSON is remote data: never hand an arbitrary URL to the browser.
+            // Only links inside this project's GitHub release pages are allowed; anything else
+            // falls back to the canonical releases page.
+            val rawUrl = json.optString("html_url")
+            val url = if (rawUrl.startsWith("https://github.com/HikaruIchijyo/Osler/")) rawUrl
+            else "https://github.com/HikaruIchijyo/Osler/releases"
             UpdateInfo(tag, url)
         } catch (_: Throwable) {
             null
