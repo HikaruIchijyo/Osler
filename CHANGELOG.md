@@ -2,10 +2,14 @@
 
 ## [Unreleased — dev]
 
-### Added
+### Changed
 
-- **Merged Doctordle case bank (all in repo, deduped).** Merged `ca1f2429_doctordle-all.zip` (5 sources, 1191 cases) into the repo `doctordle-games` set case-by-case by `caseId` (0 duplicates, 0 conflicting IDs). Canonical asset now bundles 1734 verbatim cases / 1870 diagnoses across 6 sources, rebuilt offline (`doctordle.db`, schema v2) with `manifest.json`/`report.json` recording counts, per-source totals, dedupe result and SHA-256.
-- **FTS for all searchable Doctordle schemas.** FTS5 search is defined/rebuilt for every searchable content table (`diagnoses_fts`, `cases_fts`) with BM25-ranked, parameterized query examples documented in `docs/schema-doctordle.md`; `build_db.py` regenerates FTS + manifest/report for every build.
+- **Stream Home decluttered and customizable.** Resume hero kept; progress moved to a one-line strip inside the hero (`N answered · X% correct · N day streak`). Replaced the wide QOTD card with a “Today” row of 3 equal tiles (Question of the day / Doctordle / Ask AI) reusing existing state sources. Categories hidden by default; Continue remains. Round pencil opens “Edit home” bottom sheet to reorder/show/hide sections (versioned `homeLayoutJson`, safe default). Classic home unchanged.
+- **Doctordle redesigned (logic unchanged).** Header streak chip, Daily/Practice pill control, case card with clue pips and labelled clue rows, guesses list, and pinned bottom input above keyboard with upward suggestions (max 5, prefix highlight, 44dp rows) + 52dp submit button. Daily seeding/stats/guess logic untouched.
+
+### Docs
+
+- Added DESIGN.md recipes for editable home sections and pinned input with upward suggestions; updated PLAN.md with current status/remaining phases.
 
 ## [1.4.4] — 2026-12-20
 
