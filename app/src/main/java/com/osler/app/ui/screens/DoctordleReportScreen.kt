@@ -24,11 +24,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.osler.app.data.DoctordleDaily
+import com.osler.app.data.OslerDb
 import com.osler.app.data.SettingsStore
 import com.osler.app.ui.components.HairlineCard
 import com.osler.app.ui.theme.AppSettings
 import com.osler.app.ui.theme.LocalOsler
 import com.osler.app.ui.theme.fade
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
@@ -52,6 +56,9 @@ fun DoctordleReportScreen(onBack: () -> Unit) {
     val correct = monthEntries.count { it.known && it.correct }
     val accuracy = if (attempted == 0) 0 else (correct * 100 / attempted)
     val streak = DoctordleDaily.effectiveStreak(settings, todayDay)
+    val dbStats by produceState<com.osler.app.data.OslerDb.DoctordleStats?>(initialValue = null) {
+        value = withContext(Dispatchers.IO) { runCatching { OslerDb(context).doctordleStats() }.getOrNull() }
+    }
     val cs = MaterialTheme.colorScheme
     val tones = LocalOsler.current.tones
 
@@ -193,6 +200,31 @@ fun DoctordleReportScreen(onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                 )
+            }
+
+            dbStats?.let { st ->
+                HairlineCard {
+                    Text("All-time stats", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                    Spacer(Modifier.height(10.dp))
+                    StatRow("Cases solved", "${st.solved} / ${st.total}")
+                    StatRow("Daily solved", "${st.dailySolved}")
+                    StatRow("Practice solved", "${st.practiceSolved}")
+                    if (st.solved > 0) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("Guess distribution", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+                        val max = (1..6).maxOf { st.guessDistribution.getOrNull(it) ?: 0 }.coerceAtLeast(1)
+                        (1..6).forEach { g ->
+                            val count = st.guessDistribution.getOrNull(g) ?: 0
+                            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("$g", Modifier.width(16.dp), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                                Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(4.dp)).background(cs.surfaceContainerHighest)) {
+                                    Box(Modifier.fillMaxWidth((count.toFloat() / max)).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(cs.primary.fade(.6f)))
+                                }
+                                Text("$count", Modifier.width(28.dp), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, textAlign = TextAlign.End)
+                            }
+                        }
+                    }
+                }
             }
             Spacer(Modifier.height(24.dp))
         }
