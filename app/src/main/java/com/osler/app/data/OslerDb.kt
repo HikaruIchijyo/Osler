@@ -116,6 +116,20 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
         return DoctordleStats(total = total, solved = solved, dailySolved = dailySolved, practiceSolved = practiceSolved, guessDistribution = dist.toList())
     }
 
+    fun recordQotd(dayEpoch: Long, pack: String, questionId: Int, answerIndex: Int, correct: Boolean, completed: Boolean = true, answeredAt: Long = System.currentTimeMillis()) {
+        val db = writableDatabase
+        db.insertWithOnConflict("qotd_history", null, ContentValues().apply {
+            put("day_epoch", dayEpoch)
+            put("pack", pack)
+            put("question_id", questionId)
+            put("answer_index", answerIndex)
+            put("correct", if (correct) 1 else 0)
+            put("score", if (correct) 1 else 0)
+            put("completed", if (completed) 1 else 0)
+            put("answered_at", answeredAt)
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
     data class DoctordleStats(
         val total: Int,
         val solved: Int,
