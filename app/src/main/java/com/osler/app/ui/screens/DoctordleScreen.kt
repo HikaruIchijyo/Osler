@@ -462,7 +462,7 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
         if (!loading && case != null && !answered && !exhausted) {
             // Pinned input above keyboard (never hidden)
             Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (query.isNotBlank() && suggestions.isNotEmpty()) {
+                if (query.isNotBlank() && suggestions.isNotEmpty() && selected == null) {
                     HairlineCard(padding = 8.dp) {
                         suggestions.take(5).forEach { option ->
                             val name = option.name
