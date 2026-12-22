@@ -24,7 +24,7 @@ enum class ThemeMode { Light, Dark, System, Black }
 
 data class AppSettings(
     val mode: ThemeMode = ThemeMode.System,
-    /** Default is Pandan lime, the Stream accent. */
+    /** Default is Pandan lime, the Osler UI accent. */
     val accent: Int = 8,
     val dynamicColor: Boolean = false, // opt-in only
     val haptics: Boolean = true,
@@ -35,9 +35,9 @@ data class AppSettings(
     val iconStyle: Int = 0,
     /** Reader body size: 0 = Standard, 1 = Large, 2 = Largest. */
     val readerTextSize: Int = 0,
-    /** Frosted-glass surfaces over a soft glowing backdrop (Classic choice; Stream always uses it). */
+    /** Frosted-glass surfaces over a soft glowing backdrop (Classic choice; Osler UI always uses it). */
     val glass: Boolean = true,
-    /** Interface style: 0 = Classic, 1 = Stream (hero Home, pill controls, icon-only dock, Figtree + Bricolage). Stream is the default. */
+    /** Interface style: 0 = Classic, 1 = Osler UI (hero Home, pill controls, icon-only dock, Figtree + Bricolage). Osler UI is the default. */
     val uiStyle: Int = 1,
     /** Show a pack's own icon.png (from the imported zip) on home/shelf cards. */
     val packIcons: Boolean = false,
@@ -110,7 +110,7 @@ data class AppSettings(
 data class OslerExtras(
     val tones: Tones, val dock: Color, val dockBorder: Color, val dockElevation: Dp, val isDark: Boolean,
     val qbankStyle: Int = 0, val readerTextSize: Int = 0,
-    val glass: Boolean = false, val tints: Tints = DarkTints, val stream: Boolean = false,
+    val glass: Boolean = false, val tints: Tints = DarkTints, val oslerUi: Boolean = false,
     val packIcons: Boolean = false,
     val showHighlightChip: Boolean = true,
 )
@@ -126,12 +126,12 @@ val LocalDockInset = compositionLocalOf { 0.dp }
 /** True while the dock sits at the top edge; top-level screens then pad the top instead of the bottom. */
 val LocalDockTop = compositionLocalOf { false }
 
-val StreamShapes = Shapes(
+val OslerUiShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(18.dp),
     large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(32.dp),
 )
 
-val OslerShapes = Shapes(
+val ClassicShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp), small = RoundedCornerShape(10.dp), medium = RoundedCornerShape(14.dp),
     large = RoundedCornerShape(18.dp), extraLarge = RoundedCornerShape(28.dp),
 )
@@ -145,7 +145,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-private fun streamLight(a: Accent) = lightColorScheme(
+private fun oslerUiLight(a: Accent) = lightColorScheme(
     primary = a.lightPrimary, onPrimary = Color.White, primaryContainer = a.lightContainer, onPrimaryContainer = a.onLightContainer,
     secondary = c(0xFF5E6358), onSecondary = Color.White,
     background = c(0xFFF5F1E8), onBackground = c(0xFF14150F), surface = c(0xFFF5F1E8), onSurface = c(0xFF14150F),
@@ -154,7 +154,7 @@ private fun streamLight(a: Accent) = lightColorScheme(
     surfaceContainerHigh = Color.White, surfaceContainerHighest = c(0xFFE8E2D3), error = c(0xFFC0392B),
 )
 
-private fun streamDark(a: Accent) = darkColorScheme(
+private fun oslerUiDark(a: Accent) = darkColorScheme(
     primary = a.darkPrimary, onPrimary = a.darkOnPrimary, primaryContainer = a.darkContainer, onPrimaryContainer = a.onDarkContainer,
     secondary = c(0xFFB8BBA9), onSecondary = c(0xFF1E2014),
     background = c(0xFF0B0C0F), onBackground = c(0xFFF5F1E8), surface = c(0xFF0B0C0F), onSurface = c(0xFFF5F1E8),
@@ -163,7 +163,7 @@ private fun streamDark(a: Accent) = darkColorScheme(
     surfaceContainerHigh = c(0xFF1C1F26), surfaceContainerHighest = c(0xFF252830), error = c(0xFFFF8A73),
 )
 
-private fun streamBlack(a: Accent) = streamDark(a).copy(
+private fun oslerUiBlack(a: Accent) = oslerUiDark(a).copy(
     background = Color.Black, surface = Color.Black, surfaceContainerLowest = Color.Black,
     surfaceContainerLow = c(0xFF0B0C0F), surfaceContainer = c(0xFF111317), surfaceContainerHigh = c(0xFF15171B),
     surfaceContainerHighest = c(0xFF1E2126), surfaceVariant = c(0xFF1E2126), outlineVariant = c(0xFF22252A),
@@ -253,11 +253,11 @@ fun OslerTheme(settings: AppSettings, content: @Composable () -> Unit) {
     com.osler.app.ui.components.IconStyle.current =
         settings.iconStyle.coerceIn(0, com.osler.app.ui.components.IconStyle.COUNT - 1)
     val a = Accents[settings.accent.coerceIn(Accents.indices)]
-    val stream = settings.uiStyle == 1
-    // Stream is one fixed look: dark surfaces with glass always on. Classic keeps the theme choice,
+    val oslerUi = settings.uiStyle == 1
+    // Osler UI is one fixed look: dark surfaces with glass always on. Classic keeps the theme choice,
     // and glass stays dark-only, so Light is never rendered under it.
-    val glass = settings.glass || stream
-    val mode = if (stream) ThemeMode.Dark
+    val glass = settings.glass || oslerUi
+    val mode = if (oslerUi) ThemeMode.Dark
     else if (glass && settings.mode == ThemeMode.Light) ThemeMode.Dark
     else settings.mode
     val systemDark = isSystemInDarkTheme()
@@ -278,9 +278,9 @@ fun OslerTheme(settings: AppSettings, content: @Composable () -> Unit) {
         if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else null
     val base = when {
-        mode == ThemeMode.Black -> dynamic?.let(::blackifyDynamic) ?: if (stream) streamBlack(a) else blackScheme(a)
-        dark -> dynamic ?: if (stream) streamDark(a) else darkScheme(a)
-        else -> dynamic ?: if (stream) streamLight(a) else lightScheme(a)
+        mode == ThemeMode.Black -> dynamic?.let(::blackifyDynamic) ?: if (oslerUi) oslerUiBlack(a) else blackScheme(a)
+        dark -> dynamic ?: if (oslerUi) oslerUiDark(a) else darkScheme(a)
+        else -> dynamic ?: if (oslerUi) oslerUiLight(a) else lightScheme(a)
     }
     val scheme = if (glass) glassify(base, dark) else base
     val style = settings.qbankStyle.coerceIn(0, 2)
@@ -289,22 +289,22 @@ fun OslerTheme(settings: AppSettings, content: @Composable () -> Unit) {
     val dockColor = when {
         glass -> scheme.surfaceContainer // opaque so the bar stays readable over content
         !dark -> Color.White
-        black -> if (stream) c(0xFF0B0C0F) else c(0xFF080A0B)
-        else -> if (stream) c(0xFF101216) else c(0xFF0F181D)
+        black -> if (oslerUi) c(0xFF0B0C0F) else c(0xFF080A0B)
+        else -> if (oslerUi) c(0xFF101216) else c(0xFF0F181D)
     }
     val dockBorder = when {
         glass -> scheme.outlineVariant
-        !dark -> if (stream) c(0xFFDDD7C6) else c(0xFFDCE3E5)
-        black -> if (stream) c(0xFF22252A) else c(0xFF212628)
-        else -> if (stream) c(0xFF262930) else c(0xFF22333B)
+        !dark -> if (oslerUi) c(0xFFDDD7C6) else c(0xFFDCE3E5)
+        black -> if (oslerUi) c(0xFF22252A) else c(0xFF212628)
+        else -> if (oslerUi) c(0xFF262930) else c(0xFF22333B)
     }
-    val tones = dynamic?.let { dynamicTones(if (dark) (if (stream) StreamDarkTones else DarkTones) else (if (stream) StreamLightTones else LightTones), it) }
-        ?: if (dark) (if (stream) StreamDarkTones else DarkTones) else (if (stream) StreamLightTones else LightTones)
+    val tones = dynamic?.let { dynamicTones(if (dark) (if (oslerUi) OslerUiDarkTones else DarkTones) else (if (oslerUi) OslerUiLightTones else LightTones), it) }
+        ?: if (dark) (if (oslerUi) OslerUiDarkTones else DarkTones) else (if (oslerUi) OslerUiLightTones else LightTones)
     // Dynamic colour must reach the tile palette too or the change is invisible on the shelf.
     val tints = if (dynamic != null) dynamicTints(dynamic) else if (dark) DarkTints else LightTints
     val extras = OslerExtras(
         tones, dockColor, dockBorder, if (glass || black || !dark) 0.dp else 10.dp, dark, style, readerSize, glass,
-        tints, stream, settings.packIcons, settings.showHighlightChip,
+        tints, oslerUi, settings.packIcons, settings.showHighlightChip,
     )
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -328,8 +328,8 @@ fun OslerTheme(settings: AppSettings, content: @Composable () -> Unit) {
     ) {
         MaterialTheme(
             colorScheme = scheme,
-            typography = if (stream) StreamTypography else OslerTypography,
-            shapes = if (stream) StreamShapes else OslerShapes,
+            typography = if (oslerUi) OslerUiTypography else OslerTypography,
+            shapes = if (oslerUi) OslerUiShapes else ClassicShapes,
             content = content,
         )
     }

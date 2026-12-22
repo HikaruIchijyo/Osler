@@ -112,8 +112,8 @@ fun ShelfScreen(
     val showIcons = LocalOsler.current.packIcons
     val iconOf: (CatalogRow) -> File? = { if (showIcons) data.icons[it.pack.folderName] else null }
 
-    if (LocalOsler.current.stream) {
-        StreamHome(
+    if (LocalOsler.current.oslerUi) {
+        OslerUiHome(
             rows, banks, resume, data.last, data.toRedo, answered, total, correct, cards, greeting, today,
             onOpenPack, onImport, onResume, onReview, onFlashcards, onQBank, onQotd, onQotdReport, onOpenQotd, onDoctordle, onAi, iconOf,
         )
@@ -154,10 +154,10 @@ fun ShelfScreen(
     }
 }
 
-/** Stream-style Home: hero with Resume, today tiles and editable sections. */
+/** Osler UI Home: hero with Resume, today tiles and editable sections. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun StreamHome(
+private fun OslerUiHome(
     rows: List<CatalogRow>, banks: List<CatalogRow>, resume: CatalogRow?, last: String?, toRedo: Int,
     answered: Int, total: Int, correct: Int, cards: Int, greeting: String, today: String,
     onOpenPack: (CatalogRow) -> Unit, onImport: () -> Unit, onResume: (String) -> Unit,

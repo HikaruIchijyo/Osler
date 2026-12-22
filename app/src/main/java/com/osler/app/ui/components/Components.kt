@@ -129,7 +129,7 @@ fun HairlineCard(
     val m = modifier.fillMaxWidth()
     val border = cardBorder()
     val color = MaterialTheme.colorScheme.surfaceContainerLow
-    val shape = if (LocalOsler.current.stream) MaterialTheme.shapes.large else RoundedCornerShape(20.dp)
+    val shape = if (LocalOsler.current.oslerUi) MaterialTheme.shapes.large else RoundedCornerShape(20.dp)
     if (onClick != null || onLongClick != null) {
         val haptic = rememberHaptic()
         val pressable = m.combinedClickable(
@@ -158,7 +158,7 @@ fun ProgressHairline(progress: Float, modifier: Modifier = Modifier, height: Dp 
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
     val cs = MaterialTheme.colorScheme
-    if (LocalOsler.current.stream) {
+    if (LocalOsler.current.oslerUi) {
         Row(modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Text(text, style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
             if (action != null) Text(action, Modifier.heightIn(min = 32.dp).tap(onClick = onAction).wrapContentHeight(), style = MaterialTheme.typography.labelLarge, color = cs.primary)
@@ -212,7 +212,7 @@ fun RoundIconButton(
 ) {
     val cs = MaterialTheme.colorScheme
     val iconTint = tint ?: if (outlined) cs.primary else cs.onSurface
-    if (LocalOsler.current.stream) {
+    if (LocalOsler.current.oslerUi) {
         Surface(onClick, Modifier.size(44.dp), shape = CircleShape, color = if (outlined) cs.surfaceContainerHighest else Color.Transparent) {
             Box(Modifier.fillMaxSize(), Alignment.Center) { Icon(icon, desc, tint = tint ?: cs.onSurface) }
         }
@@ -300,14 +300,14 @@ fun ResultSlab(label: String, value: String, unit: String? = null, interpretatio
 @Composable
 fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val stream = LocalOsler.current.stream
-    val outer: Shape = if (stream) CircleShape else MaterialTheme.shapes.medium
-    val inner: Shape = if (stream) CircleShape else MaterialTheme.shapes.small
+    val oslerUi = LocalOsler.current.oslerUi
+    val outer: Shape = if (oslerUi) CircleShape else MaterialTheme.shapes.medium
+    val inner: Shape = if (oslerUi) CircleShape else MaterialTheme.shapes.small
     Row(Modifier.fillMaxWidth().clip(outer).background(cs.surfaceContainerHighest).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         options.forEachIndexed { i, o ->
             val on = i == selected
-            val bg = if (!on) Color.Transparent else if (stream) cs.primary else cs.primaryContainer
-            val fg = if (!on) cs.onSurfaceVariant else if (stream) cs.onPrimary else cs.onPrimaryContainer
+            val bg = if (!on) Color.Transparent else if (oslerUi) cs.primary else cs.primaryContainer
+            val fg = if (!on) cs.onSurfaceVariant else if (oslerUi) cs.onPrimary else cs.onPrimaryContainer
             Box(Modifier.weight(1f).height(44.dp).clip(inner).background(bg).tap(Role.RadioButton) { onSelect(i) }, Alignment.Center) {
                 Text(o, style = MaterialTheme.typography.labelLarge, color = fg)
             }
@@ -318,7 +318,7 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
 @Composable
 fun FilterPill(text: String, selected: Boolean, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    if (LocalOsler.current.stream) {
+    if (LocalOsler.current.oslerUi) {
         Box(Modifier.height(44.dp).clip(CircleShape).background(if (selected) cs.primary else cs.surfaceContainerHighest)
             .tap(Role.Checkbox, onClick = onClick).padding(horizontal = 18.dp), Alignment.Center) {
             Text(text, style = MaterialTheme.typography.labelLarge, color = if (selected) cs.onPrimary else cs.onSurface)
@@ -374,7 +374,7 @@ fun NavRow(initial: String, tone: Tone, title: String, meta: String, onClick: ()
 @Composable
 fun SectionHeader(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
     val cs = MaterialTheme.colorScheme
-    if (LocalOsler.current.stream) {
+    if (LocalOsler.current.oslerUi) {
         Row(modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Text(text, style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
             if (action != null) Text(action, Modifier.heightIn(min = 32.dp).tap(onClick = onAction).wrapContentHeight(), style = MaterialTheme.typography.labelLarge, color = cs.primary)
@@ -454,9 +454,9 @@ fun BrandMark(modifier: Modifier = Modifier, size: Dp = 32.dp) {
     }
 }
 
-/** Buttons are full pills in the Stream style and keep their own corner radius in Classic. */
+/** Buttons are full pills in the Osler UI style and keep their own corner radius in Classic. */
 @Composable
-fun btnShape(classic: Dp = 16.dp): Shape = if (LocalOsler.current.stream) CircleShape else RoundedCornerShape(classic)
+fun btnShape(classic: Dp = 16.dp): Shape = if (LocalOsler.current.oslerUi) CircleShape else RoundedCornerShape(classic)
 
 // ---------- Hub grid ----------
 /** One tile in a hub grid. [key] is the caller's own identifier for the destination. */

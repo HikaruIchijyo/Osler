@@ -74,7 +74,7 @@ fun readerBody(): androidx.compose.ui.text.TextStyle {
 /** Secondary-screen top bar. No dock on these screens. */
 @Composable
 fun BackBar(title: String, onBack: () -> Unit, trailing: @Composable () -> Unit = {}) {
-    if (com.osler.app.ui.theme.LocalOsler.current.stream) {
+    if (com.osler.app.ui.theme.LocalOsler.current.oslerUi) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             RoundIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)

@@ -377,9 +377,9 @@ fun SettingsScreen(
     }
 
     var page by rememberSaveable { mutableStateOf<String?>(initialCategory) }
-    // Stream is one fixed look: dark surfaces with glass always on. The theme and glass controls
+    // Osler UI is one fixed look: dark surfaces with glass always on. The theme and glass controls
     // belong to Classic, where glass is optional (and dark-only while it is on).
-    val stream = s.uiStyle == 1
+    val oslerUi = s.uiStyle == 1
     val darkOnly = s.glass
     val modeOptions = if (darkOnly) listOf(ThemeMode.Dark, ThemeMode.System, ThemeMode.Black) else ThemeModeOptions
     val modeLabels = if (darkOnly) listOf("Dark", "System", "AMOLED") else ThemeModeLabels
@@ -390,21 +390,21 @@ fun SettingsScreen(
             HairlineCard {
                 Text("Interface style", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(6.dp))
-                Segmented(listOf("Classic", "Stream"), s.uiStyle) { i ->
-                    // Each style has its own default accent: Teal for Classic, Pandan lime for Stream.
+                Segmented(listOf("Classic", "Osler UI"), s.uiStyle) { i ->
+                    // Each style has its own default accent: Teal for Classic, Pandan lime for Osler UI.
                     val accent = when { i == 1 && s.accent == 0 -> 8; i == 0 && s.accent == 8 -> 0; else -> s.accent }
                     // Entering Classic with glass still on cannot render Light, so normalise it then.
                     val mode = if (i == 0 && s.glass && s.mode == ThemeMode.Light) ThemeMode.Dark else s.mode
                     onChange(s.copy(uiStyle = i, accent = accent, mode = mode))
                 }
                 Text(
-                    if (stream) "Stream: big hero Home, pill controls, icon-only dock, always dark with glass."
+                    if (oslerUi) "Osler UI: big hero Home, pill controls, icon-only dock, always dark with glass."
                     else "Classic: the original layout, with light, dark and AMOLED themes.",
                     Modifier.padding(top = 6.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (!stream) {
+                if (!oslerUi) {
                     Spacer(Modifier.height(14.dp))
                     Text("Theme", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(6.dp))
@@ -427,7 +427,7 @@ fun SettingsScreen(
                     )
                 } else {
                     Text(
-                        "Stream always uses the dark glass look. Switch to Classic to change the theme or turn glass off.",
+                        "Osler UI always uses the dark glass look. Switch to Classic to change the theme or turn glass off.",
                         Modifier.padding(top = 10.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

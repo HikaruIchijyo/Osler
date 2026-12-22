@@ -98,7 +98,7 @@ fun ReviewScreen(
         ) {
             item {
                 val labels = listOf("Wrong ${d.incorrect.sumOf { it.second.size }}", "Saved ${d.bookmarks.size}", "Marks ${d.highlights.size}", "Notes ${d.notes.size}")
-                if (LocalOsler.current.stream) {
+                if (LocalOsler.current.oslerUi) {
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         labels.forEachIndexed { i, l -> FilterPill(l, tab == i) { tab = i } }
                     }

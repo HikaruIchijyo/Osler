@@ -563,14 +563,14 @@ fun SubjectsScreen(
         allRows = withContext(Dispatchers.IO) { PackCatalog.rows(context) }
     }
 
-    val stream = LocalOsler.current.stream
-    val px = if (stream) Modifier.padding(horizontal = 20.dp) else Modifier
+    val oslerUi = LocalOsler.current.oslerUi
+    val px = if (oslerUi) Modifier.padding(horizontal = 20.dp) else Modifier
     Column(Modifier.fillMaxSize()) {
         val d = row
         val metaStore = remember { com.osler.app.data.PackMetaStore(context) }
         var meta by remember(d?.pack?.folderName) { mutableStateOf(d?.pack?.folderName?.let { metaStore.get(it) } ?: com.osler.app.data.PackMeta()) }
         val shownTitle = d?.pack?.let { it.displayTitle(meta) } ?: "Bank"
-        if (!stream || d == null) BackBar(shownTitle, onBack)
+        if (!oslerUi || d == null) BackBar(shownTitle, onBack)
         if (d == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp, color = cs.primary)
@@ -597,7 +597,7 @@ fun SubjectsScreen(
             } else scope.launch {
                 val ok = withContext(Dispatchers.IO) {
                     runCatching {
-                        context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("no stream")
+                        context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("no output stream")
                     }.isSuccess
                 }
                 val msg = if (ok) "PDF saved." else "Could not write the PDF."
@@ -614,7 +614,7 @@ fun SubjectsScreen(
             } else scope.launch {
                 val ok = withContext(Dispatchers.IO) {
                     runCatching {
-                        context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("no stream")
+                        context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("no output stream")
                     }.isSuccess
                 }
                 val msg = if (ok) "Anki deck saved." else "Could not write the deck."
@@ -683,16 +683,16 @@ fun SubjectsScreen(
         Box(Modifier.fillMaxSize()) {
             LazyColumn(
                 contentPadding = PaddingValues(
-                    start = if (stream) 0.dp else 20.dp, end = if (stream) 0.dp else 20.dp, top = if (stream) 0.dp else 4.dp,
-                    bottom = if (d.total > 0 && !stream) 250.dp else 28.dp,
+                    start = if (oslerUi) 0.dp else 20.dp, end = if (oslerUi) 0.dp else 20.dp, top = if (oslerUi) 0.dp else 4.dp,
+                    bottom = if (d.total > 0 && !oslerUi) 250.dp else 28.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (stream) {
-                    item { StreamBankHero(d.pack.displayTitle(meta), "${familyOf(d.pack, meta)} · ${countLabel(d.total)}", onBack) }
+                if (oslerUi) {
+                    item { OslerUiBankHero(d.pack.displayTitle(meta), "${familyOf(d.pack, meta)} · ${countLabel(d.total)}", onBack) }
                     if (d.total > 0) item {
                         Box(px) {
-                            StreamStartControls(
+                            OslerUiStartControls(
                                 summary = if (pickedSubjects.isEmpty() && pickedSystems.isEmpty()) "Mixed · all subjects · ${"%,d".format(pool)} available"
                                 else "${scopeLabel(pickedSubjects.size, pickedSystems.size)} · ${"%,d".format(pool)} available",
                                 timed = timed, onTimed = { timed = it },
@@ -740,12 +740,12 @@ fun SubjectsScreen(
                 if (wrongIds.isNotEmpty()) item {
                     Box(px) { ReviewCard(wrongIds.size, onClick = { onReattempt(folder, wrongIds, "Reattempt · ${d.pack.displayTitle(meta)}") }) }
                 }
-                if (stream && d.total > 0) item {
+                if (oslerUi && d.total > 0) item {
                     HairlineCard(px) {
                         Row {
-                            StreamStat("Questions", "%,d".format(d.total), cs.onSurface, Modifier.weight(1f))
-                            StreamStat("Used", "%,d".format(d.done), cs.onSurface, Modifier.weight(1f))
-                            StreamStat("Correct", if (d.done == 0) "–" else "${d.correct * 100 / d.done}%", cs.primary, Modifier.weight(1f))
+                            OslerUiStat("Questions", "%,d".format(d.total), cs.onSurface, Modifier.weight(1f))
+                            OslerUiStat("Used", "%,d".format(d.done), cs.onSurface, Modifier.weight(1f))
+                            OslerUiStat("Correct", if (d.done == 0) "–" else "${d.correct * 100 / d.done}%", cs.primary, Modifier.weight(1f))
                         }
                     }
                 }
@@ -799,7 +799,7 @@ fun SubjectsScreen(
                     }
                 }
             }
-            if (d.total > 0 && !stream) {
+            if (d.total > 0 && !oslerUi) {
                 FloatingStartBar(
                     summary = when {
                         pickedSubjects.isEmpty() && pickedSystems.isEmpty() -> "Mixed · all subjects · ${"%,d".format(pool)} available"
@@ -1146,16 +1146,16 @@ private fun PackHero(d: CatalogRow, tone: Tone, fraction: Float, meta: com.osler
 }
 
 @Composable
-private fun StreamStat(label: String, value: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
+private fun OslerUiStat(label: String, value: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
     Column(modifier) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.titleLarge, color = color)
     }
 }
 
-/** Stream bank page header: glowing full-bleed hero with a round back button and a big display title. */
+/** Osler UI bank page header: glowing full-bleed hero with a round back button and a big display title. */
 @Composable
-private fun StreamBankHero(title: String, meta: String, onBack: () -> Unit) {
+private fun OslerUiBankHero(title: String, meta: String, onBack: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val x = LocalOsler.current
     Box(
@@ -1170,9 +1170,9 @@ private fun StreamBankHero(title: String, meta: String, onBack: () -> Unit) {
     }
 }
 
-/** Stream start controls: one lime Start pill, a Tutor/Timed pill and a count stepper, inline under the hero. */
+/** Osler UI start controls: one lime Start pill, a Tutor/Timed pill and a count stepper, inline under the hero. */
 @Composable
-private fun StreamStartControls(
+private fun OslerUiStartControls(
     summary: String, timed: Boolean, onTimed: (Boolean) -> Unit,
     count: Int, canMinus: Boolean, canPlus: Boolean, onCount: (Int) -> Unit, onStart: () -> Unit,
 ) {

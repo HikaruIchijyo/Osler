@@ -55,7 +55,7 @@ fun stemStyle(): TextStyle = LocalContentFont.current?.let { StemStyle.copy(font
 @androidx.compose.runtime.Composable
 fun explanationStyle(): TextStyle = LocalContentFont.current?.let { ExplanationStyle.copy(fontFamily = it) } ?: ExplanationStyle
 
-/** Stream style: Figtree for UI text, Bricolage Grotesque for big display titles (both OFL). */
+/** Osler UI style: Figtree for UI text, Bricolage Grotesque for big display titles (both OFL). */
 val Figtree: FontFamily = FontFamily(
     Font(R.font.figtree_regular, FontWeight.Normal),
     Font(R.font.figtree_regular, FontWeight.Medium),
@@ -76,7 +76,7 @@ private fun Typography.withFamily(f: FontFamily) = Typography(
     labelLarge = labelLarge.copy(fontFamily = f), labelMedium = labelMedium.copy(fontFamily = f), labelSmall = labelSmall.copy(fontFamily = f),
 )
 
-val StreamTypography: Typography = OslerTypography.withFamily(Figtree).let { base ->
+val OslerUiTypography: Typography = OslerTypography.withFamily(Figtree).let { base ->
     base.copy(
         displaySmall = s(40, 44, FontWeight.Bold, -1.0f, Display),
         headlineMedium = s(34, 38, FontWeight.Bold, -0.8f, Display),

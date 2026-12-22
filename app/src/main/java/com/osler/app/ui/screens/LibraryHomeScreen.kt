@@ -78,7 +78,7 @@ fun LibraryHomeScreen(
             )
         }
         item {
-            if (LocalOsler.current.stream) {
+            if (LocalOsler.current.oslerUi) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     CategoryTile("Saved", null, 0, Icons.Rounded.Bookmark) { onReview(1) }
                     CategoryTile("Highlights", null, 2, Icons.Rounded.Highlight) { onReview(2) }

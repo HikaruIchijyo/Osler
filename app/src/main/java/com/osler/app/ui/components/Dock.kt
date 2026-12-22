@@ -93,7 +93,7 @@ fun OslerDock(
 ) {
     val x = LocalOsler.current
     if (items.isEmpty()) return
-    if (!x.stream) { ClassicDock(items, selected, onSelect, modifier, atTop); return }
+    if (!x.oslerUi) { ClassicDock(items, selected, onSelect, modifier, atTop); return }
     val edge = if (atTop) Modifier.padding(top = DockBottomMargin) else Modifier.padding(bottom = DockBottomMargin)
     Surface(
         modifier.edgePadding(atTop).then(edge).height(64.dp),

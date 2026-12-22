@@ -10,9 +10,9 @@ data class Tones(val teal: Color, val violet: Color, val green: Color, val amber
 val LightTones = Tones(Color(0xFF0F766E), Color(0xFF6D4AE0), Color(0xFF15803D), Color(0xFFB45309), Color(0xFFBE185D), Color(0xFF1D6FB8))
 val DarkTones = Tones(Color(0xFF2DD4BF), Color(0xFFA78BFA), Color(0xFF4ADE80), Color(0xFFFBBF24), Color(0xFFF472B6), Color(0xFF60A5FA))
 
-/** Stream style swaps pink for a coral that reads as "needs attention" (review, wrong answers). */
-val StreamLightTones = LightTones.copy(rose = Color(0xFFC0392B))
-val StreamDarkTones = DarkTones.copy(rose = Color(0xFFFF6A4D))
+/** Osler UI style swaps pink for a coral that reads as "needs attention" (review, wrong answers). */
+val OslerUiLightTones = LightTones.copy(rose = Color(0xFFC0392B))
+val OslerUiDarkTones = DarkTones.copy(rose = Color(0xFFFF6A4D))
 
 /**
  * Fixed highlighter hues. These are content decoration (like the identity tones), not theme

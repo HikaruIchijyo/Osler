@@ -466,7 +466,7 @@ private fun QuizActionBar(
     val cs = MaterialTheme.colorScheme
     val haptic = rememberHaptic()
     val toast = LocalToast.current
-    if (LocalOsler.current.stream) {
+    if (LocalOsler.current.oslerUi) {
         Row(
             modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 14.dp, vertical = 12.dp),
             Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
