@@ -1,6 +1,9 @@
 package com.osler.app.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -8,6 +11,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -312,9 +318,14 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        BackBar("Doctordle", onBack)
+        BackBar("Doctordle", onBack) {
+            Surface(color = cs.surfaceContainerHighest, shape = CircleShape) {
+                Text("🔥 $streak", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium, color = cs.onSurface)
+            }
+        }
         LazyColumn(
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp),
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (loading) {
@@ -323,242 +334,174 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
                         CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp, color = cs.primary)
                     }
                 }
-                return@LazyColumn
-            }
-            if (loadError != null || (case == null && isDaily)) {
+            } else if (loadError != null || (case == null && isDaily)) {
                 item {
                     HairlineCard {
                         Text("Couldn't start Doctordle", style = MaterialTheme.typography.titleSmall, color = rose)
-                        Text(
-                            loadError ?: "No case available today.",
-                            Modifier.padding(top = 4.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
-                        )
+                        Text(loadError ?: "No case available today.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                     }
                 }
-                return@LazyColumn
-            }
-            if (case == null && !isDaily) {
+            } else if (case == null && !isDaily) {
                 item {
                     HairlineCard {
                         Text("Practice pool complete", style = MaterialTheme.typography.titleSmall, color = cs.primary)
-                        Text(
-                            "You've seen every bundled case in practice. Reset the pool to go again (daily streak/history stays intact).",
-                            Modifier.padding(top = 4.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                        )
+                        Text("You've seen every bundled case in practice. Reset the pool to go again (daily streak/history stays intact).", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     }
                 }
+                item { PillButton(text = "Reset practice pool", onClick = { loadNextPractice(resetPool = true) }, modifier = Modifier.fillMaxWidth()) }
+            } else {
+                val case = case!!
                 item {
-                    PillButton(text = "Reset practice pool", onClick = { loadNextPractice(resetPool = true) }, modifier = Modifier.fillMaxWidth())
-                }
-                return@LazyColumn
-            }
-            val case = case!!
-
-            item {
-                HairlineCard {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PillButton(
-                            text = "Daily",
-                            onClick = { mode = DoctordleMode.Daily; query = ""; selected = null },
-                            filled = isDaily,
-                            modifier = Modifier.weight(1f),
-                        )
-                        PillButton(
-                            text = "Practice",
-                            onClick = { mode = DoctordleMode.Practice; query = ""; selected = null },
-                            filled = !isDaily,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconChip(Icons.Rounded.Lightbulb, Tone.Amber, size = 40.dp, radius = 13.dp)
-                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text(
-                                if (isDaily) "TODAY'S CASE" else "PRACTICE CASE",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.primary,
-                            )
-                            Text(
-                                if (isDaily) {
-                                    "${guesses.size} of $maxGuesses guesses · $revealedCount of ${allClues.size} clues · Streak $streak day${if (streak == 1) "" else "s"}"
-                                } else {
-                                    "${guesses.size} of $maxGuesses guesses · $revealedCount of ${allClues.size} clues · ${seenPractice.size} of $caseCount seen"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                            )
+                    HairlineCard {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PillButton(text = "Daily", onClick = { mode = DoctordleMode.Daily; query = ""; selected = null }, filled = isDaily, modifier = Modifier.weight(1f))
+                            PillButton(text = "Practice", onClick = { mode = DoctordleMode.Practice; query = ""; selected = null }, filled = !isDaily, modifier = Modifier.weight(1f))
                         }
-                    }
-                    visibleClues.forEachIndexed { index, clueText ->
-                        Row(Modifier.padding(top = 10.dp)) {
-                            Text(
-                                if (index == 0) "Q" else "H$index",
-                                Modifier.width(26.dp),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (index == 0) cs.primary else rose,
-                            )
-                            Text(
-                                clueText,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurface,
-                                modifier = Modifier.weight(1f),
-                            )
+                        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconChip(Icons.Rounded.Lightbulb, Tone.Amber, size = 40.dp, radius = 13.dp)
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text(if (isDaily) "TODAY'S CASE" else "PRACTICE CASE", style = MaterialTheme.typography.labelSmall, color = cs.primary)
+                                Text("Clue $revealedCount of ${allClues.size}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                            }
                         }
-                    }
-                    if (answered && case.tags.isNotEmpty()) {
-                        Text(
-                            case.tags.joinToString(" · "),
-                            Modifier.padding(top = 8.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                    if (!answered && !exhausted && revealedCount < allClues.size) {
-                        Text(
-                            "Wrong guesses reveal the remaining ${allClues.size - revealedCount} clue${if (allClues.size - revealedCount == 1) "" else "s"}, one at a time.",
-                            Modifier.padding(top = 10.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-
-            if (guesses.isNotEmpty()) {
-                item { SectionLabel("Your guesses") }
-                guesses.forEachIndexed { index, g ->
-                    item(key = "guess-${index}") {
-                        HairlineCard(padding = 12.dp) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    if (g.correct) Icons.Rounded.CheckCircle else Icons.Rounded.Close,
-                                    null,
-                                    tint = if (g.correct) cs.primary else rose,
-                                    modifier = Modifier.size(20.dp),
-                                )
+                        // 6 pips
+                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            for (i in 0 until maxGuesses) {
+                                val g = guesses.getOrNull(i)
+                                val pipColor = when {
+                                    g == null -> cs.surfaceContainerHighest
+                                    g.correct -> cs.primary
+                                    else -> rose
+                                }
+                                androidx.compose.foundation.layout.Box(Modifier.weight(1f).height(8.dp).background(pipColor, CircleShape))
+                            }
+                        }
+                        visibleClues.forEachIndexed { index, clueText ->
+                            Row(Modifier.padding(top = 10.dp)) {
+                                Surface(color = cs.primary.copy(alpha = 0.14f), shape = CircleShape) {
+                                    Text(if (index == 0) "Q" else "H$index", Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = cs.primary)
+                                }
                                 Spacer(Modifier.width(10.dp))
-                                Text("${index + 1}", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                                Text(clueText, style = MaterialTheme.typography.bodyLarge, color = cs.onSurface, modifier = Modifier.weight(1f))
+                            }
+                        }
+                        if (!answered && !exhausted && revealedCount < allClues.size) {
+                            Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Surface(color = cs.surfaceContainerHighest, shape = CircleShape) {
+                                    Text("H${revealedCount}", Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                                }
                                 Spacer(Modifier.width(10.dp))
-                                Text(
-                                    g.name,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = cs.onSurface,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
+                                Text("Unlocks after your next wrong guess", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                             }
                         }
                     }
                 }
-            }
 
-            if (answered) {
-                item {
-                    HairlineCard {
-                        Text(
-                            if (solved) "Correct!" else "Answer revealed",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = if (solved) cs.primary else rose,
-                        )
-                        Text(
-                            "Answer: ${case.diagnosis}",
-                            Modifier.padding(top = 6.dp),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = cs.onSurface,
-                        )
-                        Text(
-                            if (isDaily) "You've done today's case. Come back tomorrow for a new one, or try Practice."
-                            else "Practice case finished. This case won't repeat until you've seen every case.",
-                            Modifier.padding(top = 6.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                        )
+                if (guesses.isNotEmpty()) {
+                    item { SectionLabel("Your guesses · ${guesses.size} of $maxGuesses") }
+                    guesses.forEachIndexed { index, g ->
+                        item(key = "guess-$index") {
+                            HairlineCard(padding = 12.dp) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(if (g.correct) Icons.Rounded.CheckCircle else Icons.Rounded.Close, null, tint = if (g.correct) cs.primary else rose, modifier = Modifier.size(20.dp))
+                                    Spacer(Modifier.width(10.dp))
+                                    Text("${index + 1}", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(g.name, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
                     }
                 }
-                if (case.description.isNotBlank()) {
+
+                if (answered) {
                     item {
                         HairlineCard {
-                            Text(
-                                "Case explanation",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.primary,
-                            )
-                            OslerSelectableText(
-                                case.description,
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(top = 10.dp),
-                                color = cs.onSurface,
-                            )
+                            Text(if (solved) "Correct!" else "Answer revealed", style = MaterialTheme.typography.titleMedium, color = if (solved) cs.primary else rose)
+                            Text("Answer: ${case.diagnosis}", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyLarge, color = cs.onSurface)
+                            Text(if (isDaily) "You've done today's case. Come back tomorrow for a new one, or try Practice." else "Practice case finished. This case won't repeat until you've seen every case.", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                         }
                     }
-                }
-                if (!isDaily) {
-                    item {
-                        if (practiceExhausted) {
+                    if (case.description.isNotBlank()) {
+                        item {
                             HairlineCard {
-                                Text("Practice pool complete", style = MaterialTheme.typography.titleSmall, color = cs.primary)
-                                Text(
-                                    "You've seen every bundled case. Reset the practice pool to start over (daily streak/history is not affected).",
-                                    Modifier.padding(top = 4.dp),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
-                                )
+                                Text("Case explanation", style = MaterialTheme.typography.labelSmall, color = cs.primary)
+                                OslerSelectableText(case.description, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 10.dp), color = cs.onSurface)
                             }
                         }
                     }
+                    if (!isDaily) {
+                        item {
+                            if (practiceExhausted) {
+                                HairlineCard {
+                                    Text("Practice pool complete", style = MaterialTheme.typography.titleSmall, color = cs.primary)
+                                    Text("You've seen every bundled case. Reset the practice pool to start over (daily streak/history is not affected).", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        item { PillButton(text = if (practiceExhausted) "Reset practice pool" else "Next practice case", onClick = { loadNextPractice(resetPool = practiceExhausted) }, modifier = Modifier.fillMaxWidth()) }
+                    }
+                } else if (exhausted) {
                     item {
-                        PillButton(
-                            text = if (practiceExhausted) "Reset practice pool" else "Next practice case",
-                            onClick = { loadNextPractice(resetPool = practiceExhausted) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        HairlineCard {
+                            Text("No guesses left", style = MaterialTheme.typography.titleMedium, color = rose)
+                            Text("Reveal the answer to record this case.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                        }
                     }
+                    item { PillButton(text = "Reveal answer", onClick = { revealCurrent() }, modifier = Modifier.fillMaxWidth()) }
                 }
-            } else if (exhausted) {
+
                 item {
-                    HairlineCard {
-                        Text(
-                            "No guesses left",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = rose,
-                        )
-                        Text(
-                            "Reveal the answer to record this case.",
-                            Modifier.padding(top = 4.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                        )
+                    PillButton(text = "Streak and monthly analysis", onClick = onReport, modifier = Modifier.fillMaxWidth(), filled = false)
+                }
+                item { Text("Daily mode gives one offline case per local day. Practice mode draws unseen cases at random (no repeats until the pool is exhausted). $caseCount bundled cases, ${diagnoses.size} diagnosis options.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
+            }
+        }
+
+        if (!loading && case != null && !answered && !exhausted) {
+            // Pinned input above keyboard (never hidden)
+            Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (query.isNotBlank() && suggestions.isNotEmpty()) {
+                    HairlineCard(padding = 8.dp) {
+                        suggestions.take(5).forEach { option ->
+                            val name = option.name
+                            val q = query.trim()
+                            val matchLen = if (q.isNotEmpty() && name.startsWith(q, ignoreCase = true)) q.length else 0
+                            androidx.compose.foundation.layout.Row(
+                                Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { selected = option; query = option.name }.padding(horizontal = 8.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (matchLen > 0) {
+                                    Text(
+                                        text = androidx.compose.ui.text.buildAnnotatedString {
+                                            append(name.take(matchLen))
+                                            addStyle(androidx.compose.ui.text.SpanStyle(color = cs.primary), 0, matchLen)
+                                            append(name.drop(matchLen))
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = cs.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                } else {
+                                    Text(name, style = MaterialTheme.typography.bodyMedium, color = if (selected?.diagnosisId == option.diagnosisId) cs.primary else cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
                     }
+                } else if (query.isNotBlank()) {
+                    Text("No matching diagnosis. Try a different spelling.", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                 }
-                item {
-                    PillButton(
-                        text = "Reveal answer",
-                        onClick = { revealCurrent() },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            } else {
-                item {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it; selected = null },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                         shape = CircleShape,
                         placeholder = { Text("Type a diagnosis…", style = MaterialTheme.typography.bodyMedium) },
                         leadingIcon = { Icon(Icons.Rounded.Search, null, tint = cs.onSurfaceVariant) },
-                        trailingIcon = {
-                            if (query.isNotEmpty()) {
-                                IconButton(onClick = { query = ""; selected = null }, modifier = Modifier.size(44.dp)) {
-                                    Icon(Icons.Rounded.Close, "Clear guess", tint = cs.onSurfaceVariant)
-                                }
-                            }
-                        },
+                        trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = ""; selected = null }, modifier = Modifier.size(44.dp)) { Icon(Icons.Rounded.Close, "Clear guess", tint = cs.onSurfaceVariant) } },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { submitGuess() }),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -566,69 +509,17 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
                             unfocusedBorderColor = cs.outlineVariant,
                             focusedContainerColor = cs.surfaceContainerLow,
                             unfocusedContainerColor = cs.surfaceContainerLow,
-                            focusedLeadingIconColor = cs.onSurfaceVariant,
-                            unfocusedLeadingIconColor = cs.onSurfaceVariant,
                         ),
                     )
-                }
-                item {
-                    PillButton(
-                        text = "Submit guess",
+                    androidx.compose.material3.FilledIconButton(
                         onClick = { submitGuess() },
                         enabled = selected != null || suggestions.isNotEmpty(),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                if (query.isNotBlank()) {
-                    if (suggestions.isNotEmpty()) {
-                        item { SectionLabel("Suggestions") }
-                        suggestions.forEach { option ->
-                            item(key = "sugg-${option.diagnosisId}") {
-                                HairlineCard(onClick = { selected = option; query = option.name }, padding = 12.dp) {
-                                    Text(
-                                        option.name,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = if (selected?.diagnosisId == option.diagnosisId) cs.primary else cs.onSurface,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                        item {
-                            Text(
-                                "Tap a suggestion to fill it, then submit your guess. ${diagnoses.size} diagnosis options available offline.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
-                    } else {
-                        item {
-                            Text(
-                                "No matching diagnosis. Try a different spelling.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
+                        modifier = Modifier.size(52.dp),
+                        colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(containerColor = cs.primary, contentColor = cs.onPrimary),
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = "Submit guess")
                     }
                 }
-            }
-
-            item {
-                PillButton(
-                    text = "Streak and monthly analysis",
-                    onClick = onReport,
-                    modifier = Modifier.fillMaxWidth(),
-                    filled = false,
-                )
-            }
-
-            item {
-                Text(
-                    "Daily mode gives one offline case per local day. Practice mode draws unseen cases at random (no repeats until the pool is exhausted). $caseCount bundled case${if (caseCount == 1) "" else "s"}, ${diagnoses.size} diagnosis options. Turn Doctordle off in Settings › Study.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                )
             }
         }
     }

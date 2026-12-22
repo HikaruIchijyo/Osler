@@ -8,8 +8,8 @@ Verification is CI-only (no local Android SDK on this device): push to git and w
 GitHub Actions green. Pushing needs no permission prompt.
 
 Grounding: `doctordle.org` exposes 1,423 diagnosis names (`{id,name}`); the bundled asset
-currently has 1,538 diagnosis options (including aliases/equivalence groups) and 543 unique
-verbatim six-clue cases from `masmacer/-doctordle`. Osler is Kotlin/Compose with Room-style
+currently has 1,870 diagnosis options and 1,734 unique verbatim six-clue cases merged case-by-case
+from 6 sources (see `tools/doctordle/report.json`). Osler is Kotlin/Compose with Room-style
 local storage; no local SDK/Gradle build.
 
 ## Guiding constraints (all phases)
@@ -68,6 +68,9 @@ local storage; no local SDK/Gradle build.
   (enabled flag, date, case id, guesses, solved, streak, last answered day, up to 2000 days of
   history) and included in encrypted `StudyBackup` export/restore (`StudyBackup.kt`).
   Migration of this data into the structured local app DB is tracked in Phase 2 below.
+- **[SHIPPED]** AI chat stop control, QOTD no-repeat pool-exhausted notice, and Doctordle "no-hint first guess" achievement (existing achievement source; not duplicated).
+- **[SHIPPED]** Stream Home declutter: Resume hero kept, progress one-line strip in hero, “Today” row (QOTD/Doctordle/Ask AI tiles reusing existing state), editable home sections (reorder/show-hide, versioned `homeLayoutJson`, safe default Today/Progress/Continue visible, Categories hidden), Edit home sheet.
+- **[SHIPPED]** Doctordle redesign: streak chip header, Daily/Practice segmented control, clue pips + labelled clue rows, guesses list, pinned bottom input above keyboard with upward suggestions (max 5) and 52dp submit button; game logic/seeding/stats unchanged.
 - **[SHIPPED]** Hardening/AI baseline on `dev`: `3891bc4` (`ACCESS_NETWORK_STATE`, AI network
   preflight and internet-permission error), earlier AI consent/draft-only prompt UX, QOTD
   streak/calendar mismatch repair, CI green.
@@ -217,3 +220,24 @@ local storage; no local SDK/Gradle build.
   its fonts. Subject/system filters, question-count picker, timed sessions, per-pack progress
   and SRS, reader resume, JSON backup/restore, Classic + Stream with Light/Dark/AMOLED and
   glass already exist.
+
+## Updated plan (remaining, after this turn)
+
+### Phase 1 (remaining)
+- Extend offline FTS beyond Doctordle to installed module/question/reader searchable content (unified index); auto-rebuild/update FTS rows and term stats on module/data install/update/remove; add specialty/tag prior. Keep code-only (no on-device LLM).
+- Doctordle-ai dataset generation/fetch/import remains deferred (user direction: no dataset fetch / no MedGemma for now). Keep builder ready for `ProcessedRecord` JSONL.
+
+### Phase 2 (remaining)
+- Finish DB-as-sole-source migration for remaining durable stores still in SharedPreferences/JSON files (keep versioned migrations, one-time import, rollback on failure). QOTD/Doctordle/achievements already in OslerDb; review any remaining settings/history still dual-written.
+- Broaden achievements with meaningful local signals (streak milestones, module completion, review consistency) without duplicating existing sources; keep unlocks idempotent.
+- Backup polish: explicit checksum verification on restore for all payload sections, size bounds, and user-visible failure reasons (keep encrypted format, no keys/consent).
+
+### Phase 3 (remaining)
+- Dedup/refactor hotspots (question/reader renderers, settings sections, backup store wiring) with no behavior change; keep public behavior stable.
+
+### Phase 4 (remaining)
+- Final hardening pass: input bounds/validation on imported content, DB transaction/atomic-write audit, backup/restore corruption-path tests, and dependency/security CI gate review. Document any accepted residual risks.
+
+### Verification / delivery notes
+- This environment has no local Android SDK/Gradle/emulator, so `./gradlew assembleDebug testDebugUnitTest lintDebug` and screenshots cannot be produced here. Verification is via GitHub Actions on push (`build.yml`); confirm green before release.
+- Requested screenshots (Home, Edit home, Doctordle empty/typing solved in Stream dark+glass and Stream light) need to be captured on an Android SDK/emulator/device.

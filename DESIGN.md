@@ -165,6 +165,22 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
   finished when the view leaves composition. Search from the tooltip opens the app's own Search
   screen seeded with the query.
 
+- **Home sections (editable)**: Stream Home keeps the full-bleed Resume hero fixed. Below it render
+  sections from a versioned `homeLayoutJson` setting (`HomeLayout`, ids: today/progress/categories/
+  continue; default = Today, Progress, Continue visible, Categories hidden). Unknown/missing ids fall
+  back to defaults; never crash. Progress is a one-line strip inside the hero
+  (“N answered · X% correct · N day streak”). The “Today” row is 3 equal ~112dp tiles using
+  `LocalOsler.current.tints` (Question of the day / Doctordle / Ask AI) that reuse existing state
+  sources (QOTD answered/streak, Doctordle solved/guesses, AI opens chat home). A round pencil next
+  to import opens an “Edit home” `ModalBottomSheet` (reorder Up/Down, Switch show/hide, Reset to
+  default, Done). Persist order+visibility as one versioned JSON key; no new dependency.
+- **Pinned input with upward suggestions**: For guess/search screens (Doctordle), keep the content in
+  a `LazyColumn(Modifier.weight(1f))` and pin the input row to the bottom in a non-scrolling Column
+  with `imePadding()` + `navigationBarsPadding()` so the field is never hidden by the keyboard.
+  Show suggestions as a card directly above the field (max 5 rows, >=44dp touch targets, matched
+  prefix highlighted in `primary`), opening upward; tap fills the field. Submit is a 52dp round
+  accent icon button with contentDescription.
+
 ## 7. Colour usage checklist
 - Selected / progress / CTA → `primary`. Text on it → `onPrimary`.
 - Wrong / review / delete → `LocalOsler.current.tones.rose`.
