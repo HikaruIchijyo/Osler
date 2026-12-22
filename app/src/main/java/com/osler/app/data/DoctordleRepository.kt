@@ -20,6 +20,8 @@ data class DoctordleCase(
     val diagnosisId: String,
     val diagnosis: String,
     val clue: String,
+    val clues: List<String>,
+    val description: String,
     val difficulty: String,
     val tags: List<String>,
 )
@@ -31,12 +33,17 @@ data class DoctordleCase(
 class DoctordleRepository(private val context: Context) {
 
     private fun dbFile(): File {
-        val out = File(context.filesDir, "doctordle/doctordle.db")
-        if (out.exists() && out.length() > 0L) return out
-        out.parentFile?.mkdirs()
+        val dir = File(context.filesDir, "doctordle")
+        val out = File(dir, "doctordle.db")
+        val marker = File(dir, "asset-version")
+        if (out.exists() && out.length() > 0L && runCatching { marker.readText().trim() }.getOrNull() == ASSET_VERSION) {
+            return out
+        }
+        dir.mkdirs()
         context.assets.open(ASSET_PATH).use { input ->
             FileOutputStream(out).use { output -> input.copyTo(output) }
         }
+        runCatching { marker.writeText(ASSET_VERSION) }
         return out
     }
 
@@ -79,33 +86,18 @@ class DoctordleRepository(private val context: Context) {
         }
     }
 
-    fun randomCase(excludeCaseIds: Set<String> = emptySet()): DoctordleCase? = withDb { db ->
-        val cases = db.rawQuery(
-            "SELECT caseId,source,diagnosisId,diagnosis,clue,difficulty,tags FROM cases ORDER BY caseId",
-            null,
-        ).use { c ->
-            val out = ArrayList<DoctordleCase>(c.count.coerceAtLeast(0))
-            while (c.moveToNext()) {
-                out += DoctordleCase(
-                    caseId = c.getString(0),
-                    source = c.getString(1),
-                    diagnosisId = c.getString(2),
-                    diagnosis = c.getString(3),
-                    clue = c.getString(4),
-                    difficulty = c.getString(5).orEmpty(),
-                    tags = decodeJsonList(c.getString(6)),
-                )
-            }
+    /** Stable, ordered case ids used for deterministic daily selection without repeats. */
+    fun allCaseIds(): List<String> = withDb { db ->
+        db.rawQuery("SELECT caseId FROM cases ORDER BY caseId", null).use { c ->
+            val out = ArrayList<String>(c.count.coerceAtLeast(0))
+            while (c.moveToNext()) out += c.getString(0)
             out
         }
-        val pool = cases.filter { it.caseId !in excludeCaseIds }
-        val pickFrom = if (pool.isNotEmpty()) pool else cases
-        pickFrom.randomOrNull()
     }
 
     fun caseById(caseId: String): DoctordleCase? = withDb { db ->
         db.rawQuery(
-            "SELECT caseId,source,diagnosisId,diagnosis,clue,difficulty,tags FROM cases WHERE caseId=? LIMIT 1",
+            "SELECT caseId,source,diagnosisId,diagnosis,clue,clues,description,difficulty,tags FROM cases WHERE caseId=? LIMIT 1",
             arrayOf(caseId),
         ).use { c ->
             if (!c.moveToFirst()) return@withDb null
@@ -115,14 +107,18 @@ class DoctordleRepository(private val context: Context) {
                 diagnosisId = c.getString(2),
                 diagnosis = c.getString(3),
                 clue = c.getString(4),
-                difficulty = c.getString(5).orEmpty(),
-                tags = decodeJsonList(c.getString(6)),
+                clues = decodeJsonList(c.getString(5)).ifEmpty { listOf(c.getString(4)) },
+                description = c.getString(6).orEmpty(),
+                difficulty = c.getString(7).orEmpty(),
+                tags = decodeJsonList(c.getString(8)),
             )
         }
     }
 
     companion object {
         const val ASSET_PATH = "doctordle/doctordle.db"
+        // Bump whenever tools/doctordle/build_db.py rebuilds the asset so installed DBs refresh.
+        const val ASSET_VERSION = "2"
 
         fun normalize(s: String): String = s.lowercase(Locale.ROOT)
             .replace(Regex("[^a-z0-9]+"), " ")

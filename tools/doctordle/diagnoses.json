@@ -147,11 +147,39 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:acute_angle_closure_glaucoma",
+    "name": "Acute angle-closure glaucoma",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "1229",
     "name": "Acute aortic occlusion (AAO)",
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:acute_appendicitis",
+    "name": "Acute appendicitis",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
+    "diagnosisId": "auto:acute_asthma_exacerbation",
+    "name": "Acute asthma exacerbation",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
+    "diagnosisId": "auto:acute_bacterial_conjunctivitis",
+    "name": "Acute bacterial conjunctivitis",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "553",
@@ -161,9 +189,25 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:acute_copd_exacerbation",
+    "name": "Acute COPD exacerbation",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
+    "diagnosisId": "auto:acute_dentoalveolar_abscess",
+    "name": "Acute dentoalveolar abscess",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "1045",
     "name": "Acute Disseminated (Postinfectious) Encephalomyelitis",
-    "aliases": [],
+    "aliases": [
+      "Acute Disseminated Encephalomyelitis (ADEM)"
+    ],
     "tags": [],
     "source": "doctordle"
   },
@@ -238,11 +282,32 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:acute_myocardial_infarction",
+    "name": "Acute myocardial infarction",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
+    "diagnosisId": "auto:acute_necrotising_ulcerative_periodontitis",
+    "name": "Acute necrotising ulcerative periodontitis",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "1206",
     "name": "Acute Necrotizing Pancreatitis",
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:acute_otitis_media",
+    "name": "Acute otitis media",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "194",
@@ -252,11 +317,25 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:acute_pericarditis",
+    "name": "Acute pericarditis",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "206",
     "name": "Acute Promyelocytic Leukemia (APL)",
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:acute_pyelonephritis",
+    "name": "Acute pyelonephritis",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "415",
@@ -364,6 +443,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:alcohol_use_disorder",
+    "name": "Alcohol Use Disorder",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "141",
     "name": "Alcohol Withdrawal",
     "aliases": [],
@@ -462,6 +548,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:ameloblastoma",
+    "name": "Ameloblastoma",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "1434",
     "name": "Amniotic Fluid Embolism",
     "aliases": [],
@@ -490,6 +583,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:anal_fissure",
+    "name": "Anal fissure",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "601",
     "name": "Anal Fissures",
     "aliases": [],
@@ -509,6 +609,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:anaplastic_thyroid_carcinoma",
+    "name": "Anaplastic Thyroid Carcinoma",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "661",
@@ -707,11 +814,25 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:aortic_aneurysm",
+    "name": "Aortic Aneurysm",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "869",
     "name": "Aortic Dissection",
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:aortic_stenosis",
+    "name": "Aortic stenosis",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "148",
@@ -863,7 +984,9 @@
   {
     "diagnosisId": "545",
     "name": "Atopic Dermatitis (Eczema)",
-    "aliases": [],
+    "aliases": [
+      "Atopic dermatitis"
+    ],
     "tags": [],
     "source": "doctordle"
   },
@@ -896,11 +1019,25 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:attention_deficit_hyperactivity_disorder",
+    "name": "Attention deficit hyperactivity disorder",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "38",
     "name": "Attention Deficit Hyperactivity Disorder (ADHD)",
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:autism_spectrum_disorder",
+    "name": "Autism spectrum disorder",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "462",
@@ -1008,6 +1145,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:bacterial_meningitis",
+    "name": "Bacterial meningitis",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "1003",
     "name": "Bacterial parotitis",
     "aliases": [],
@@ -1020,6 +1164,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:bacterial_vaginosis",
+    "name": "Bacterial vaginosis",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "1273",
@@ -1048,6 +1199,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:bartholin_gland_cyst",
+    "name": "Bartholin gland cyst",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "343",
@@ -1232,6 +1390,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:bleeding_peptic_ulcer",
+    "name": "Bleeding peptic ulcer",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "1279",
     "name": "Blepharitis",
     "aliases": [],
@@ -1279,6 +1444,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:botulism",
+    "name": "Botulism",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "623",
@@ -1365,6 +1537,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:bronchiolitis",
+    "name": "Bronchiolitis",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "1180",
     "name": "Bronchiolitis obliterans (popcorn lung)",
     "aliases": [],
@@ -1433,6 +1612,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:burning_mouth_syndrome",
+    "name": "Burning mouth syndrome",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "835",
@@ -1510,6 +1696,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:carcinoid_syndrome",
+    "name": "Carcinoid Syndrome",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "772",
@@ -1617,6 +1810,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:cellulitis",
+    "name": "Cellulitis",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "242",
     "name": "Central Cord Syndrome (CCS)",
     "aliases": [],
@@ -1657,6 +1857,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:cerebral_edema",
+    "name": "Cerebral Edema",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "629",
@@ -1925,6 +2132,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:cirrhosis",
+    "name": "Cirrhosis",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "376",
     "name": "Classic Congenital Adrenal Hyperplasia (21-Hydroxylase Deficiency)",
     "aliases": [],
@@ -1937,6 +2151,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:cleft_palate",
+    "name": "Cleft palate",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "35",
@@ -1993,6 +2214,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:cn_vi_palsy_abducens_nerve_palsy",
+    "name": "CN VI Palsy (Abducens Nerve Palsy)",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "395",
@@ -2079,6 +2307,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:community_acquired_pneumonia",
+    "name": "Community-acquired pneumonia",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "1185",
     "name": "Complete Abortion",
     "aliases": [],
@@ -2154,6 +2389,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:congestive_heart_failure_chf",
+    "name": "Congestive Heart Failure (CHF)",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "832",
@@ -2310,6 +2552,20 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:crohn_s_disease",
+    "name": "Crohn's disease",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
+    "diagnosisId": "auto:croup",
+    "name": "Croup",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "359",
     "name": "Cryptococcus neoformans",
     "aliases": [],
@@ -2392,6 +2648,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:cyclothymia",
+    "name": "Cyclothymia",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "771",
@@ -2520,6 +2783,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:dentigerous_cyst",
+    "name": "Dentigerous cyst",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "774",
     "name": "Denys-Drash Syndrome",
     "aliases": [],
@@ -2583,6 +2853,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:diabetic_ketoacidosis",
+    "name": "Diabetic ketoacidosis",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "595",
     "name": "Diabetic ketoacidosis (DKA)",
     "aliases": [],
@@ -2602,6 +2879,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:diaper_dermatitis",
+    "name": "Diaper dermatitis",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "1105",
@@ -2821,6 +3105,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:dry_socket_alveolar_osteitis",
+    "name": "Dry socket (alveolar osteitis)",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "1058",
     "name": "Dubin-Johnson syndrome",
     "aliases": [],
@@ -2875,6 +3166,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:dysthymia",
+    "name": "Dysthymia",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "513",
@@ -2959,6 +3257,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:ehrlichiosis",
+    "name": "Ehrlichiosis",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "1060",
@@ -3050,6 +3355,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:enterococcal_uti",
+    "name": "Enterococcal UTI",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "1198",
@@ -3190,6 +3502,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:erythroplakia",
+    "name": "Erythroplakia",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "154",
@@ -3395,11 +3714,25 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:fanconi_syndrome",
+    "name": "Fanconi Syndrome",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "236",
     "name": "Fanconi Syndrome / Proximal Renal Tubular Acidosis (RTA Type 2)",
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:febrile_seizure",
+    "name": "Febrile seizure",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "1495",
@@ -3477,6 +3810,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:fibrous_dysplasia",
+    "name": "Fibrous dysplasia",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "1381",
@@ -3605,6 +3945,20 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:functional_constipation",
+    "name": "Functional constipation",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
+    "diagnosisId": "auto:functional_dyspepsia",
+    "name": "Functional dyspepsia",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "1069",
     "name": "Functional Hypothalamic Amenorrhea",
     "aliases": [],
@@ -3654,6 +4008,20 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:gastric_ulcer",
+    "name": "Gastric ulcer",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
+    "diagnosisId": "auto:gastroesophageal_reflux_disease",
+    "name": "Gastroesophageal reflux disease",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "807",
     "name": "Gastroesophageal reflux disease (GERD)",
     "aliases": [],
@@ -3661,11 +4029,25 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:gastroparesis",
+    "name": "Gastroparesis",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "1133",
     "name": "Gaucher Disease",
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:generalised_anxiety_disorder",
+    "name": "Generalised anxiety disorder",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "804",
@@ -3687,6 +4069,20 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:geographic_tongue",
+    "name": "Geographic tongue",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
+    "diagnosisId": "auto:gestational_diabetes",
+    "name": "Gestational diabetes",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "195",
@@ -3920,6 +4316,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:hand_foot_and_mouth_disease",
+    "name": "Hand, Foot, and Mouth Disease",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "333",
     "name": "Hashimoto Thyroiditis",
     "aliases": [],
@@ -4032,6 +4435,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:hemorrhoids",
+    "name": "Hemorrhoids",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "831",
     "name": "Heparin Induced Thrombocytopenia",
     "aliases": [],
@@ -4076,7 +4486,9 @@
   {
     "diagnosisId": "210",
     "name": "Hepatitis A Virus (HAV)",
-    "aliases": [],
+    "aliases": [
+      "Hepatitis A virus infection"
+    ],
     "tags": [],
     "source": "doctordle"
   },
@@ -4156,6 +4568,20 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:herpes_simplex_virus_2_hsv_2",
+    "name": "Herpes Simplex Virus 2 (HSV-2)",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
+    "diagnosisId": "auto:herpes_zoster",
+    "name": "Herpes zoster",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "1307",
@@ -4347,6 +4773,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:hypertensive_emergency",
+    "name": "Hypertensive emergency",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "1235",
     "name": "Hypertensive Encephalopathy",
     "aliases": [],
@@ -4368,11 +4801,25 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:hypertrophic_cardiomyopathy",
+    "name": "Hypertrophic cardiomyopathy",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "1076",
     "name": "Hypertrophic Obstructive Cardiomyopathy (HOCM)",
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:hypoglycemia",
+    "name": "Hypoglycemia",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "987",
@@ -4494,6 +4941,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:impetigo",
+    "name": "Impetigo",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "1104",
     "name": "Incisional Hernia",
     "aliases": [],
@@ -4592,6 +5046,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:insomnia_disorder",
+    "name": "Insomnia disorder",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "177",
     "name": "Insulinoma",
     "aliases": [],
@@ -4667,6 +5128,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:intraparenchymal_hemorrhage_intracerebral_hemorrhage",
+    "name": "Intraparenchymal Hemorrhage (Intracerebral Hemorrhage)",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "92",
@@ -4751,6 +5219,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:irritable_bowel_syndrome",
+    "name": "Irritable bowel syndrome",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "655",
@@ -4849,6 +5324,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:kartagener_syndrome",
+    "name": "Kartagener Syndrome",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "272",
@@ -5110,6 +5592,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:leukoplakia",
+    "name": "Leukoplakia",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "249",
     "name": "Lewy Body Dementia",
     "aliases": [],
@@ -5208,6 +5697,20 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "1342",
+    "name": "Löffler Syndrome / Loeffler Syndrome / Simple Pulmonary Eosinophilia",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:long_qt_syndrome",
+    "name": "Long QT syndrome",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "20",
     "name": "LSD Intoxication",
     "aliases": [],
@@ -5217,7 +5720,9 @@
   {
     "diagnosisId": "1019",
     "name": "Ludwig Angina",
-    "aliases": [],
+    "aliases": [
+      "Ludwig's angina"
+    ],
     "tags": [],
     "source": "doctordle"
   },
@@ -5264,18 +5769,18 @@
     "source": "doctordle"
   },
   {
-    "diagnosisId": "1342",
-    "name": "Löffler Syndrome / Loeffler Syndrome / Simple Pulmonary Eosinophilia",
-    "aliases": [],
-    "tags": [],
-    "source": "doctordle"
-  },
-  {
     "diagnosisId": "1071",
     "name": "Macroangiopathic Hemolytic Anemia",
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:major_depressive_disorder",
+    "name": "Major depressive disorder",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "334",
@@ -5301,7 +5806,9 @@
   {
     "diagnosisId": "1064",
     "name": "Major Depressive Disorder with Seasonal Pattern (Seasonal Affective Disorder)",
-    "aliases": [],
+    "aliases": [
+      "Major Depressive Disorder with Seasonal Pattern"
+    ],
     "tags": [],
     "source": "doctordle"
   },
@@ -5376,6 +5883,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:mastitis",
+    "name": "Mastitis",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "788",
     "name": "Mature Cystic Teratoma",
     "aliases": [],
@@ -5411,6 +5925,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:measles_rubeola_virus",
+    "name": "Measles (Rubeola Virus)",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "406",
     "name": "Measles / Rubeola",
     "aliases": [],
@@ -5430,6 +5951,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:medial_epicondylitis_golfer_s_elbow",
+    "name": "Medial Epicondylitis (Golfer's Elbow)",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "228",
@@ -5458,6 +5986,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:medication_related_osteonecrosis_of_the_jaw",
+    "name": "Medication-related osteonecrosis of the jaw",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "510",
@@ -5511,6 +6046,13 @@
   {
     "diagnosisId": "1068",
     "name": "Menetrier Disease",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle"
+  },
+  {
+    "diagnosisId": "1325",
+    "name": "Ménière Disease / Meniere Disease",
     "aliases": [],
     "tags": [],
     "source": "doctordle"
@@ -5642,6 +6184,20 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:mitral_regurgitation",
+    "name": "Mitral regurgitation",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
+    "diagnosisId": "auto:mitral_stenosis",
+    "name": "Mitral stenosis",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "189",
     "name": "Mitral Valve Prolapse (MVP)",
     "aliases": [],
@@ -5698,6 +6254,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:morton_s_neuroma",
+    "name": "Morton's Neuroma",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "524",
     "name": "Mucinous Ovarian Carcinoma",
     "aliases": [],
@@ -5712,6 +6275,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:mucocele",
+    "name": "Mucocele",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "150",
     "name": "Mucoepidermoid carcinoma",
     "aliases": [],
@@ -5721,7 +6291,9 @@
   {
     "diagnosisId": "255",
     "name": "Mucor and Rhizopus spp. (Mucormycosis)",
-    "aliases": [],
+    "aliases": [
+      "Mucormycosis"
+    ],
     "tags": [],
     "source": "doctordle"
   },
@@ -5901,13 +6473,6 @@
     "source": "doctordle"
   },
   {
-    "diagnosisId": "1325",
-    "name": "Ménière Disease / Meniere Disease",
-    "aliases": [],
-    "tags": [],
-    "source": "doctordle"
-  },
-  {
     "diagnosisId": "642",
     "name": "Naegleria fowleri",
     "aliases": [],
@@ -5943,6 +6508,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:necrotising_ulcerative_gingivitis",
+    "name": "Necrotising ulcerative gingivitis",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "161",
     "name": "Necrotizing enterocolitis",
     "aliases": [],
@@ -5976,6 +6548,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:neonatal_chlamydial_conjunctivitis",
+    "name": "Neonatal Chlamydial Conjunctivitis",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "1108",
@@ -6025,6 +6604,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:neurofibromatosis_type_ii",
+    "name": "Neurofibromatosis Type II",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "1075",
@@ -6216,11 +6802,25 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:obsessive_compulsive_disorder",
+    "name": "Obsessive-compulsive disorder",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "786",
     "name": "Obsessive-Compulsive Disorder (OCD)",
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:obsessive_compulsive_personality_disorder",
+    "name": "Obsessive-compulsive personality disorder",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "280",
@@ -6242,6 +6842,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:odontogenic_keratocyst",
+    "name": "Odontogenic keratocyst",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "1417",
@@ -6293,6 +6900,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:opioid_overdose",
+    "name": "Opioid overdose",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "56",
     "name": "Opioid Withdrawal",
     "aliases": [],
@@ -6321,11 +6935,32 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:oral_hairy_leukoplakia",
+    "name": "Oral hairy leukoplakia",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "1320",
     "name": "Oral Leukoplakia",
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:oral_lichen_planus",
+    "name": "Oral lichen planus",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
+    "diagnosisId": "auto:oral_squamous_cell_carcinoma",
+    "name": "Oral squamous cell carcinoma",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "1227",
@@ -6466,6 +7101,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:osteoradionecrosis",
+    "name": "Osteoradionecrosis",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "468",
@@ -6748,6 +7390,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:pediatric_urinary_tract_infection",
+    "name": "Pediatric urinary tract infection",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "688",
     "name": "Pediculus humanus and Phthirus pubis (Lice)",
     "aliases": [],
@@ -6811,6 +7460,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:pericoronitis",
+    "name": "Pericoronitis",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "1295",
     "name": "Perimenopause",
     "aliases": [],
@@ -6844,6 +7500,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:pertussis",
+    "name": "Pertussis",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "311",
@@ -7105,6 +7768,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:poliomyelitis",
+    "name": "Poliomyelitis",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "454",
     "name": "Poliomyelitis (Poliovirus)",
     "aliases": [],
@@ -7117,6 +7787,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:polycystic_ovary_syndrome_pcos",
+    "name": "Polycystic Ovary Syndrome (PCOS)",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "257",
@@ -7252,6 +7929,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:post_traumatic_stress_disorder",
+    "name": "Post-traumatic stress disorder",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "19",
     "name": "Post-Traumatic Stress Disorder (PTSD)",
     "aliases": [],
@@ -7376,6 +8060,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:premenstrual_dysphoric_disorder",
+    "name": "Premenstrual dysphoric disorder",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "1480",
@@ -7637,6 +8328,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:psoriasis",
+    "name": "Psoriasis",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "301",
     "name": "Psoriasis Vulgaris (Plaque Psoriasis)",
     "aliases": [],
@@ -7765,7 +8463,9 @@
   {
     "diagnosisId": "679",
     "name": "Radial Head Subluxation (Nursemaid's Elbow)",
-    "aliases": [],
+    "aliases": [
+      "Nursemaid's elbow"
+    ],
     "tags": [],
     "source": "doctordle"
   },
@@ -7805,6 +8505,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:reactive_attachment_disorder",
+    "name": "Reactive attachment disorder",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "1191",
     "name": "Rectocele",
     "aliases": [],
@@ -7817,6 +8524,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:recurrent_aphthous_stomatitis",
+    "name": "Recurrent aphthous stomatitis",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "407",
@@ -8078,6 +8792,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:rotator_cuff_tendinopathy",
+    "name": "Rotator Cuff Tendinopathy",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "1046",
     "name": "Rotator Cuff Tendinopathy / Tendinitis / Tendinosis",
     "aliases": [],
@@ -8127,11 +8848,25 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:scabies",
+    "name": "Scabies",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "465",
     "name": "Scabies (Sarcoptes scabiei)",
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:scarlet_fever",
+    "name": "Scarlet fever",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "738",
@@ -8286,6 +9021,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:serous_cystadenoma",
+    "name": "Serous Cystadenoma",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "428",
@@ -8463,6 +9205,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:sjogren_s_syndrome",
+    "name": "Sjögren's syndrome",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "749",
     "name": "Sleep Terror Disorder",
     "aliases": [],
@@ -8533,6 +9282,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:specific_phobia",
+    "name": "Specific phobia",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "990",
     "name": "Spermatocele",
     "aliases": [],
@@ -8580,6 +9336,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:spontaneous_abortion",
+    "name": "Spontaneous abortion",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "712",
@@ -8813,6 +9576,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:subarachnoid_hemorrhage_sah_berry_aneurysm_rupture",
+    "name": "Subarachnoid Hemorrhage (SAH) / Berry Aneurysm Rupture",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "880",
     "name": "Subclavian Steal Syndrome",
     "aliases": [],
@@ -8881,6 +9651,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:supraventricular_tachycardia",
+    "name": "Supraventricular tachycardia",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "683",
@@ -9137,7 +9914,9 @@
   {
     "diagnosisId": "565",
     "name": "Tinea Corporis (Ringworm)",
-    "aliases": [],
+    "aliases": [
+      "Tinea corporis"
+    ],
     "tags": [],
     "source": "doctordle"
   },
@@ -9151,7 +9930,9 @@
   {
     "diagnosisId": "922",
     "name": "Tinea Pedis (Athlete's Foot)",
-    "aliases": [],
+    "aliases": [
+      "Tinea pedis"
+    ],
     "tags": [],
     "source": "doctordle"
   },
@@ -9161,6 +9942,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:tinea_versicolor",
+    "name": "Tinea Versicolor",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "437",
@@ -9296,6 +10084,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:traveler_s_diarrhea",
+    "name": "Traveler's diarrhea",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "840",
     "name": "Trichinosis (Trichinella spiralis)",
     "aliases": [],
@@ -9305,7 +10100,9 @@
   {
     "diagnosisId": "314",
     "name": "Trichomoniasis (Trichomonas Vaginalis)",
-    "aliases": [],
+    "aliases": [
+      "Trichomoniasis"
+    ],
     "tags": [],
     "source": "doctordle"
   },
@@ -9515,7 +10312,9 @@
   {
     "diagnosisId": "945",
     "name": "Urticaria (Hives)",
-    "aliases": [],
+    "aliases": [
+      "Urticaria"
+    ],
     "tags": [],
     "source": "doctordle"
   },
@@ -9639,6 +10438,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:verrucae_warts",
+    "name": "Verrucae (Warts)",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "308",
     "name": "Vesicoureteral Reflux",
     "aliases": [],
@@ -9739,7 +10545,9 @@
   {
     "diagnosisId": "492",
     "name": "Vulvovaginal candidiasis (Yeast infection)",
-    "aliases": [],
+    "aliases": [
+      "Vulvovaginal candidiasis"
+    ],
     "tags": [],
     "source": "doctordle"
   },
@@ -9779,6 +10587,13 @@
     "source": "doctordle"
   },
   {
+    "diagnosisId": "auto:warthin_s_tumour",
+    "name": "Warthin's tumour",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
+  },
+  {
     "diagnosisId": "394",
     "name": "Waterhouse-Friderichsen Syndrome",
     "aliases": [],
@@ -9791,6 +10606,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:wernicke_korsakoff_syndrome",
+    "name": "Wernicke-Korsakoff Syndrome",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "1036",
@@ -9854,6 +10676,13 @@
     "aliases": [],
     "tags": [],
     "source": "doctordle"
+  },
+  {
+    "diagnosisId": "auto:wiskott_aldrich_syndrome",
+    "name": "Wiskott-Aldrich Syndrome",
+    "aliases": [],
+    "tags": [],
+    "source": "doctordle-games"
   },
   {
     "diagnosisId": "1110",

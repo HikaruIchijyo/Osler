@@ -48,25 +48,30 @@ Validation: `diagnosisId` and `name` non-empty; `diagnosisId` unique; names trim
 One JSON object per line (JSON Lines). Each record is one playable puzzle.
 
 ```json
-{"schemaVersion":1,"caseId":"doctordle:1001","source":"doctordle","sourceId":"1001","diagnosisId":"54","diagnosis":"Zollinger-Ellison syndrome","clue":"A 45-year-old man has recurrent peptic ulcers and diarrhea. Fasting gastrin is markedly elevated.","difficulty":"medium","tags":["gi","endocrine"],"metadata":{"url":"https://doctordle.org/","scrapedAt":"2026-12-22"}}
+{"schemaVersion":2,"caseId":"general:1","dataset":"general","source":"doctordle-games","sourceId":"1","diagnosisId":"1492","diagnosis":"Ulcerative colitis","clues":["A 26-year-old man reports several months of crampy lower abdominal pain with frequent loose stools.","He now has urgency, tenesmus, and intermittent passage of blood and mucus in the stool.","He has lost 5 lb and says symptoms improve only briefly between flares.","Exam shows mild diffuse lower abdominal tenderness without guarding, and labs show elevated ESR and CRP.","Colonoscopy demonstrates continuous erythematous friable mucosa beginning in the rectum and extending proximally.","Biopsy shows crypt abscesses with inflammation limited to the mucosa and submucosa."],"description":"Ulcerative colitis is an inflammatory bowel disease with continuous colonic inflammation that always involves the rectum. ...","difficulty":"","tags":["general"],"metadata":{"sourceRepo":"masmacer/-doctordle","dataset":"general","sourceId":"1","answerMatchedDictionary":true}}
 ```
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `schemaVersion` | int | yes | Schema version. Current: `1`. |
-| `caseId` | string | yes | Stable unique id, recommended `source:sourceId`. |
-| `source` | string | yes | Source site/name (e.g. `doctordle`, `manual`). |
+| `schemaVersion` | int | yes | Schema version. Current: `2`. |
+| `caseId` | string | yes | Stable unique id, recommended `source:sourceId` / `dataset:sourceId`. |
+| `dataset` | string | no | Specialty set when merging multiple datasets (`general`, `emergency`, …). |
+| `source` | string | yes | Source site/name (e.g. `doctordle-games`, `doctordle`). |
 | `sourceId` | string | yes | Stable id within the source. |
 | `diagnosisId` | string | yes | Must resolve to a diagnosis in `diagnoses.json`. |
-| `diagnosis` | string | yes | Denormalized display name (must match master). |
-| `clue` | string | yes | Clinical vignette/clue shown to the player (plain text). |
+| `diagnosis` | string | yes | Verbatim display name from the source. |
+| `clues` | string[] | yes* | The 6 verbatim clinical clues shown to the player (plain text). |
+| `clue` | string | no | Legacy single clue; derived from `clues[0]` by the builder. |
+| `description` | string | no | Verbatim teaching explanation from the source (shown after reveal). |
 | `difficulty` | string | no | e.g. `easy`, `medium`, `hard`. |
-| `tags` | string[] | no | Optional tags. |
-| `metadata` | object | no | Free-form source extras (`url`, `scrapedAt`, `year`, raw fields). Not required for gameplay. |
+| `tags` | string[] | no | Optional tags/specialties. |
+| `metadata` | object | no | Free-form source extras (repo, dataset, url, `scrapedAt`, raw fields). Not required for gameplay. |
+
+\* `clues` is required for v2; a single `clue` is accepted by the builder as a one-element list for compatibility.
 
 Validation: required fields present; unique `caseId`; `diagnosisId` exists in master list;
-`clue`/`diagnosis` non-empty plain text; unknown fields tolerated; unknown `schemaVersion` rejected
-by the generator.
+`clues`/`diagnosis` non-empty plain text; unknown fields tolerated; unknown `schemaVersion` rejected
+by the generator. Bundled data must be verbatim from its source — no invented or sample cases.
 
 ## 3) Scraper contract
 
@@ -100,7 +105,7 @@ Tables:
 
 - `meta(key TEXT PRIMARY KEY, value TEXT)` — `schemaVersion`, `builtAt`, `source`, `diagnosisCount`, `caseCount`.
 - `diagnoses(diagnosisId TEXT PRIMARY KEY, name TEXT NOT NULL, nameNorm TEXT NOT NULL, aliases TEXT NOT NULL, tags TEXT NOT NULL, source TEXT NOT NULL)`
-- `cases(caseId TEXT PRIMARY KEY, source TEXT NOT NULL, sourceId TEXT NOT NULL, diagnosisId TEXT NOT NULL, diagnosis TEXT NOT NULL, clue TEXT NOT NULL, clueNorm TEXT NOT NULL, difficulty TEXT NOT NULL, tags TEXT NOT NULL, metadata TEXT NOT NULL)`
+- `cases(caseId TEXT PRIMARY KEY, source TEXT NOT NULL, sourceId TEXT NOT NULL, diagnosisId TEXT NOT NULL, diagnosis TEXT NOT NULL, clue TEXT NOT NULL, clues TEXT NOT NULL, clueNorm TEXT NOT NULL, description TEXT NOT NULL, difficulty TEXT NOT NULL, tags TEXT NOT NULL, metadata TEXT NOT NULL)`
 - Indexes: `diagnoses(nameNorm)`, `cases(diagnosisId)`, `cases(source)`.
 
 `nameNorm`/`clueNorm` are lowercased, punctuation/whitespace-normalized forms used for offline

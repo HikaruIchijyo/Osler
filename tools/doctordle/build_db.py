@@ -25,7 +25,7 @@ REPO = os.path.abspath(os.path.join(ROOT, "..", ".."))
 DIAG_PATH = os.path.join(ROOT, "diagnoses.json")
 CASES_PATH = os.path.join(ROOT, "cases.jsonl")
 OUT_PATH = os.path.join(REPO, "app", "src", "main", "assets", "doctordle", "doctordle.db")
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def norm(s: str) -> str:
@@ -91,7 +91,15 @@ def load_cases(diag_ids):
             source_id = str(r.get("sourceId") or "").strip()
             diag_id = str(r.get("diagnosisId") or "").strip()
             diagnosis = " ".join(str(r.get("diagnosis") or "").split()).strip()
-            clue = " ".join(str(r.get("clue") or "").split()).strip()
+            raw_clues = r.get("clues")
+            if raw_clues is None:
+                raw_clues = [r.get("clue") or ""]
+            if not isinstance(raw_clues, list):
+                raise SystemExit(f"cases.jsonl line {line_no}: clues must be list")
+            clues = [" ".join(str(x or "").split()).strip() for x in raw_clues]
+            clues = [x for x in clues if x]
+            clue = clues[0] if clues else ""
+            description = " ".join(str(r.get("description") or "").split()).strip()
             if not all([case_id, source, source_id, diag_id, diagnosis, clue]):
                 raise SystemExit(f"cases.jsonl line {line_no}: missing required field")
             if case_id in seen:
@@ -114,7 +122,9 @@ def load_cases(diag_ids):
                 "diagnosisId": diag_id,
                 "diagnosis": diagnosis,
                 "clue": clue,
-                "clueNorm": norm(clue),
+                "clues": clues,
+                "clueNorm": norm(" ".join(clues)),
+                "description": description,
                 "difficulty": difficulty,
                 "tags": tags,
                 "metadata": metadata,
@@ -153,7 +163,9 @@ def main():
                 diagnosisId TEXT NOT NULL,
                 diagnosis TEXT NOT NULL,
                 clue TEXT NOT NULL,
+                clues TEXT NOT NULL,
                 clueNorm TEXT NOT NULL,
+                description TEXT NOT NULL,
                 difficulty TEXT NOT NULL,
                 tags TEXT NOT NULL,
                 metadata TEXT NOT NULL,
@@ -171,13 +183,13 @@ def main():
             )
         for c in cases:
             cur.execute(
-                "INSERT INTO cases(caseId,source,sourceId,diagnosisId,diagnosis,clue,clueNorm,difficulty,tags,metadata) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                (c["caseId"], c["source"], c["sourceId"], c["diagnosisId"], c["diagnosis"], c["clue"], c["clueNorm"], c["difficulty"], json.dumps(c["tags"], ensure_ascii=False), json.dumps(c["metadata"], ensure_ascii=False)),
+                "INSERT INTO cases(caseId,source,sourceId,diagnosisId,diagnosis,clue,clues,clueNorm,description,difficulty,tags,metadata) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                (c["caseId"], c["source"], c["sourceId"], c["diagnosisId"], c["diagnosis"], c["clue"], json.dumps(c["clues"], ensure_ascii=False), c["clueNorm"], c["description"], c["difficulty"], json.dumps(c["tags"], ensure_ascii=False), json.dumps(c["metadata"], ensure_ascii=False)),
             )
         meta = {
             "schemaVersion": str(SCHEMA_VERSION),
             "builtAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-            "source": "doctordle+manual",
+            "source": "masmacer/-doctordle (verbatim)",
             "diagnosisCount": str(len(diagnoses)),
             "caseCount": str(len(cases)),
         }
