@@ -189,6 +189,12 @@ local storage; no local SDK/Gradle build.
 - Deliverables: updated `docs/SECURITY_AUDIT.md` (findings table, severity, fix/"unverified"),
   `docs/REFACTOR_REPORT.md`, CI green, "how to verify" list.
 
+## MingMing upstream (imported)
+
+- **[IMPORTED 2026-12-22]** Pulled latest `Grung-khan/MingMing` (`5f99b2c`, `v0.15.3`) into local workspace repo.
+- **New in MingMing 0.15.3 (relevant notes):** online NCBI sources (opt-in, Tauri-only), reader AI chat with grounded library source chips, library figures/caption search, preferred model + refresh, independent review mode, short AI explanations (120-180 words), "send question images" honored by both AI paths, stop control, verified exact-source quotes, larger tool budgets, explanation reuse/persistence fixes, and backup/import/reset safety around AI key/store.
+- **Osler relevance:** Osler's "MingMing-style" module export remains a packaging/export compatibility concern; no MingMing runtime code imported into Osler. Recheck export format expectations if MingMing pack schema/appearance fields change.
+
 ## Locked decisions / confirmations
 
 - **Case source:** all cases from the GitHub repo the user shared, no case-set cap or starter
