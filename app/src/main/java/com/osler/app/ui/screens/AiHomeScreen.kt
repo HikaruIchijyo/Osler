@@ -39,6 +39,9 @@ fun AiHomeScreen(
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
 
+    var renameFor by remember { mutableStateOf<AiChatThread?>(null) }
+    var renameDraft by remember { mutableStateOf("") }
+
     fun refresh() {
         scope.launch {
             chats = withContext(Dispatchers.IO) { store.list() }
@@ -94,6 +97,9 @@ fun AiHomeScreen(
                                 val sub = listOfNotNull(chat.moduleTitle.takeIf { it.isNotBlank() }, whenText.takeIf { it.isNotBlank() }).joinToString(" · ")
                                 if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
+                            IconButton(onClick = { renameFor = chat; renameDraft = chat.title }) {
+                                androidx.compose.material3.Icon(Icons.Rounded.Edit, contentDescription = "Rename chat", tint = cs.onSurfaceVariant)
+                            }
                             IconButton(onClick = {
                                 scope.launch {
                                     withContext(Dispatchers.IO) { store.delete(chat.id) }
@@ -107,5 +113,33 @@ fun AiHomeScreen(
                 }
             }
         }
+    }
+
+    renameFor?.let { chat ->
+        AlertDialog(
+            onDismissRequest = { renameFor = null },
+            title = { Text("Rename chat") },
+            text = {
+                OutlinedTextField(
+                    value = renameDraft,
+                    onValueChange = { renameDraft = it.take(80) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                )
+            },
+            confirmButton = {
+                TextButton({
+                    val id = chat.id
+                    val name = renameDraft.trim().ifBlank { "New chat" }
+                    scope.launch {
+                        withContext(Dispatchers.IO) { store.rename(id, name) }
+                        renameFor = null
+                        refresh()
+                    }
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton({ renameFor = null }) { Text("Cancel") } },
+        )
     }
 }
