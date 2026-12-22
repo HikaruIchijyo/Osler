@@ -147,8 +147,10 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
     }
 
     val isDaily = mode == DoctordleMode.Daily
-    val case = if (isDaily) dailyCase else practiceCase
-    val sameDay = settings.doctordleDateEpochDay == today && dailyCase != null && settings.doctordleCaseId == dailyCase.caseId
+    val dc = dailyCase
+    val pc = practiceCase
+    val case = if (isDaily) dc else pc
+    val sameDay = settings.doctordleDateEpochDay == today && dc != null && settings.doctordleCaseId == dc.caseId
     val dailyGuesses = remember(settings.doctordleGuessesJson, sameDay) {
         if (sameDay) DoctordleDaily.parseGuesses(settings.doctordleGuessesJson) else emptyList()
     }
@@ -157,7 +159,7 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
     }
     val guesses = if (isDaily) dailyGuesses else practiceGuesses
     val answeredDaily = sameDay && DoctordleDaily.isAnsweredToday(settings, today)
-    val answeredPractice = settings.doctordlePracticeAnswered && settings.doctordlePracticeCaseId.isNotBlank() && practiceCase?.caseId == settings.doctordlePracticeCaseId
+    val answeredPractice = settings.doctordlePracticeAnswered && settings.doctordlePracticeCaseId.isNotBlank() && pc?.caseId == settings.doctordlePracticeCaseId
     val answered = if (isDaily) answeredDaily else answeredPractice
     val solved = if (isDaily) (answeredDaily && settings.doctordleSolved) else (answeredPractice && settings.doctordlePracticeSolved)
     val exhausted = guesses.size >= maxGuesses
@@ -282,7 +284,7 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
         val c = case ?: return
         if (answered) return
         if (isDaily) {
-            commitDailyAnswer(solved = false)
+            commitDailyAnswer(solvedAnswer = false)
         } else {
             scope.launch {
                 store.update(
