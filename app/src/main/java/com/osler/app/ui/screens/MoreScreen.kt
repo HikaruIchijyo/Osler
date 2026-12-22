@@ -28,19 +28,23 @@ fun MoreScreen(
     onImport: () -> Unit,
     onLogs: () -> Unit,
     onAi: () -> Unit = {},
+    onDoctordle: () -> Unit = {},
 ) {
     androidx.compose.runtime.LaunchedEffect(Unit) { com.osler.app.data.AppLog.d("More", "More screen opened") }
-    val browse = listOf(
-        HubEntry("clinical", "Clinical", "Diagnosis, drugs and reference libraries", Icons.Rounded.MedicalInformation, Tone.Teal),
-        HubEntry("study", "Study", "Search, progress, review and flashcards", Icons.Rounded.School, Tone.Violet),
-    )
+    val context = LocalContext.current
+    val settingsStore = remember { SettingsStore(context) }
+    val settings by settingsStore.settings.collectAsState(initial = AppSettings())
+    val browse = buildList {
+        add(HubEntry("clinical", "Clinical", "Diagnosis, drugs and reference libraries", Icons.Rounded.MedicalInformation, Tone.Teal))
+        add(HubEntry("study", "Study", "Search, progress, review and flashcards", Icons.Rounded.School, Tone.Violet))
+        if (settings.doctordleEnabled) {
+            add(HubEntry("doctordle", "Doctordle", "One diagnosis case a day, offline", Icons.Rounded.Lightbulb, Tone.Amber))
+        }
+    }
     val packs = listOf(
         HubEntry("modules", "Modules", "Turn imported packs on or off", Icons.Rounded.Tune, Tone.Violet),
         HubEntry("import", "Import packs", "Add one or several .zip packs at once", Icons.Rounded.FileDownload, Tone.Teal),
     )
-    val context = LocalContext.current
-    val settingsStore = remember { SettingsStore(context) }
-    val settings by settingsStore.settings.collectAsState(initial = AppSettings())
     val app = buildList {
         if (settings.aiConsent) {
             add(HubEntry("ai", "AI chats", "Ask Osler AI about any installed module", Icons.Rounded.AutoAwesome, Tone.Violet))
@@ -55,6 +59,7 @@ fun MoreScreen(
                 when (e.key) {
                     "clinical" -> onClinical()
                     "study" -> onStudy()
+                    "doctordle" -> onDoctordle()
                 }
             }
         }

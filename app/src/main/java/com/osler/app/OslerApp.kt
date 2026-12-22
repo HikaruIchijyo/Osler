@@ -102,6 +102,7 @@ private object Routes {
     const val AiChat = "aichat/{folder}?qid={qid}&docId={docId}&chatId={chatId}&prefill={prefill}"
     const val SettingsAi = "settings?tab={tab}"
     const val Doctordle = "doctordle"
+    const val DoctordleReport = "doctordle-report"
 }
 
 /** Placeholder shown when the AI routes are opened while the AI assistant is off. */
@@ -330,8 +331,24 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             startReview(folder, listOf(qid), "Question")
                         }
                     }
-                    composable(TopDest.Tools.route) { ToolsScreen({ nav.navigate("calc/$it") }, { nav.navigate(Routes.AiHome) }, { nav.navigate(Routes.Doctordle) }) }
-                    composable(Routes.Doctordle) { DoctordleScreen { nav.popBackStack() } }
+                    composable(TopDest.Tools.route) { ToolsScreen { nav.navigate("calc/$it") } }
+                    composable(Routes.Doctordle) {
+                        if (settings.doctordleEnabled) {
+                            DoctordleScreen(
+                                onBack = { nav.popBackStack() },
+                                onReport = { nav.navigate(Routes.DoctordleReport) { launchSingleTop = true } },
+                            )
+                        } else {
+                            com.osler.app.ui.screens.BackBar("Doctordle", { nav.popBackStack() })
+                            Text(
+                                "Doctordle is turned off. Enable it in Settings › Study.",
+                                Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    composable(Routes.DoctordleReport) { DoctordleReportScreen { nav.popBackStack() } }
                     composable(TopDest.More.route) {
                         MoreScreen(
                             onClinical = { go(TopDest.Clinical) },
@@ -341,6 +358,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onImport = { nav.navigate(Routes.Import) },
                             onLogs = { nav.navigate(Routes.Logs) },
                             onAi = { nav.navigate(Routes.AiHome) },
+                            onDoctordle = { nav.navigate(Routes.Doctordle) },
                         )
                     }
                     composable(TopDest.Clinical.route) {

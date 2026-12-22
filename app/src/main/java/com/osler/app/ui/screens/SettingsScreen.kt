@@ -376,7 +376,7 @@ fun SettingsScreen(
         }
 
         },
-        SettingsCat("Study", "Question of the day and exam plan", Icons.Rounded.Lightbulb, Tone.Amber) {
+        SettingsCat("Study", "Question of the day, Doctordle and exam plan", Icons.Rounded.Lightbulb, Tone.Amber) {
         item {
             HairlineCard {
                 SwitchRow("Question of the day", s.qotdEnabled) {
@@ -386,6 +386,19 @@ fun SettingsScreen(
                 Text(
                     if (s.qotdEnabled) "Shows one question a day on Home and in Study. Your streak counts answered days."
                     else "QOTD is hidden and won’t be picked until you turn it on.",
+                    Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        item {
+            HairlineCard {
+                SwitchRow("Doctordle", s.doctordleEnabled) {
+                    onChange(s.copy(doctordleEnabled = it))
+                    com.osler.app.data.AppLog.i("Settings", "Doctordle ${if (it) "enabled" else "disabled"}")
+                }
+                Text(
+                    if (s.doctordleEnabled) "One diagnosis case a day in More › Doctordle, with streak analysis and no repeats until the pool runs out."
+                    else "Doctordle is hidden in More and won't be picked until you turn it on.",
                     Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

@@ -34,9 +34,7 @@ import com.osler.app.data.Calculators
 import com.osler.app.data.LexiCalcDetail
 import com.osler.app.data.LexiCalcSummary
 import com.osler.app.data.LexiCalculatorRepository
-import com.osler.app.data.SettingsStore
 import com.osler.app.data.Tone
-import com.osler.app.ui.theme.AppSettings
 import com.osler.app.ui.components.*
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -50,11 +48,9 @@ private fun calcInitial(title: String): String = title.trim().firstOrNull()?.upp
 
 /** Tools tab: native quick calculators plus the full bundled Lexicom calculator pack. */
 @Composable
-fun ToolsScreen(onOpen: (String) -> Unit, onAi: () -> Unit, onDoctordle: () -> Unit = {}) {
+fun ToolsScreen(onOpen: (String) -> Unit) {
     androidx.compose.runtime.LaunchedEffect(Unit) { com.osler.app.data.AppLog.d("Tools", "Tools screen opened") }
     val context = LocalContext.current
-    val settingsStore = remember { SettingsStore(context) }
-    val settings by settingsStore.settings.collectAsState(initial = AppSettings())
     var query by rememberSaveable { mutableStateOf("") }
     val term = query.trim()
     var lexi by remember(context) { mutableStateOf<List<LexiCalcSummary>>(emptyList()) }
@@ -80,14 +76,6 @@ fun ToolsScreen(onOpen: (String) -> Unit, onAi: () -> Unit, onDoctordle: () -> U
             else -> "${nativeMatches.size + lexiMatches.size} matching calculators"
         },
     ) {
-        if (settings.aiConsent) {
-            item {
-                NavRow("AI", Tone.Violet, "AI chats", "Ask Osler AI about any installed module", onClick = onAi)
-            }
-        }
-        item {
-            NavRow("DD", Tone.Amber, "Doctordle", "Guess the diagnosis from a clue (offline)", onClick = onDoctordle)
-        }
         item {
             OutlinedTextField(
                 value = query,

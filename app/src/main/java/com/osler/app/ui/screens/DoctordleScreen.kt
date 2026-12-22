@@ -24,11 +24,11 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,92 +37,71 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.osler.app.data.AppLog
 import com.osler.app.data.DiagnosisOption
 import com.osler.app.data.DoctordleCase
+import com.osler.app.data.DoctordleDaily
 import com.osler.app.data.DoctordleRepository
+import com.osler.app.data.SettingsStore
+import com.osler.app.data.Tone
 import com.osler.app.ui.components.HairlineCard
 import com.osler.app.ui.components.IconChip
 import com.osler.app.ui.components.OslerIcons as Icons
 import com.osler.app.ui.components.PillButton
+import com.osler.app.ui.components.OslerSelectableText
 import com.osler.app.ui.components.SectionLabel
+import com.osler.app.ui.theme.AppSettings
 import com.osler.app.ui.theme.LocalOsler
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
-private data class GuessResult(
-    val option: DiagnosisOption,
-    val correct: Boolean,
-)
-
-/** Offline Doctordle: guess the diagnosis from a bundled clinical clue. */
+/**
+ * Offline Doctordle daily drill: one deterministic case per local day, with persisted guesses,
+ * streak and read-only monthly analysis. No hints; reveal appears only after all attempts are used.
+ */
 @Composable
-fun DoctordleScreen(onBack: () -> Unit) {
+fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val store = remember { SettingsStore(context) }
+    val settings by store.settings.collectAsState(initial = AppSettings())
     val repo = remember { DoctordleRepository(context) }
     val cs = MaterialTheme.colorScheme
     val rose = LocalOsler.current.tones.rose
+    val today = remember { DoctordleDaily.todayEpochDay() }
+    val maxGuesses = DoctordleDaily.MAX_GUESSES
 
     var loading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var diagnoses by remember { mutableStateOf<List<DiagnosisOption>>(emptyList()) }
     var caseCount by remember { mutableIntStateOf(0) }
     var currentCase by remember { mutableStateOf<DoctordleCase?>(null) }
-    var seenCaseIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     var query by rememberSaveable { mutableStateOf("") }
     var selected by remember { mutableStateOf<DiagnosisOption?>(null) }
-    var guesses by remember { mutableStateOf<List<GuessResult>>(emptyList()) }
-    var revealed by remember { mutableStateOf(false) }
-    var won by remember { mutableStateOf(false) }
-
-    val maxGuesses = 6
-    val noCases = "No cases are bundled yet. Add cases to tools/doctordle/cases.jsonl and rebuild the asset."
-
-    fun resetRound(next: DoctordleCase?) {
-        currentCase = next
-        query = ""
-        selected = null
-        guesses = emptyList()
-        revealed = false
-        won = false
-    }
-
-    fun pickNewCase(excludeCurrent: Boolean) {
-        scope.launch {
-            val exclude = if (excludeCurrent) seenCaseIds + listOfNotNull(currentCase?.caseId) else seenCaseIds
-            val next = withContext(Dispatchers.IO) {
-                runCatching { repo.randomCase(exclude) }.getOrNull()
-            }
-            if (next == null) {
-                loadError = noCases
-            } else {
-                loadError = null
-                resetRound(next)
-            }
-        }
-    }
 
     LaunchedEffect(Unit) {
-        loading = true
-        loadError = null
         val result = withContext(Dispatchers.IO) {
             runCatching {
+                // Read persisted settings first so the daily case is stable across restarts.
+                val current = store.settings.first()
                 val opts = repo.allDiagnoses()
                 val c = repo.caseCount()
-                val first = repo.randomCase(emptySet())
-                Triple(opts, c, first)
+                val dayCase = DoctordleDaily.caseForDay(repo, current, today)
+                Triple(Triple(opts, c, dayCase), current, opts)
             }
         }
-        result.onSuccess { (opts, c, first) ->
-            diagnoses = opts
+        result.onSuccess { (bundle, current, opts) ->
+            val (optsFromDb, c, dayCase) = bundle
+            diagnoses = optsFromDb
             caseCount = c
-            if (first == null) {
-                loadError = noCases
-            } else {
-                resetRound(first)
+            currentCase = dayCase
+            if (dayCase == null) {
+                loadError = "No cases are bundled yet. Add cases to tools/doctordle/cases.jsonl and rebuild the asset."
+            } else if (current.doctordleDateEpochDay != today || current.doctordleCaseId != dayCase.caseId) {
+                store.update(current.copy(doctordleDateEpochDay = today, doctordleCaseId = dayCase.caseId))
             }
+            AppLog.d("Doctordle", "Daily case loaded", "day=$today case=${dayCase?.caseId.orEmpty()} cases=$c diagnoses=${opts.size}")
             loading = false
         }.onFailure { e ->
             loadError = e.message ?: "Couldn't load Doctordle data."
@@ -130,33 +109,62 @@ fun DoctordleScreen(onBack: () -> Unit) {
         }
     }
 
-    val suggestions = remember(query, diagnoses, guesses, revealed) {
-        if (revealed) emptyList()
+    val case = currentCase
+    val sameDay = settings.doctordleDateEpochDay == today && case != null && settings.doctordleCaseId == case.caseId
+    val guesses = remember(settings.doctordleGuessesJson, sameDay) {
+        if (sameDay) DoctordleDaily.parseGuesses(settings.doctordleGuessesJson) else emptyList()
+    }
+    val answeredToday = sameDay && DoctordleDaily.isAnsweredToday(settings, today)
+    val exhausted = guesses.size >= maxGuesses
+    val streak = DoctordleDaily.effectiveStreak(settings, today)
+
+    val suggestions = remember(query, diagnoses, guesses, answeredToday) {
+        if (answeredToday) emptyList()
         else {
-            val guessedIds = guesses.map { it.option.diagnosisId }.toSet()
-            DoctordleRepository.suggestions(query, diagnoses, limit = 8)
-                .filter { it.diagnosisId !in guessedIds }
+            val guessedIds = guesses.map { it.id }.toSet()
+            DoctordleRepository.suggestions(query, diagnoses, limit = 8).filter { it.diagnosisId !in guessedIds }
         }
     }
 
+    fun commitAnswer(solved: Boolean) {
+        if (case == null) return
+        val nextStreak = DoctordleDaily.streakAfterAnswer(settings, today)
+        val next = settings.copy(
+            doctordleSolved = solved,
+            doctordleStreak = nextStreak,
+            doctordleLastAnsweredEpochDay = today,
+            doctordleHistoryJson = DoctordleDaily.upsertHistory(settings, today, solved, nextStreak, case.caseId),
+        )
+        store.update(next)
+    }
+
     fun submitGuess() {
-        val c = currentCase ?: return
+        val c = case ?: return
+        if (answeredToday || exhausted) return
         val pick = selected ?: suggestions.firstOrNull() ?: return
-        if (revealed) return
-        if (guesses.any { it.option.diagnosisId == pick.diagnosisId }) return
+        if (guesses.any { it.id == pick.diagnosisId }) return
         val correct = DoctordleRepository.isCorrectGuess(pick, c)
-        val nextGuesses = guesses + GuessResult(pick, correct)
-        guesses = nextGuesses
+        val option = diagnoses.firstOrNull { it.diagnosisId == pick.diagnosisId } ?: pick
+        val nextGuesses = guesses + DoctordleDaily.Guess(option.diagnosisId, option.name, correct)
+        val next = settings.copy(
+            doctordleDateEpochDay = today,
+            doctordleCaseId = c.caseId,
+            doctordleGuessesJson = DoctordleDaily.serializeGuesses(nextGuesses),
+        )
         query = ""
         selected = null
         if (correct) {
-            won = true
-            revealed = true
-            seenCaseIds = seenCaseIds + c.caseId
-        } else if (nextGuesses.size >= maxGuesses) {
-            won = false
-            revealed = true
-            seenCaseIds = seenCaseIds + c.caseId
+            val nextStreak = DoctordleDaily.streakAfterAnswer(next, today)
+            store.update(
+                next.copy(
+                    doctordleSolved = true,
+                    doctordleStreak = nextStreak,
+                    doctordleLastAnsweredEpochDay = today,
+                    doctordleHistoryJson = DoctordleDaily.upsertHistory(next, today, true, nextStreak, c.caseId),
+                )
+            )
+        } else {
+            store.update(next)
         }
     }
 
@@ -174,31 +182,57 @@ fun DoctordleScreen(onBack: () -> Unit) {
                 }
                 return@LazyColumn
             }
-            if (loadError != null) {
+            if (loadError != null || case == null) {
                 item {
                     HairlineCard {
                         Text("Couldn't start Doctordle", style = MaterialTheme.typography.titleSmall, color = rose)
-                        Text(loadError ?: "", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                        Text(
+                            loadError ?: "No case available today.",
+                            Modifier.padding(top = 4.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurfaceVariant,
+                        )
                     }
                 }
                 return@LazyColumn
             }
 
-            val case = currentCase
-            if (case != null) {
-                item {
-                    HairlineCard {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconChip(Icons.Rounded.Lightbulb, com.osler.app.data.Tone.Teal, size = 40.dp, radius = 13.dp)
-                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                Text("CLUE", style = MaterialTheme.typography.labelSmall, color = cs.primary)
-                                Text("${guesses.size} of $maxGuesses guesses", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                            }
+            item {
+                HairlineCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconChip(Icons.Rounded.Lightbulb, Tone.Amber, size = 40.dp, radius = 13.dp)
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text("TODAY'S CASE", style = MaterialTheme.typography.labelSmall, color = cs.primary)
+                            Text(
+                                "${guesses.size} of $maxGuesses guesses · Streak $streak day${if (streak == 1) "" else "s"}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
                         }
-                        Text(case.clue, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyLarge, color = cs.onSurface)
-                        if (case.tags.isNotEmpty()) {
-                            Text(case.tags.joinToString(" · "), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                    }
+                    case.clues.forEachIndexed { index, clueText ->
+                        Row(Modifier.padding(top = 10.dp)) {
+                            Text(
+                                "${index + 1}.",
+                                Modifier.width(22.dp),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = cs.primary,
+                            )
+                            Text(
+                                clueText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
                         }
+                    }
+                    if (case.tags.isNotEmpty()) {
+                        Text(
+                            case.tags.joinToString(" · "),
+                            Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                        )
                     }
                 }
             }
@@ -218,14 +252,83 @@ fun DoctordleScreen(onBack: () -> Unit) {
                                 Spacer(Modifier.width(10.dp))
                                 Text("${index + 1}", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
                                 Spacer(Modifier.width(10.dp))
-                                Text(g.option.name, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Text(
+                                    g.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = cs.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
                             }
                         }
                     }
                 }
             }
 
-            if (!revealed) {
+            if (answeredToday) {
+                item {
+                    HairlineCard {
+                        Text(
+                            if (settings.doctordleSolved) "Correct!" else "Answer revealed",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (settings.doctordleSolved) cs.primary else rose,
+                        )
+                        Text(
+                            "Answer: ${case.diagnosis}",
+                            Modifier.padding(top = 6.dp),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = cs.onSurface,
+                        )
+                        Text(
+                            "You've done today's case. Come back tomorrow for a new one.",
+                            Modifier.padding(top = 6.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (case.description.isNotBlank()) {
+                    item {
+                        HairlineCard {
+                            Text(
+                                "Case explanation",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.primary,
+                            )
+                            OslerSelectableText(
+                                case.description,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(top = 10.dp),
+                                color = cs.onSurface,
+                            )
+                        }
+                    }
+                }
+            } else if (exhausted) {
+                item {
+                    HairlineCard {
+                        Text(
+                            "No guesses left",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = rose,
+                        )
+                        Text(
+                            "Reveal the answer to record today's result and keep your streak.",
+                            Modifier.padding(top = 4.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                }
+                item {
+                    PillButton(
+                        text = "Reveal answer",
+                        onClick = { commitAnswer(solved = false) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            } else {
                 item {
                     OutlinedTextField(
                         value = query,
@@ -268,67 +371,47 @@ fun DoctordleScreen(onBack: () -> Unit) {
                         suggestions.forEach { option ->
                             item(key = "sugg-${option.diagnosisId}") {
                                 HairlineCard(onClick = { selected = option; query = option.name }, padding = 12.dp) {
-                                    Text(option.name, style = MaterialTheme.typography.bodyMedium, color = if (selected?.diagnosisId == option.diagnosisId) cs.primary else cs.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        option.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (selected?.diagnosisId == option.diagnosisId) cs.primary else cs.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                             }
                         }
                         item {
                             Text(
-                                "Tap a suggestion to fill it, then submit your guess. ${diagnoses.size} diagnoses available offline.",
+                                "Tap a suggestion to fill it, then submit your guess. ${diagnoses.size} diagnosis options available offline.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cs.onSurfaceVariant,
                             )
                         }
                     } else {
                         item {
-                            Text("No matching diagnosis. Try a different spelling.", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                            Text(
+                                "No matching diagnosis. Try a different spelling.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                            )
                         }
-                    }
-                }
-            } else {
-                item {
-                    HairlineCard {
-                        Text(if (won) "Correct!" else "Out of guesses", style = MaterialTheme.typography.titleMedium, color = if (won) cs.primary else rose)
-                        Text("Answer: ${case?.diagnosis.orEmpty()}", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyLarge, color = cs.onSurface)
-                        Text(
-                            "Solved ${seenCaseIds.size} of $caseCount case${if (caseCount == 1) "" else "s"} in this session.",
-                            Modifier.padding(top = 6.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                        )
                     }
                 }
             }
 
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PillButton(
-                        text = if (revealed) "Next case" else "Skip case",
-                        onClick = { pickNewCase(excludeCurrent = true) },
-                        modifier = Modifier.weight(1f),
-                        filled = false,
-                    )
-                    if (!revealed && currentCase != null) {
-                        PillButton(
-                            text = "Reveal",
-                            onClick = {
-                                val c = currentCase
-                                if (c != null) {
-                                    revealed = true
-                                    won = false
-                                    seenCaseIds = seenCaseIds + c.caseId
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                            tonal = true,
-                        )
-                    }
-                }
+                PillButton(
+                    text = "Streak and monthly analysis",
+                    onClick = onReport,
+                    modifier = Modifier.fillMaxWidth(),
+                    filled = false,
+                )
             }
 
             item {
                 Text(
-                    "Offline Doctordle-style drill. $caseCount bundled case${if (caseCount == 1) "" else "s"}, ${diagnoses.size} diagnosis options. Cases are not repeated in this session.",
+                    "One offline case per local day. $caseCount bundled case${if (caseCount == 1) "" else "s"}, ${diagnoses.size} diagnosis options. No case repeats until every bundled case has appeared once. Turn it off in Settings › Study.",
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                 )

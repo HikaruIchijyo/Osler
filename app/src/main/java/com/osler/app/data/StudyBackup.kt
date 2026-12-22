@@ -77,6 +77,14 @@ object StudyBackup {
             put("qotdEnabled", settings.qotdEnabled)
             put("qotdLastCorrect", settings.qotdLastCorrect)
             put("qotdHistoryJson", settings.qotdHistoryJson.take(20000))
+            put("doctordleEnabled", settings.doctordleEnabled)
+            put("doctordleDateEpochDay", settings.doctordleDateEpochDay)
+            put("doctordleCaseId", settings.doctordleCaseId.take(200))
+            put("doctordleGuessesJson", settings.doctordleGuessesJson.take(20000))
+            put("doctordleSolved", settings.doctordleSolved)
+            put("doctordleStreak", settings.doctordleStreak.coerceAtLeast(0))
+            put("doctordleLastAnsweredEpochDay", settings.doctordleLastAnsweredEpochDay)
+            put("doctordleHistoryJson", settings.doctordleHistoryJson.take(80000))
             put("examBankFolders", settings.examBankFolders.take(2000))
             put("examTemplate", settings.examTemplate.take(64))
             put("examPlansJson", settings.examPlansJson.take(20000))
@@ -172,6 +180,14 @@ object StudyBackup {
             qotdEnabled = s.optBoolean("qotdEnabled", current.qotdEnabled),
             qotdLastCorrect = s.optBoolean("qotdLastCorrect", current.qotdLastCorrect),
             qotdHistoryJson = s.optString("qotdHistoryJson", current.qotdHistoryJson).take(20000).ifBlank { current.qotdHistoryJson },
+            doctordleEnabled = s.optBoolean("doctordleEnabled", current.doctordleEnabled),
+            doctordleDateEpochDay = s.optLong("doctordleDateEpochDay", current.doctordleDateEpochDay),
+            doctordleCaseId = s.optString("doctordleCaseId", current.doctordleCaseId).take(200),
+            doctordleGuessesJson = s.optString("doctordleGuessesJson", current.doctordleGuessesJson).take(20000).ifBlank { current.doctordleGuessesJson },
+            doctordleSolved = s.optBoolean("doctordleSolved", current.doctordleSolved),
+            doctordleStreak = s.optInt("doctordleStreak", current.doctordleStreak).coerceIn(0, 100000),
+            doctordleLastAnsweredEpochDay = s.optLong("doctordleLastAnsweredEpochDay", current.doctordleLastAnsweredEpochDay),
+            doctordleHistoryJson = s.optString("doctordleHistoryJson", current.doctordleHistoryJson).take(80000).ifBlank { current.doctordleHistoryJson },
             examBankFolders = examBankFolders,
             examTemplate = examTemplate,
             examPlansJson = s.optString("examPlansJson", current.examPlansJson).take(20000).ifBlank { current.examPlansJson },

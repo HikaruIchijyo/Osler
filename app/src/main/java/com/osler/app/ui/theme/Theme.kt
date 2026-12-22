@@ -65,6 +65,17 @@ data class AppSettings(
     val qotdLastCorrect: Boolean = false,
     /** Per-day QOTD record JSON map: {"epochDay":{"c":1|0,"s":streak}} (kept small). */
     val qotdHistoryJson: String = "{}",
+    /** Offline Doctordle (diagnosis-guess) daily drill: one deterministic case per local day. */
+    val doctordleEnabled: Boolean = true,
+    val doctordleDateEpochDay: Long = -1L,
+    val doctordleCaseId: String = "",
+    /** Today's guesses as JSON: [{"id":"..","name":"..","correct":false}] (bounded to 6). */
+    val doctordleGuessesJson: String = "[]",
+    val doctordleSolved: Boolean = false,
+    val doctordleStreak: Int = 0,
+    val doctordleLastAnsweredEpochDay: Long = -1L,
+    /** Per-day Doctordle record: {"epochDay":{"c":1|0,"s":streak,"id":"caseId"}}. */
+    val doctordleHistoryJson: String = "{}",
     /** Exam plan selected qbank folder names (CSV). Empty means all qbank packs. */
     val examBankFolders: String = "",
     val examTemplate: String = "",
