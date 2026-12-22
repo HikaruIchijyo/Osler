@@ -65,9 +65,15 @@ fun ModulesScreen(onBack: () -> Unit, onImport: () -> Unit) {
     val packStore = remember { PackStore(context) }
     val scope = rememberCoroutineScope()
     var rows by remember { mutableStateOf<List<CatalogRow>?>(null) }
+    val sizeCache = remember { mutableStateMapOf<String, Long>() }
     var sizes by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
     var disabled by remember { mutableStateOf(store.disabled()) }
-    var revision by remember { mutableIntStateOf(0) }
+    // Rows/pack list revision. Bumped by rescan and delete/install-side changes.
+    var dataRevision by remember { mutableIntStateOf(0) }
+    // Size revision. Bumped only when on-disk contents may have changed (rescan/delete),
+    // so toggling a module never triggers a filesystem walk.
+    var sizeRevision by remember { mutableIntStateOf(0) }
+    var sizeForce by remember { mutableStateOf(true) }
     var pendingDelete by remember { mutableStateOf<CatalogRow?>(null) }
     var exporting by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -167,13 +173,13 @@ fun ModulesScreen(onBack: () -> Unit, onImport: () -> Unit) {
         }
     }
 
-    LaunchedEffect(revision) {
+    LaunchedEffect(dataRevision) {
         val scanned = withContext(Dispatchers.IO) {
             val catalog = PackCatalog.rows(context)
             // PackCatalog hides disabled packs, so read the installed list for the ones switched off.
             val visible = catalog.associateBy { it.pack.folderName }
             val all = packStore.installedPacks()
-            val scannedRows = all.map { pack ->
+            all.map { pack ->
                 visible[pack.folderName] ?: CatalogRow(
                     pack = pack,
                     kind = PackKind.Other,
@@ -184,17 +190,56 @@ fun ModulesScreen(onBack: () -> Unit, onImport: () -> Unit) {
                     correct = 0,
                 )
             }
-            // A fresh scan measures the files that are really on disk; nothing is estimated.
-            val measured = all.associate { pack ->
-                val dir = File(packStore.root, pack.folderName)
-                val bytes = runCatching { dir.walkTopDown().filter { it.isFile }.sumOf { it.length() } }.getOrDefault(0L)
-                pack.folderName to bytes
-            }
-            scannedRows to measured
         }
-        rows = scanned.first
-        sizes = scanned.second
-        AppLog.d("Modules", "Scanned ${scanned.first.size} installed modules")
+        rows = scanned
+        AppLog.d("Modules", "Scanned ${scanned.size} installed modules")
+    }
+
+    // Refresh when returning to this screen (e.g. after importing a module). Catalog is
+    // rescanned, but sizes are only walked for folders not already cached.
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    var seenResume by remember { mutableStateOf(false) }
+    DisposableEffect(lifecycleOwner) {
+        // If already resumed when this effect registers, ON_RESUME won't fire for the initial
+        // entry, so the next one is a genuine return (e.g. from Import).
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+            seenResume = true
+        }
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                if (seenResume) dataRevision++ else seenResume = true
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Measure on-disk sizes off the main thread. Cached per folder so ordinary recompositions
+    // and enable/disable toggles don't re-walk the filesystem. A real rescan (or delete) forces
+    // a fresh walk; otherwise only never-measured folders are measured.
+    LaunchedEffect(rows, sizeRevision) {
+        val snapshot = rows ?: return@LaunchedEffect
+        val force = sizeForce
+        if (force) sizeForce = false
+        val measured = withContext(Dispatchers.IO) {
+            val out = LinkedHashMap<String, Long>()
+            snapshot.forEach { row ->
+                val folder = row.pack.folderName
+                val cached = if (force) null else sizeCache[folder]
+                val bytes = cached ?: run {
+                    val dir = File(packStore.root, folder)
+                    runCatching { dir.walkTopDown().filter { it.isFile }.sumOf { it.length() } }.getOrDefault(0L)
+                }
+                out[folder] = bytes
+            }
+            out
+        }
+        // Drop entries for packs no longer installed.
+        val live = measured.keys
+        sizeCache.keys.toList().forEach { if (it !in live) sizeCache.remove(it) }
+        measured.forEach { (k, v) -> sizeCache[k] = v }
+        sizes = measured
+        AppLog.d("Modules", "Measured sizes for ${measured.size} modules (force=$force)")
     }
 
     val toDelete = pendingDelete
@@ -214,7 +259,11 @@ fun ModulesScreen(onBack: () -> Unit, onImport: () -> Unit) {
                             PackCache.clear()
                         }
                         disabled = store.disabled()
-                        revision++
+                        sizeCache.remove(folder)
+                        // Delete changes what's on disk and which packs exist.
+                        dataRevision++
+                        sizeRevision++
+                        sizeForce = true
                         toast.show("Module deleted")
                     }
                 }) { Text("Delete", color = cs.error) }
@@ -297,7 +346,7 @@ fun ModulesScreen(onBack: () -> Unit, onImport: () -> Unit) {
                         val next = !on
                         store.setEnabled(selectedRow.pack.folderName, next)
                         disabled = store.disabled()
-                        revision++
+                        // Toggle only flips visibility; no filesystem walk and no catalog rescan needed.
                         toast.show(if (next) "Module enabled" else "Module disabled")
                         AppLog.i("Modules", "Module toggled", "${selectedRow.pack.folderName} enabled=$next")
                     })
@@ -322,7 +371,10 @@ fun ModulesScreen(onBack: () -> Unit, onImport: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         BackBar("Modules", onBack, trailing = {
             RoundIconButton(Icons.Rounded.Replay, "Rescan modules", onClick = {
-                revision++
+                // Manual rescan = fresh catalog + fresh on-disk measurement.
+                dataRevision++
+                sizeRevision++
+                sizeForce = true
                 toast.show("Modules rescanned")
                 AppLog.d("Modules", "Manual rescan requested")
             })
@@ -339,11 +391,15 @@ fun ModulesScreen(onBack: () -> Unit, onImport: () -> Unit) {
             q.isBlank() || row.pack.title.contains(q, true) || row.pack.id.contains(q, true) || row.pack.type.contains(q, true) || row.pack.publisher.contains(q, true) || row.pack.sourceLabel().contains(q, true)
         }
         val metaStore = remember(context) { com.osler.app.data.PackMetaStore(context) }
+        // Read per-pack meta once per data refresh (not per recomposition / per row walk).
+        val metas = remember(list, dataRevision) {
+            list.associate { row -> row.pack.folderName to metaStore.get(row.pack.folderName) }
+        }
         // Disabled packs are kept installed but collapsed into a disclosure, like search-only data
         // in the reference design: nothing is deleted, and re-enabling stays one tap away.
         val (shownOn, shownOff) = shown.partition { it.pack.folderName !in disabled }
-        val groups = remember(shownOn, revision) {
-            shownOn.groupBy { row -> familyOf(row.pack, metaStore.get(row.pack.folderName)) }
+        val groups = remember(shownOn, metas) {
+            shownOn.groupBy { row -> familyOf(row.pack, metas[row.pack.folderName]) }
                 .toSortedMap(java.lang.String.CASE_INSENSITIVE_ORDER)
         }
         androidx.compose.foundation.lazy.LazyColumn(
