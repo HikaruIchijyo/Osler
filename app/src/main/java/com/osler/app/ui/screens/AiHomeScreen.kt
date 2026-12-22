@@ -98,7 +98,7 @@ fun AiHomeScreen(
                                 if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             IconButton(onClick = { renameFor = chat; renameDraft = chat.title }) {
-                                androidx.compose.material3.Icon(Icons.Rounded.Edit, contentDescription = "Rename chat", tint = cs.onSurfaceVariant)
+                                androidx.compose.material3.Icon(Icons.Rounded.EditNote, contentDescription = "Rename chat", tint = cs.onSurfaceVariant)
                             }
                             IconButton(onClick = {
                                 scope.launch {
