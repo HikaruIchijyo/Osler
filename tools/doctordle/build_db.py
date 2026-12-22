@@ -214,6 +214,8 @@ def main():
             CREATE INDEX idx_diagnoses_nameNorm ON diagnoses(nameNorm);
             CREATE INDEX idx_cases_diagnosisId ON cases(diagnosisId);
             CREATE INDEX idx_cases_source ON cases(source);
+            CREATE VIRTUAL TABLE diagnoses_fts USING fts5(diagnosisId UNINDEXED, name, aliases, nameNorm UNINDEXED);
+            CREATE VIRTUAL TABLE cases_fts USING fts5(caseId UNINDEXED, diagnosis, clueNorm, tags);
             """
         )
         for d in diagnoses:
@@ -221,10 +223,19 @@ def main():
                 "INSERT INTO diagnoses(diagnosisId,name,nameNorm,aliases,tags,source) VALUES(?,?,?,?,?,?)",
                 (d["diagnosisId"], d["name"], d["nameNorm"], json.dumps(d["aliases"], ensure_ascii=False), json.dumps(d["tags"], ensure_ascii=False), d["source"]),
             )
+            alias_text = " ".join(d.get("aliases", []))
+            cur.execute(
+                "INSERT INTO diagnoses_fts(diagnosisId,name,aliases,nameNorm) VALUES(?,?,?,?)",
+                (d["diagnosisId"], d["name"], alias_text, d["nameNorm"]),
+            )
         for c in cases:
             cur.execute(
                 "INSERT INTO cases(caseId,source,sourceId,diagnosisId,diagnosis,clue,clues,clueNorm,description,difficulty,tags,metadata) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                 (c["caseId"], c["source"], c["sourceId"], c["diagnosisId"], c["diagnosis"], c["clue"], json.dumps(c["clues"], ensure_ascii=False), c["clueNorm"], c["description"], c["difficulty"], json.dumps(c["tags"], ensure_ascii=False), json.dumps(c["metadata"], ensure_ascii=False)),
+            )
+            cur.execute(
+                "INSERT INTO cases_fts(caseId,diagnosis,clueNorm,tags) VALUES(?,?,?,?)",
+                (c["caseId"], c["diagnosis"], c["clueNorm"], " ".join(c.get("tags", []))),
             )
         meta = {
             "schemaVersion": str(SCHEMA_VERSION),

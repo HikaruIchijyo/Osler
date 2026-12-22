@@ -97,12 +97,12 @@ local storage; no local SDK/Gradle build.
   aliasesUsed[], metadata{}). Validate required fields, unique ids, FK resolution/quarantine,
   length/count caps, UTF-8 sanity, no HTML/script payloads; emit `meta(schemaVersion, builtAt,
   sources, counts, checksum)`.
-- **Smart retrieval engine ("little AI", offline, code-only):** SQLite FTS5 index over
-  diagnoses/aliases/cases (and later installed module content) with BM25 ranking, normalized
-  tokens, field boosts (exact diagnosis/alias > clue overlap) and optional specialty/tag prior.
-  Rebuild/update FTS rows and term stats automatically when a module or data set is
-  installed/updated/removed. Powers smart search and Doctordle typeahead ranking. No on-device
-  LLM or model weights; optional Gemini re-rank only behind `aiConsent` and explicit user action.
+- **Smart retrieval engine ("little AI", offline, code-only):** **[PARTIAL]** SQLite FTS5 index
+  over diagnoses/aliases/cases with BM25 ranking and normalized prefix tokens is shipped for
+  Doctordle typeahead (`diagnoses_fts`/`cases_fts` in the bundled asset, DB-backed suggestions).
+  Remaining: extend to installed module content, auto-rebuild/update FTS rows and term stats when
+  a module or data set is installed/updated/removed, and specialty/tag prior. No on-device LLM
+  or model weights; optional Gemini re-rank only behind `aiConsent` and explicit user action.
 - **Game modes and no-repeat:** **[SHIPPED]** daily mode plus random practice mode from unseen case
   IDs (daily and practice tracked separately), no repeat until the pool is exhausted, explicit
   exhaustion/reset rule (never a silent repeat). Progressive verbatim clues (no similarity/near-match

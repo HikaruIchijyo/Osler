@@ -169,11 +169,11 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
     val revealedCount = if (answered) allClues.size else (guesses.size + 1).coerceIn(1, allClues.size.coerceAtLeast(1))
     val visibleClues = allClues.take(revealedCount)
 
-    val suggestions = remember(query, diagnoses, guesses, answered) {
+    val suggestions = remember(query, guesses, answered) {
         if (answered) emptyList()
         else {
             val guessedIds = guesses.map { it.id }.toSet()
-            DoctordleRepository.suggestions(query, diagnoses, limit = 8).filter { it.diagnosisId !in guessedIds }
+            repo.suggestionsFts(query, limit = 8).filter { it.diagnosisId !in guessedIds }
         }
     }
 

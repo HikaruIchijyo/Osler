@@ -115,10 +115,57 @@ class DoctordleRepository(private val context: Context) {
         }
     }
 
+    /**
+     * FTS5-backed diagnosis suggestions (BM25-ranked). Falls back to in-memory scoring when the
+     * FTS table is unavailable or the query can't be expressed as FTS.
+     */
+    fun suggestionsFts(query: String, limit: Int = 8): List<DiagnosisOption> {
+        val q = normalize(query)
+        if (q.isEmpty()) return emptyList()
+        val match = ftsMatchQuery(q) ?: return suggestions(query, allDiagnoses(), limit)
+        return runCatching {
+            withDb { db ->
+                db.rawQuery(
+                    """
+                    SELECT d.diagnosisId, d.name, d.nameNorm, d.aliases
+                    FROM diagnoses_fts f
+                    JOIN diagnoses d ON d.diagnosisId = f.diagnosisId
+                    WHERE diagnoses_fts MATCH ?
+                    ORDER BY bm25(diagnoses_fts, 1.0, 2.0, 1.5, 1.0)
+                    LIMIT ?
+                    """.trimIndent(),
+                    arrayOf(match, limit.toString()),
+                ).use { c ->
+                    val out = ArrayList<DiagnosisOption>(limit)
+                    while (c.moveToNext()) {
+                        out += DiagnosisOption(
+                            diagnosisId = c.getString(0),
+                            name = c.getString(1),
+                            nameNorm = c.getString(2).orEmpty(),
+                            aliases = decodeJsonList(c.getString(3)),
+                        )
+                    }
+                    out
+                }
+            }
+        }.getOrElse { suggestions(query, allDiagnoses(), limit) }
+    }
+
     companion object {
         const val ASSET_PATH = "doctordle/doctordle.db"
         // Bump whenever tools/doctordle/build_db.py rebuilds the asset so installed DBs refresh.
-        const val ASSET_VERSION = "2"
+        const val ASSET_VERSION = "3"
+
+        private fun ftsMatchQuery(normalized: String): String? {
+            val tokens = normalized.split(' ').map { it.trim() }.filter { it.length >= 2 }
+            if (tokens.isEmpty()) return null
+            // Quote tokens to avoid FTS syntax errors; prefix-match the last token for typeahead.
+            return tokens.mapIndexed { i, t ->
+                val safe = t.replace("\"", "")
+                if (safe.isEmpty()) return@mapIndexed null
+                if (i == tokens.lastIndex) "\"$safe\"*" else "\"$safe\""
+            }.filterNotNull().joinToString(" ").ifBlank { null }
+        }
 
         fun normalize(s: String): String = s.lowercase(Locale.ROOT)
             .replace(Regex("[^a-z0-9]+"), " ")
