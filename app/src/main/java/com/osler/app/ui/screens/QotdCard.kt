@@ -79,7 +79,11 @@ fun QotdCard(
                     val rows = PackCatalog.rows(context)
                     val packStore = PackStore(context)
                     val repo = PackRepository(context)
-                    val seen = runCatching { com.osler.app.data.OslerDb(context).seenQotdKeys() }.getOrDefault(emptySet())
+                    val seen = runCatching {
+                        val db = com.osler.app.data.OslerDb(context)
+                        db.importLegacyQotdHistory(settings.qotdHistoryJson)
+                        db.seenQotdKeys()
+                    }.getOrDefault(emptySet())
                     val picked = StudyInsights.questionOfDay(
                         rows = rows,
                         settings = settings,

@@ -143,6 +143,42 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
         }
     }
 
+    /** One-time-ish import from legacy SettingsStore JSON history. */
+    fun importLegacyQotdHistory(json: String) {
+        if (json.isBlank() || json == "{}") return
+        val db = writableDatabase
+        val existing = db.rawQuery("SELECT COUNT(*) FROM qotd_history", null).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+        if (existing > 0) return
+        val obj = runCatching { org.json.JSONObject(json) }.getOrNull() ?: return
+        val keys = obj.keys()
+        db.beginTransaction()
+        try {
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val day = k.toLongOrNull() ?: continue
+                val v = obj.optJSONObject(k) ?: continue
+                val known = v.has("c")
+                val correct = v.optBoolean("c", false)
+                val cv = ContentValues().apply {
+                    put("day_epoch", day)
+                    put("pack", "")
+                    put("question_id", 0)
+                    put("answer_index", -1)
+                    put("correct", if (correct) 1 else 0)
+                    put("score", if (correct) 1 else 0)
+                    put("completed", 1)
+                    put("answered_at", 0L)
+                }
+                if (known || v.has("s")) {
+                    db.insertWithOnConflict("qotd_history", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun unlockAchievement(id: String, at: Long = System.currentTimeMillis()): Boolean {
         val db = writableDatabase
         val existing = db.rawQuery("SELECT 1 FROM achievements WHERE id=? LIMIT 1", arrayOf(id)).use { it.moveToFirst() }
