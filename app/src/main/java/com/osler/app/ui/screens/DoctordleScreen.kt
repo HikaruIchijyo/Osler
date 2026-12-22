@@ -43,6 +43,7 @@ import com.osler.app.data.DiagnosisOption
 import com.osler.app.data.DoctordleCase
 import com.osler.app.data.DoctordleDaily
 import com.osler.app.data.DoctordleRepository
+import com.osler.app.data.OslerDb
 import com.osler.app.data.SettingsStore
 import com.osler.app.data.Tone
 import com.osler.app.ui.components.HairlineCard
@@ -80,6 +81,7 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val settings by store.settings.collectAsState(initial = AppSettings())
     val repo = remember { DoctordleRepository(context) }
+    val oslerDb = remember { OslerDb(context) }
     val cs = MaterialTheme.colorScheme
     val rose = LocalOsler.current.tones.rose
     val today = remember { DoctordleDaily.todayEpochDay() }
@@ -186,7 +188,10 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
             doctordleLastAnsweredEpochDay = today,
             doctordleHistoryJson = DoctordleDaily.upsertHistory(settings, today, solvedAnswer, nextStreak, c.caseId),
         )
-        scope.launch { store.update(next) }
+        scope.launch {
+            store.update(next)
+            withContext(Dispatchers.IO) { oslerDb.recordDoctordleRun(today, c.caseId, "daily", solvedAnswer, dailyGuesses.size) }
+        }
     }
 
     fun markPracticeSeen(caseId: String): String {
@@ -250,6 +255,7 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
                             doctordleHistoryJson = DoctordleDaily.upsertHistory(next, today, true, nextStreak, c.caseId),
                         )
                     )
+                    withContext(Dispatchers.IO) { oslerDb.recordDoctordleRun(today, c.caseId, "daily", true, nextGuesses.size) }
                 }
             } else {
                 scope.launch { store.update(next) }
@@ -265,6 +271,9 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
                         doctordlePracticeSeenJson = if (correct) markPracticeSeen(c.caseId) else settings.doctordlePracticeSeenJson,
                     )
                 )
+                if (correct) {
+                    withContext(Dispatchers.IO) { oslerDb.recordDoctordleRun(today, c.caseId, "practice", true, nextGuesses.size) }
+                }
             }
         }
     }
@@ -284,6 +293,7 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
                         doctordlePracticeSeenJson = markPracticeSeen(c.caseId),
                     )
                 )
+                withContext(Dispatchers.IO) { oslerDb.recordDoctordleRun(today, c.caseId, "practice", false, practiceGuesses.size) }
             }
         }
     }
