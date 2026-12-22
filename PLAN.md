@@ -91,6 +91,10 @@ local storage; no local SDK/Gradle build.
   `python3 tools/doctordle/build_db.py`. Keep the diagnosis master list from `doctordle.org`
   (1,423 names) plus source aliases/equivalence groups; no invented cases, no site scraping by
   the agent (user handles scraping).
+  **[PARTIAL]** `build_db.py` now accepts doctordle-ai native `ProcessedRecord` JSONL and the
+  existing MedQA builder remains. Dataset generation/fetch from `khurhomrir/doctordle-ai` was
+  deferred by user direction in this session (no dataset fetch / no MedGemma).
+
 - **Generator/scraper contract** (`docs/schema-doctordle.md`): `diagnoses` (diagnosisId, name,
   nameNorm, aliases[], tags[], source) and `cases` (schemaVersion, caseId = `source:sourceId`,
   source, sourceId, diagnosisId, diagnosis, clues[], clueNorm, description, difficulty, tags[],
@@ -107,37 +111,35 @@ local storage; no local SDK/Gradle build.
   IDs (daily and practice tracked separately), no repeat until the pool is exhausted, explicit
   exhaustion/reset rule (never a silent repeat). Progressive verbatim clues (no similarity/near-match
   hints) and reveal only after 6 attempts remain enforced.
-- **Local stats:** guess distribution and solved counts in the local DB (Phase 2 storage).
+- **Local stats:** **[SHIPPED]** guess distribution and solved counts in local DB (`OslerDb.doctordleStats`) and shown in Doctordle report.
 - **Acceptance:** all cases from the shared repo bundled verbatim, playable offline, full
   diagnosis list searchable, no repeat within pool, CI green.
 
 ### Phase 2 — Local DB, QOTD, achievements, backup
 
-- **All persisted data in local DB / permanent storage (migration):** audit DataStore prefs,
-  files and in-memory-only state; move structured domain data (QOTD history/answers/streaks,
-  achievements, **Doctordle done data — date, case id, guesses, solved, streak, history**,
-  search/index state, module progress) into a versioned Room/SQLite app DB. AI chat history is
-  already in its own versioned SQLite DB (`AiChatStore`) and in backup/restore; the remaining
-  structured domain stores are migrated here. Versioned,
-  idempotent migrations; old→new mapped; unknown fields tolerated, unknown versions rejected
-  safely; no behavior change except durability. Keys/secrets stay in Keystore-backed storage;
-  large blobs stay in app-private files referenced from DB.
-- **QOTD in local DB + read-only calendar + streak rules:** persist per-day date (local),
-  questionId(s) shown, answer(s), correct/incorrect, score, timestamps, source/module ref,
-  completion state. Done calendar days are read-only (no correcting or re-answering); only
-  today/latest unanswered is answerable. Streak increments only on a completed valid day and
-  breaks to 0 on a missed day, evaluated by local calendar day deterministically. No-repeat
-  questions per module/pool scope with an explicit exhaustion/reset marker.
-- **Achievements:** `achievements` + `achievement_progress` tables, deterministic thresholds
-  (first correct, N correct total, 3/7/30/100-day streak, perfect day, Doctordle wins,
-  no-hint win), idempotent event-driven unlock, small Achievements view, no network.
-- **Encrypted zip backup & restore — complete:** `.zip` container with versioned manifest and
-  checksums, AES-256-GCM encrypted by default (Keystore-backed key) plus a passphrase mode for
-  portability (bounded KDF). Includes **all Doctordle done/progress data**, QOTD
-  history/answers/streaks, achievements, module study data/progress, settings, AI
-  chats/memory/prompts and installed-module metadata/references, with no plaintext secrets.
-  Export via temp + fsync + rename; restore validates fully (size/type/bounds/checksums) before
-  touching live data, auto-snapshots current data, applies atomically and rolls back on failure.
+- **All persisted data in local DB / permanent storage (migration):** **[PARTIAL]** versioned `OslerDb`
+  (`osler.db`, additive migrations) now stores Doctordle runs, QOTD history, achievements,
+  achievement_progress and index_state; Doctordle runs and QOTD answers are dual-written to DB and
+  legacy QOTD history is imported. AI chat history remains in `AiChatStore` (already SQLite) and is
+  in backup/restore. **Remaining:** migrate remaining durable state/index state reads fully to DB as
+  source of truth and complete audit of remaining DataStore/file stores. Keys/secrets stay in
+  Keystore-backed storage; large blobs stay in app-private files referenced from DB.
+- **QOTD in local DB + read-only calendar + streak rules:** **[PARTIAL/SHIPPED]** QOTD answers
+  are persisted to local DB (and legacy history imported); calendar view is read-only for past days;
+  missed-day streak resets to 0 (effective + stored reset); no-repeat question selection is enforced
+  using seen QOTD keys until pool exhaustion. **Remaining:** make DB the sole source of truth for all
+  QOTD history/streak reads and add explicit exhausted-pool notice/reset control where needed.
+- **Achievements:** **[PARTIAL]** `achievements` + `achievement_progress` tables in `OslerDb` with
+  deterministic thresholds and idempotent unlock evaluation wired for QOTD/Doctordle milestones,
+  local-only, no network. **Remaining:** small Achievements view with locked state and broader
+  progress sources (perfect day / no-hint / module mastery).
+- **Encrypted zip backup & restore — complete:** **[SHIPPED/PARTIAL]** `.zip` container with versioned
+  manifest + AES-256-GCM encrypted payload. Keystore-backed key by default; optional passphrase mode
+  for portability (export + restore). Includes OslerDb (Doctordle runs/QOTD history/achievements/index
+  state), QOTD/Doctordle settings, module study data/progress, settings, AI chats/memory/prompts and
+  installed-module metadata/references, with no plaintext secrets. Restore validates format/version and
+  applies atomically with snapshot+rollback. **Remaining:** manifest checksums/size bounds polish and
+  optional large-module-file inclusion with explicit warning.
 - **Metadata discipline (from `MedOsArchive` `b3e280d`):** provenance/origin identity and
   stable source-derived family grouping, stable immutable `id` separate from cosmetic
   `folderName`/`title`, explicit manifest `schema`/`manifestVersion` and `type`/`capabilities`,
