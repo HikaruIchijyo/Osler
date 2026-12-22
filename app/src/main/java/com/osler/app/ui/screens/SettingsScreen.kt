@@ -199,13 +199,16 @@ fun SettingsScreen(
         }
     }
 
+    var showExportDialog by remember { mutableStateOf(false) }
+    var exportPassphraseText by remember { mutableStateOf("") }
     val exportBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        val pass = exportPassphraseText
         scope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
                     val json = StudyBackup.build(context, s)
-                    val blob = com.osler.app.data.BackupCrypto.exportEncrypted(json.toString())
+                    val blob = com.osler.app.data.BackupCrypto.exportEncrypted(json.toString(), pass.takeIf { it.isNotBlank() }?.toCharArray())
                     context.contentResolver.openOutputStream(uri)?.use { out ->
                         out.write(blob.bytes)
                     } ?: error("no stream")
@@ -214,6 +217,7 @@ fun SettingsScreen(
             val msg = if (ok) "Encrypted backup saved." else "Could not write the backup."
             backupStatus = msg
             toast.show(msg)
+            exportPassphraseText = ""
         }
     }
 
@@ -278,6 +282,35 @@ fun SettingsScreen(
                 else -> pendingRestore = parsed.first to parsed.second
             }
         }
+    }
+
+    if (showExportDialog) {
+        AlertDialog(
+            onDismissRequest = { showExportDialog = false },
+            title = { Text("Export backup") },
+            text = {
+                Column {
+                    Text(
+                        "Backups are encrypted. Leave passphrase blank for a device-only backup, or set one to restore on another device.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    OutlinedTextField(
+                        value = exportPassphraseText,
+                        onValueChange = { exportPassphraseText = it },
+                        label = { Text("Passphrase (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton({
+                    showExportDialog = false
+                    exportBackup.launch("osler-backup.zip")
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton({ showExportDialog = false; exportPassphraseText = "" }) { Text("Cancel") } },
+        )
     }
 
     pendingEncryptedBytes?.let { bytes ->
@@ -656,20 +689,20 @@ fun SettingsScreen(
         item {
             HairlineCard(padding = 16.dp) {
                 Text(
-                    "Your answers, review schedules, bookmarks, notes and highlights live only on this device. A JSON backup lets you move them to another phone.",
+                    "Your answers, review schedules, bookmarks, notes, highlights, AI chats and Doctordle data live only on this device. An encrypted backup lets you move them to another phone.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
         item {
-            NavRow(Icons.Rounded.FileDownload, Tone.Blue, "Export backup", "Save answers, notes and highlights as JSON", onClick = {
-                exportBackup.launch("osler-backup.zip")
+            NavRow(Icons.Rounded.FileDownload, Tone.Blue, "Export backup", "Save encrypted backup (device-only or passphrase)", onClick = {
+                showExportDialog = true
             })
         }
         item {
-            NavRow(Icons.Rounded.Upload, Tone.Amber, "Restore backup", "Merge study data from an Osler JSON file", onClick = {
-                restoreBackup.launch(arrayOf("application/json", "text/plain", "*/*"))
+            NavRow(Icons.Rounded.Upload, Tone.Amber, "Restore backup", "Merge study data from an Osler backup file", onClick = {
+                restoreBackup.launch(arrayOf("application/zip", "application/json", "text/plain", "*/*"))
             })
         }
         backupStatus?.let { status ->
