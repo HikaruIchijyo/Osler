@@ -5,6 +5,7 @@ import com.osler.app.ui.theme.AppSettings
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
+import java.util.UUID
 
 /**
  * Builds a portable JSON snapshot of everything the learner has done on this device: settings,
@@ -26,8 +27,15 @@ object StudyBackup {
     private const val MAX_KEY = 200
     private const val MAX_MARK = 4096
     private const val MAX_DOCK_ROUTES = 16
+    private const val MAX_AI_CHATS = AiChatStore.MAX_THREADS
+    private const val MAX_AI_MESSAGES = AiChatStore.MAX_MESSAGES
+    private const val MAX_AI_TEXT = AiChatStore.MAX_TEXT
+    private const val MAX_AI_PROMPTS = AiPrompts.MAX_PROMPTS * 2000
     private val ITEM_KEY = Regex("^[A-Za-z0-9._:#-]{1,$MAX_KEY}$")
     private val FOLDER_KEY = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+    /** Counts of what a restore applied, so the UI can report chats as well as packs. */
+    data class RestoreResult(val packs: Int = 0, val chats: Int = 0)
 
     /** One fully parsed, bounded pack, ready to apply. Populated before any device write. */
     private data class RestoredPack(
@@ -89,10 +97,14 @@ object StudyBackup {
             put("examTemplate", settings.examTemplate.take(64))
             put("examPlansJson", settings.examPlansJson.take(20000))
             put("activeExamPlanId", settings.activeExamPlanId.take(120))
+            // Non-secret AI preferences (prompts, model choice, active prompt) travel with the
+            // backup; aiConsent and API keys stay device-local so restoring a file from someone
+            // else never switches on their cloud assistant or imports a credential.
+            put("aiModel", settings.aiModel.take(120))
+            put("aiPromptsJson", settings.aiPromptsJson.take(MAX_AI_PROMPTS))
+            put("aiActivePromptId", settings.aiActivePromptId.take(64))
             // debugLogging is intentionally device-local: a shared backup must not re-enable
-            // verbose logcat output on another phone. The AI settings and API key are too:
-            // restoring a file from someone else must never switch on their cloud assistant
-            // or import a credential.
+            // verbose logcat output on another phone.
         })
 
         val folders = linkedSetOf<String>()
@@ -134,6 +146,30 @@ object StudyBackup {
             })
         }
         root.put("packs", packs)
+        val chats = JSONArray()
+        AiChatStore(context).exportAll().forEach { t ->
+            val msgs = JSONArray()
+            t.messages.take(MAX_AI_MESSAGES).forEach { m ->
+                msgs.put(
+                    JSONObject()
+                        .put("id", m.id.take(64))
+                        .put("role", if (m.role == "assistant") "assistant" else "user")
+                        .put("text", m.text.take(MAX_AI_TEXT))
+                        .put("at", m.at),
+                )
+            }
+            chats.put(
+                JSONObject()
+                    .put("id", t.id.take(64))
+                    .put("title", t.title.take(80))
+                    .put("folder", t.folder.take(120))
+                    .put("moduleTitle", t.moduleTitle.take(120))
+                    .put("createdAt", t.createdAt)
+                    .put("updatedAt", t.updatedAt)
+                    .put("messages", msgs),
+            )
+        }
+        root.put("aiChats", chats)
         // Checksum covers every other field, so a truncated or hand-edited file is rejected on
         // restore before any device data is touched. org.json uses insertion-ordered maps, so a
         // parse + re-serialise round trip reproduces exactly the string hashed here.
@@ -194,31 +230,50 @@ object StudyBackup {
             activeExamPlanId = s.optString("activeExamPlanId", current.activeExamPlanId).take(120),
             debugLogging = false,
             aiConsent = false,
-            aiModel = com.osler.app.data.AiClient.DEFAULT_MODEL,
+            aiModel = com.osler.app.data.AiClient.DEFAULT_MODEL.let { fallback ->
+                s.optString("aiModel", fallback).take(120).trim().takeIf { AiClient.isValidModel(it) } ?: fallback
+            },
             aiSystemPrompt = "",
-            aiPromptsJson = "[]",
-            aiActivePromptId = "default",
+            aiPromptsJson = runCatching {
+                val raw = s.optString("aiPromptsJson", current.aiPromptsJson).take(MAX_AI_PROMPTS)
+                val parsed = JSONArray(raw)
+                val clean = ArrayList<JSONObject>()
+                for (i in 0 until minOf(parsed.length(), AiPrompts.MAX_PROMPTS)) {
+                    val o = parsed.optJSONObject(i) ?: continue
+                    val id = o.optString("id").trim().take(64)
+                    val text = o.optString("text").trim().take(AiClient.MAX_PERSONA_CHARS)
+                    if (id.isBlank() || text.isBlank()) continue
+                    clean += JSONObject()
+                        .put("id", id)
+                        .put("name", o.optString("name").trim().take(AiPrompts.MAX_NAME).ifBlank { "Prompt" })
+                        .put("text", text)
+                }
+                clean.takeIf { it.isNotEmpty() }?.let { JSONArray(it).toString() } ?: current.aiPromptsJson
+            }.getOrDefault(current.aiPromptsJson),
+            aiActivePromptId = s.optString("aiActivePromptId", "default").take(64).ifBlank { "default" },
         )
     }
 
     /**
      * Writes a backup back into this device. Each pack in the file merges into that pack's local
-     * study data; with [replace] the listed packs are cleared first. Malformed folders, keys and
-     * oversized collections are skipped. Returns how many packs were restored.
+     * study data; with [replace] the listed packs and AI chats are cleared first. Malformed
+     * folders, keys and oversized collections are skipped. Returns how many packs and chats were
+     * restored. Settings are applied separately by [restoreSettings] after this succeeds.
      */
-    fun restore(context: Context, root: JSONObject, replace: Boolean = false): Int {
+    fun restore(context: Context, root: JSONObject, replace: Boolean = false): RestoreResult {
         // Reject tampered/truncated v2 files before a single preference is written.
         verifyIntegrity(root)
         val progress = ProgressStore(context)
         val study = StudyStore(context)
+        val chats = AiChatStore(context)
         val installed = PackStore(context).installedPacks().map { it.folderName }.toSet()
-        val packs = root.optJSONArray("packs") ?: return 0
+        val packs = root.optJSONArray("packs")
 
         // Phase 1 — parse and bound the entire file before touching device data. A malformed
         // later pack can therefore never leave earlier packs half-restored.
-        val parsed = ArrayList<RestoredPack>(minOf(packs.length(), MAX_PACKS))
-        for (i in 0 until minOf(packs.length(), MAX_PACKS)) {
-            val pack = packs.optJSONObject(i) ?: continue
+        val parsed = ArrayList<RestoredPack>(minOf(packs?.length() ?: 0, MAX_PACKS))
+        for (i in 0 until minOf(packs?.length() ?: 0, MAX_PACKS)) {
+            val pack = packs?.optJSONObject(i) ?: continue
             val folder = pack.optString("folder")
             // Only installed packs are accepted: a crafted file cannot invent prefs key namespaces.
             if (!FOLDER_KEY.matches(folder) || folder !in installed) continue
@@ -248,12 +303,14 @@ object StudyBackup {
                 lastDocTitle = pack.optString("lastDocTitle").take(256),
             )
         }
-        if (parsed.isEmpty()) return 0
+        val parsedChats = parseAiChats(root)
+        if (parsed.isEmpty() && parsedChats.isEmpty()) return RestoreResult()
 
-        // Phase 2 — snapshot both stores, then apply every pack. If any commit throws, roll both
-        // stores back to their pre-restore state so the device never keeps a half-applied backup.
+        // Phase 2 — snapshot all three stores, then apply every pack and the AI chat history. If
+        // any commit throws, roll all stores back so the device never keeps a half-applied backup.
         val progressSnapshot = progress.captureState()
         val studySnapshot = study.captureState()
+        val chatSnapshot = chats.exportAll()
         try {
             parsed.forEach { p ->
                 progress.restorePack(
@@ -274,12 +331,52 @@ object StudyBackup {
                     replace = replace,
                 )
             }
+            if (parsedChats.isNotEmpty() || replace) {
+                chats.restoreAll(parsedChats, replace)
+            }
         } catch (t: Throwable) {
             progress.restoreState(progressSnapshot)
             study.restoreState(studySnapshot)
+            chats.restoreAll(chatSnapshot, replace = true)
             throw t
         }
-        return parsed.size
+        return RestoreResult(parsed.size, parsedChats.size)
+    }
+
+    /** Parses and bounds the AI chat history without touching the local chat DB. */
+    private fun parseAiChats(root: JSONObject): List<AiChatThread> {
+        val arr = root.optJSONArray("aiChats") ?: return emptyList()
+        val out = ArrayList<AiChatThread>(minOf(arr.length(), MAX_AI_CHATS))
+        for (i in 0 until minOf(arr.length(), MAX_AI_CHATS)) {
+            val o = arr.optJSONObject(i) ?: continue
+            val id = o.optString("id").take(64)
+            if (id.isBlank()) continue
+            val msgsArr = o.optJSONArray("messages")
+            val msgs = ArrayList<AiChatMessage>()
+            if (msgsArr != null) {
+                for (j in 0 until minOf(msgsArr.length(), MAX_AI_MESSAGES)) {
+                    val m = msgsArr.optJSONObject(j) ?: continue
+                    val text = m.optString("text").take(MAX_AI_TEXT)
+                    if (text.isBlank()) continue
+                    msgs += AiChatMessage(
+                        id = m.optString("id").take(64).ifBlank { UUID.randomUUID().toString() },
+                        role = if (m.optString("role") == "assistant") "assistant" else "user",
+                        text = text,
+                        at = m.optLong("at", 0L),
+                    )
+                }
+            }
+            out += AiChatThread(
+                id = id,
+                title = o.optString("title").take(80).ifBlank { "New chat" },
+                folder = o.optString("folder").take(120),
+                moduleTitle = o.optString("moduleTitle").take(120),
+                createdAt = o.optLong("createdAt", 0L),
+                updatedAt = o.optLong("updatedAt", 0L),
+                messages = msgs,
+            )
+        }
+        return out
     }
 
     /**

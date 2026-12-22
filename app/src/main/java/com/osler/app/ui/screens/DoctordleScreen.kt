@@ -60,7 +60,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * Offline Doctordle daily drill: one deterministic case per local day, with persisted guesses,
- * streak and read-only monthly analysis. No hints; reveal appears only after all attempts are used.
+ * streak and read-only monthly analysis. Starts with the question (clue 1); each wrong guess
+ * reveals the next verbatim clue as a hint. Reveal appears only after all attempts are used.
  */
 @Composable
 fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
@@ -120,6 +121,12 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
     val answeredToday = sameDay && DoctordleDaily.isAnsweredToday(settings, today)
     val exhausted = guesses.size >= maxGuesses
     val streak = DoctordleDaily.effectiveStreak(settings, today)
+    val allClues = remember(case) {
+        if (case == null) emptyList() else case.clues.ifEmpty { listOf(case.clue) }
+    }
+    // Question first, then one new verbatim clue per wrong guess; full set only after answering.
+    val revealedCount = if (answeredToday) allClues.size else (guesses.size + 1).coerceIn(1, allClues.size.coerceAtLeast(1))
+    val visibleClues = allClues.take(revealedCount)
 
     val suggestions = remember(query, diagnoses, guesses, answeredToday) {
         if (answeredToday) emptyList()
@@ -209,19 +216,19 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text("TODAY'S CASE", style = MaterialTheme.typography.labelSmall, color = cs.primary)
                             Text(
-                                "${guesses.size} of $maxGuesses guesses · Streak $streak day${if (streak == 1) "" else "s"}",
+                                "${guesses.size} of $maxGuesses guesses · $revealedCount of ${allClues.size} clues · Streak $streak day${if (streak == 1) "" else "s"}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant,
                             )
                         }
                     }
-                    case.clues.forEachIndexed { index, clueText ->
+                    visibleClues.forEachIndexed { index, clueText ->
                         Row(Modifier.padding(top = 10.dp)) {
                             Text(
-                                "${index + 1}.",
-                                Modifier.width(22.dp),
+                                if (index == 0) "Q" else "H$index",
+                                Modifier.width(26.dp),
                                 style = MaterialTheme.typography.labelLarge,
-                                color = cs.primary,
+                                color = if (index == 0) cs.primary else rose,
                             )
                             Text(
                                 clueText,
@@ -231,10 +238,18 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
                             )
                         }
                     }
-                    if (case.tags.isNotEmpty()) {
+                    if (answeredToday && case.tags.isNotEmpty()) {
                         Text(
                             case.tags.joinToString(" · "),
                             Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                    if (!answeredToday && !exhausted && revealedCount < allClues.size) {
+                        Text(
+                            "Wrong guesses reveal the remaining ${allClues.size - revealedCount} clue${if (allClues.size - revealedCount == 1) "" else "s"}, one at a time.",
+                            Modifier.padding(top = 10.dp),
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
                         )

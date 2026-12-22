@@ -51,9 +51,14 @@ local storage; no local SDK/Gradle build.
   `ASSET_VERSION = "2"` to refresh installed DBs; no invented cases.
 - **[SHIPPED]** Daily QOTD-like drill: one deterministic case per local day
   (`DoctordleDaily.caseForDay`), no-repeat over the case pool via local day history, 6 attempts,
-  typeahead suggestions, no hints after a wrong answer, Reveal only after attempts are exhausted,
-  case `description` shown after reveal, clue rendered as plain text, "study aid, not clinical
-  advice" framing.
+  typeahead suggestions, progressive verbatim clues (question + clue 1 first, one more clue per
+  wrong guess), Reveal only after attempts are exhausted, case `description` shown after reveal,
+  clue rendered as plain text, "study aid, not clinical advice" framing.
+- **[SHIPPED]** AI chats tile moved from More › App into More › Browse; AI chat history migrated
+  from JSON files to a versioned local SQLite DB (`AiChatStore`, one-time legacy import) and
+  included in `StudyBackup` export/restore (bounded, checksum-verified, with rollback). Non-secret
+  AI preferences (model, prompts, active prompt) travel with the backup; `aiConsent` and API keys
+  stay device-local.
 - **[SHIPPED]** Streak/read-only history: `DoctordleDaily.effectiveStreak` /
   `streakAfterAnswer` breaks the streak on a missed day; `DoctordleReportScreen` monthly
   calendar is read-only (cells cannot be tapped to correct or alter history); settings › Study
@@ -100,8 +105,8 @@ local storage; no local SDK/Gradle build.
   LLM or model weights; optional Gemini re-rank only behind `aiConsent` and explicit user action.
 - **Game modes and no-repeat:** keep the daily mode; add random practice mode from unseen case
   IDs (daily and practice tracked separately), no repeat until the pool is exhausted, explicit
-  exhaustion/reset rule (never a silent repeat). Keep the shipped rule of **no hints after a
-  wrong answer** and reveal only after 6 attempts.
+  exhaustion/reset rule (never a silent repeat). Keep the shipped rule of **progressive verbatim
+  clues** (no similarity/near-match hints) and reveal only after 6 attempts.
 - **Local stats:** guess distribution and solved counts in the local DB (Phase 2 storage).
 - **Acceptance:** all cases from the shared repo bundled verbatim, playable offline, full
   diagnosis list searchable, no repeat within pool, CI green.
@@ -111,7 +116,9 @@ local storage; no local SDK/Gradle build.
 - **All persisted data in local DB / permanent storage (migration):** audit DataStore prefs,
   files and in-memory-only state; move structured domain data (QOTD history/answers/streaks,
   achievements, **Doctordle done data — date, case id, guesses, solved, streak, history**,
-  search/index state, module progress) into a versioned Room/SQLite app DB. Versioned,
+  search/index state, module progress) into a versioned Room/SQLite app DB. AI chat history is
+  already in its own versioned SQLite DB (`AiChatStore`) and in backup/restore; the remaining
+  structured domain stores are migrated here. Versioned,
   idempotent migrations; old→new mapped; unknown fields tolerated, unknown versions rejected
   safely; no behavior change except durability. Keys/secrets stay in Keystore-backed storage;
   large blobs stay in app-private files referenced from DB.
@@ -186,8 +193,9 @@ local storage; no local SDK/Gradle build.
   `masmacer/-doctordle`.
 - **"Train itself":** automatic local FTS/BM25 re-indexing on module/data change, offline,
   code-only; no on-device LLM or downloaded weights.
-- **Wrong answers:** no hints after a wrong answer; Reveal only after all 6 attempts are used
-  (supersedes the master plan's "near match" hint idea).
+- **Wrong answers:** progressive verbatim clues — question + clue 1 first, one additional clue
+  revealed per wrong guess; no similarity/near-match hints; Reveal only after all 6 attempts are
+  used (supersedes both the earlier "no hints" rule and the master plan's "near match" idea).
 - **Streak:** breaks on any missed day, restarts from 0; calendar done-days are read-only.
 - **No-repeat:** enforced for QOTD and Doctordle until pool exhaustion, with explicit reset.
 - **Backup encryption:** Keystore-backed AES-256-GCM zip by default, passphrase mode for

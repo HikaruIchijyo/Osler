@@ -40,15 +40,15 @@ fun MoreScreen(
         if (settings.doctordleEnabled) {
             add(HubEntry("doctordle", "Doctordle", "One diagnosis case a day, offline", Icons.Rounded.Lightbulb, Tone.Amber))
         }
+        if (settings.aiConsent) {
+            add(HubEntry("ai", "AI chats", "Ask Osler AI about any installed module", Icons.Rounded.AutoAwesome, Tone.Violet))
+        }
     }
     val packs = listOf(
         HubEntry("modules", "Modules", "Turn imported packs on or off", Icons.Rounded.Tune, Tone.Violet),
         HubEntry("import", "Import packs", "Add one or several .zip packs at once", Icons.Rounded.FileDownload, Tone.Teal),
     )
     val app = buildList {
-        if (settings.aiConsent) {
-            add(HubEntry("ai", "AI chats", "Ask Osler AI about any installed module", Icons.Rounded.AutoAwesome, Tone.Violet))
-        }
         add(HubEntry("logs", "Logs", "App diagnostics and errors", Icons.Rounded.Description, Tone.Blue))
         add(HubEntry("settings", "Settings", "Appearance, navigation, study data", Icons.Rounded.Settings, Tone.Green))
     }

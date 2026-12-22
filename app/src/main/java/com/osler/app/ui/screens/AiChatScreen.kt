@@ -38,8 +38,8 @@ private data class ChatLine(val id: String, val mine: Boolean, val text: String,
 private const val QUOTA_COOLDOWN_MS = 60_000
 
 /**
- * AI chat. Messages are saved locally on-device (app files dir) only when the user explicitly
- * sends a question / receives a reply. Nothing is auto-sent on open.
+ * AI chat. Messages are saved in the local SQLite chat DB (and included in StudyBackup) only
+ * when the user explicitly sends a question / receives a reply. Nothing is auto-sent on open.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

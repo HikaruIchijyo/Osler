@@ -213,8 +213,8 @@ fun SettingsScreen(
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val packs = StudyBackup.restore(context, root, replace)
-                    StudyBackup.restoreSettings(root, s) to packs
+                    val restored = StudyBackup.restore(context, root, replace)
+                    StudyBackup.restoreSettings(root, s) to restored
                 }.getOrNull()
             }
             if (result == null) {
@@ -223,7 +223,8 @@ fun SettingsScreen(
                 toast.show(msg)
             } else {
                 onChange(result.first)
-                backupStatus = "Restored ${result.second} pack(s) from the backup."
+                val restored = result.second
+                backupStatus = "Restored ${restored.packs} pack(s) and ${restored.chats} AI chat(s) from the backup."
                 toast.show(backupStatus!!)
             }
         }
@@ -237,7 +238,9 @@ fun SettingsScreen(
                     val text = readBackupText(context.contentResolver, uri, StudyBackup.BACKUP_MAX_BYTES)
                         ?: error("backup too large")
                     val root = JSONObject(text)
-                    root to (root.optJSONArray("packs")?.length() ?: 0)
+                    val packCount = root.optJSONArray("packs")?.length() ?: 0
+                    val chatCount = root.optJSONArray("aiChats")?.length() ?: 0
+                    root to (packCount + chatCount)
                 }.getOrNull()
             }
             if (parsed == null) {
@@ -256,9 +259,10 @@ fun SettingsScreen(
             title = { Text("Restore backup") },
             text = {
                 Text(
-                    "This file has study data for up to $count pack(s). Merge keeps what is already " +
-                        "on this device and adds the backup's data. Replace clears those packs first — " +
-                        "their current notes, highlights and progress will be lost.",
+                    "This file has study data and AI chats for up to $count item(s). Merge keeps what is " +
+                        "already on this device and adds the backup's data. Replace clears those packs " +
+                        "and chats first — their current notes, highlights, progress and chat history " +
+                        "will be lost.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
