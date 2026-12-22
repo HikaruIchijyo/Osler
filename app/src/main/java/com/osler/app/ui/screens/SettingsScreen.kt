@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import com.osler.app.UpdateUiState
 import com.osler.app.data.AiClient
 import com.osler.app.data.AiKeyStore
+import com.osler.app.data.AppLog
 import com.osler.app.data.FontStore
 import com.osler.app.data.StudyBackup
 import com.osler.app.data.Tone
