@@ -4,31 +4,8 @@
 
 ### Added
 
-- **Commit-ID pre-releases.** Every push to `dev` or a `feature/**` branch builds an APK and publishes a pre-release labelled `v1.4.4 - <short commit id>`; `main` keeps the release tags. No version or tag is bumped for development builds. Pre-releases get their own changelog (Unreleased notes plus commits since the last release tag) instead of the release notes.
-- **Offline Doctordle daily drill.** Settings › Study → Doctordle (on by default) shows one verbatim case per day in More, with diagnosis typeahead, six attempts and progressive clues: you start with the question and clue 1, and each wrong guess reveals the next clue. The answer is revealed only after all six attempts, with a read-only streak/calendar report and no repeat until the case pool is exhausted. Progress and answers travel in backup/restore.
-- **Faster Modules screen.** Installed-pack sizes are measured off the main thread and cached, so switching a pack on or off no longer triggers a 5–6 s rescan.
-- **A clearer Modules screen.** A rescan button, an installed-module and on-disk-size summary, a distinct icon/tone per family, id and size on each row, and an import shortcut. Switched-off packs stay installed but collapse into a hidden-modules disclosure instead of disappearing.
-- **Multi-colour highlights.** Pick one of five highlighter colours before marking text; every mark keeps its own colour in the reader, the quiz stem and backup/restore. Highlights saved before this change keep their accent tint.
-- **Pictures in notes.** Add an image from the gallery or paste one into a Notebook, article or question note. Pictures are re-encoded to bounded JPEG (metadata stripped), kept inside the note itself, shown as thumbnails in lists, and travel with backup/restore. Up to six per note.
-- **Optional AI assistant.** Settings › AI has a default-off Gemini assistant. "Ask AI" in a question or article answers about the module you have open, using your own API key. Models are listed from Google's models endpoint with your key (Flash is faster; Pro is more capable and may cost more); several keys can be stored, and when one hits its quota the next key takes over the same question so the chat resumes where it stopped. AI chats live in More › Browse, are stored in a local SQLite database and travel with backup/restore (API keys and consent do not).
-- **Connection test on key save.** Saving a key verifies it against Google's models endpoint first; a key that doesn't work is never stored.
-- **Editable system prompt.** Settings › AI → Assistant → Instructions can replace the assistant persona; the security rules always apply, and Reset restores the built-in default.
-- **Token economy.** The assistant sends a shorter system prompt, a bounded context (4,000 chars), at most 6 history turns (800 chars each, 4,000 total) and answers capped at 2,400 chars with maxOutputTokens 512.
-
-### Security
-
-- **Backup restore is safe by default.** Restoring now asks you to choose Merge (keeps this device's newer notes, highlights and progress) or Replace (clears the listed packs first). Only installed packs can be restored, keys and collection sizes are bounded, oversized files are rejected, and a shared backup no longer re-enables debug logging here.
-- **Signing secrets can come from environment variables**, so neither CI nor a local build needs a plaintext `keystore.properties`.
-- **Smaller attack surface.** Cleartext network traffic is disabled, app backups are off, only the log-export folder is shareable, pack imports accept only local content/file URIs from known Zip types, and untrusted packs are capped on file count and extracted size (zip-bomb guard).
-- **Calculator pages are sandboxed.** The embedded WebView cannot navigate away, open windows, touch local files or make network requests.
-- **Verbose logs stay off unless you enable them.** Debug and info entries (which can contain study text, file names and URLs) are no longer recorded by default. Update links are restricted to this project's GitHub pages.
-- **AI is off until you opt in and add your own key.** The key is encrypted in Android Keystore and sent only to Google in a request header; the prompt carries only bounded text from the one module you have open, with instructions to ignore anything inside it. No redirects, strict timeouts and a response cap limit egress, key-like text is redacted from replies, and AI consent and API keys are excluded from backups and reset on restore.
-
-### Fixed
-
-- **No more log spam for non-QBank packs.** Packs that are not question banks no longer run Questions/Subjects/Systems queries, and an expected "no such table" is logged at debug instead of as a WARN.
-- **Restoring keeps what you did since the backup.** Merge now unions answers, bookmarks and progress with the device's existing data instead of overwriting it.
-- **Highlights keep their colours.** Layering one colour over another no longer erases the earlier mark, the highlight gesture stays in sync when a screen is reused, and highlighting selected text uses the colour you last picked.
+- **Merged Doctordle case bank (all in repo, deduped).** Merged `ca1f2429_doctordle-all.zip` (5 sources, 1191 cases) into the repo `doctordle-games` set case-by-case by `caseId` (0 duplicates, 0 conflicting IDs). Canonical asset now bundles 1734 verbatim cases / 1870 diagnoses across 6 sources, rebuilt offline (`doctordle.db`, schema v2) with `manifest.json`/`report.json` recording counts, per-source totals, dedupe result and SHA-256.
+- **FTS for all searchable Doctordle schemas.** FTS5 search is defined/rebuilt for every searchable content table (`diagnoses_fts`, `cases_fts`) with BM25-ranked, parameterized query examples documented in `docs/schema-doctordle.md`; `build_db.py` regenerates FTS + manifest/report for every build.
 
 ## [1.4.4] — 2026-12-20
 
