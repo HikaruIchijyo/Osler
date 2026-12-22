@@ -417,7 +417,9 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                             )
                             settingsStore.update(next)
                             withContext(Dispatchers.IO) {
-                                com.osler.app.data.OslerDb(context).recordQotd(today, session.qotdPack, session.qotdQuestionId, session.chosen ?: -1, right, completed = true)
+                                val db = com.osler.app.data.OslerDb(context)
+                                db.recordQotd(today, session.qotdPack, session.qotdQuestionId, session.chosen ?: -1, right, completed = true)
+                                com.osler.app.data.Achievements.evaluate(db, qotdStreak = next.qotdStreak, totalCorrectAnswers = db.doctordleStats().solved)
                             }
                             com.osler.app.data.AppLog.i("QOTD", "Recorded answer", "correct=$right streak=${next.qotdStreak} day=$today")
                         }

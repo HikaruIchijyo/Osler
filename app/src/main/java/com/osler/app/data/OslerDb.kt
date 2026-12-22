@@ -143,6 +143,25 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
         }
     }
 
+    fun unlockAchievement(id: String, at: Long = System.currentTimeMillis()): Boolean {
+        val db = writableDatabase
+        val existing = db.rawQuery("SELECT 1 FROM achievements WHERE id=? LIMIT 1", arrayOf(id)).use { it.moveToFirst() }
+        if (existing) return false
+        db.insert("achievements", null, ContentValues().apply {
+            put("id", id)
+            put("unlocked_at", at)
+            put("seen", 0)
+        })
+        return true
+    }
+
+    fun unlockedAchievements(): Set<String> {
+        val db = readableDatabase
+        return db.rawQuery("SELECT id FROM achievements", null).use { c ->
+            buildSet { while (c.moveToNext()) add(c.getString(0).orEmpty()) }
+        }
+    }
+
     data class DoctordleStats(
         val total: Int,
         val solved: Int,

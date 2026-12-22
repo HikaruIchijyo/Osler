@@ -1,0 +1,31 @@
+package com.osler.app.data
+
+data class AchievementDef(val id: String, val title: String, val description: String)
+
+object Achievements {
+    val all = listOf(
+        AchievementDef("first_correct", "First correct", "Answer your first question correctly."),
+        AchievementDef("correct_10", "10 correct", "Answer 10 questions correctly."),
+        AchievementDef("correct_50", "50 correct", "Answer 50 questions correctly."),
+        AchievementDef("streak_3", "3-day streak", "Keep a 3-day QOTD streak."),
+        AchievementDef("streak_7", "7-day streak", "Keep a 7-day QOTD streak."),
+        AchievementDef("streak_30", "30-day streak", "Keep a 30-day QOTD streak."),
+        AchievementDef("doctordle_first", "First diagnosis", "Solve a Doctordle case."),
+        AchievementDef("doctordle_10", "10 diagnoses", "Solve 10 Doctordle cases."),
+    )
+
+    fun evaluate(oslerDb: OslerDb, qotdStreak: Int, totalCorrectAnswers: Int) : List<String> {
+        val unlocked = mutableListOf<String>()
+        fun unlock(id: String) { if (oslerDb.unlockAchievement(id)) unlocked += id }
+        if (totalCorrectAnswers >= 1) unlock("first_correct")
+        if (totalCorrectAnswers >= 10) unlock("correct_10")
+        if (totalCorrectAnswers >= 50) unlock("correct_50")
+        if (qotdStreak >= 3) unlock("streak_3")
+        if (qotdStreak >= 7) unlock("streak_7")
+        if (qotdStreak >= 30) unlock("streak_30")
+        val stats = oslerDb.doctordleStats()
+        if (stats.solved >= 1) unlock("doctordle_first")
+        if (stats.solved >= 10) unlock("doctordle_10")
+        return unlocked
+    }
+}

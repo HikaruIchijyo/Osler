@@ -192,7 +192,10 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
         )
         scope.launch {
             store.update(next)
-            withContext(Dispatchers.IO) { oslerDb.recordDoctordleRun(today, c.caseId, "daily", solvedAnswer, dailyGuesses.size) }
+            withContext(Dispatchers.IO) {
+                oslerDb.recordDoctordleRun(today, c.caseId, "daily", solvedAnswer, dailyGuesses.size)
+                com.osler.app.data.Achievements.evaluate(oslerDb, qotdStreak = next.qotdStreak, totalCorrectAnswers = oslerDb.doctordleStats().solved)
+            }
         }
     }
 
