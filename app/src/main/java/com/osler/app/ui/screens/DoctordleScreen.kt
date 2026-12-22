@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,6 +55,7 @@ import com.osler.app.ui.theme.AppSettings
 import com.osler.app.ui.theme.LocalOsler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -64,6 +66,7 @@ import kotlinx.coroutines.withContext
 fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
     val context = LocalContext.current
     val store = remember { SettingsStore(context) }
+    val scope = rememberCoroutineScope()
     val settings by store.settings.collectAsState(initial = AppSettings())
     val repo = remember { DoctordleRepository(context) }
     val cs = MaterialTheme.colorScheme
@@ -135,7 +138,7 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
             doctordleLastAnsweredEpochDay = today,
             doctordleHistoryJson = DoctordleDaily.upsertHistory(settings, today, solved, nextStreak, case.caseId),
         )
-        store.update(next)
+        scope.launch { store.update(next) }
     }
 
     fun submitGuess() {
@@ -155,16 +158,18 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
         selected = null
         if (correct) {
             val nextStreak = DoctordleDaily.streakAfterAnswer(next, today)
-            store.update(
-                next.copy(
-                    doctordleSolved = true,
-                    doctordleStreak = nextStreak,
-                    doctordleLastAnsweredEpochDay = today,
-                    doctordleHistoryJson = DoctordleDaily.upsertHistory(next, today, true, nextStreak, c.caseId),
+            scope.launch {
+                store.update(
+                    next.copy(
+                        doctordleSolved = true,
+                        doctordleStreak = nextStreak,
+                        doctordleLastAnsweredEpochDay = today,
+                        doctordleHistoryJson = DoctordleDaily.upsertHistory(next, today, true, nextStreak, c.caseId),
+                    )
                 )
-            )
+            }
         } else {
-            store.update(next)
+            scope.launch { store.update(next) }
         }
     }
 
