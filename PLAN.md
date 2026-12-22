@@ -127,8 +127,9 @@ local storage; no local SDK/Gradle build.
 - **QOTD in local DB + read-only calendar + streak rules:** **[PARTIAL/SHIPPED]** QOTD answers
   are persisted to local DB (and legacy history imported); calendar view is read-only for past days;
   missed-day streak resets to 0 (effective + stored reset); no-repeat question selection is enforced
-  using seen QOTD keys until pool exhaustion. **Remaining:** make DB the sole source of truth for all
-  QOTD history/streak reads and add explicit exhausted-pool notice/reset control where needed.
+  using seen QOTD keys until pool exhaustion, with an explicit no-repeat pool reset control.
+  **Remaining:** make DB the sole source of truth for all QOTD history/streak reads and show an
+  explicit exhausted-pool notice when the full pool has been seen.
 - **Achievements:** **[PARTIAL]** `achievements` + `achievement_progress` tables in `OslerDb` with
   deterministic thresholds and idempotent unlock evaluation wired for QOTD/Doctordle milestones,
   local-only, no network. **Remaining:** small Achievements view with locked state and broader
