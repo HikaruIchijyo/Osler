@@ -29,6 +29,7 @@ fun MoreScreen(
     onLogs: () -> Unit,
     onAi: () -> Unit = {},
     onDoctordle: () -> Unit = {},
+    onAchievements: () -> Unit = {},
 ) {
     androidx.compose.runtime.LaunchedEffect(Unit) { com.osler.app.data.AppLog.d("More", "More screen opened") }
     val context = LocalContext.current
@@ -37,6 +38,7 @@ fun MoreScreen(
     val browse = buildList {
         add(HubEntry("clinical", "Clinical", "Diagnosis, drugs and reference libraries", Icons.Rounded.MedicalInformation, Tone.Teal))
         add(HubEntry("study", "Study", "Search, progress, review and flashcards", Icons.Rounded.School, Tone.Violet))
+        add(HubEntry("achievements", "Achievements", "Local milestones and streak wins", Icons.Rounded.Trophy, Tone.Amber))
         if (settings.doctordleEnabled) {
             add(HubEntry("doctordle", "Doctordle", "One diagnosis case a day, offline", Icons.Rounded.Lightbulb, Tone.Amber))
         }
@@ -60,6 +62,8 @@ fun MoreScreen(
                     "clinical" -> onClinical()
                     "study" -> onStudy()
                     "doctordle" -> onDoctordle()
+                    "ai" -> onAi()
+                    "achievements" -> onAchievements()
                 }
             }
         }

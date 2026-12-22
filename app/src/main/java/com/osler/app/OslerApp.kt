@@ -103,6 +103,7 @@ private object Routes {
     const val SettingsAi = "settings?tab={tab}"
     const val Doctordle = "doctordle"
     const val DoctordleReport = "doctordle-report"
+    const val Achievements = "achievements"
 }
 
 /** Placeholder shown when the AI routes are opened while the AI assistant is off. */
@@ -349,6 +350,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                         }
                     }
                     composable(Routes.DoctordleReport) { DoctordleReportScreen { nav.popBackStack() } }
+                    composable(Routes.Achievements) { com.osler.app.ui.screens.AchievementsScreen { nav.popBackStack() } }
                     composable(TopDest.More.route) {
                         MoreScreen(
                             onClinical = { go(TopDest.Clinical) },
@@ -359,6 +361,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onLogs = { nav.navigate(Routes.Logs) },
                             onAi = { nav.navigate(Routes.AiHome) },
                             onDoctordle = { nav.navigate(Routes.Doctordle) },
+                            onAchievements = { nav.navigate(Routes.Achievements) },
                         )
                     }
                     composable(TopDest.Clinical.route) {
