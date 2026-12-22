@@ -2,14 +2,18 @@
 
 ## [Unreleased — dev]
 
+### Fixed
+
+- **Doctordle suggestions:** selecting a suggestion now closes the suggestion list and fills the diagnosis.
+- **QOTD from Home:** opens the question directly when unanswered, and opens the analysis/report when already answered.
+- **AI settings:** the AI settings control opens the AI settings page (not the general settings page).
+- **Notes:** typing no longer loses spaces; note editor layout fixed.
+
 ### Changed
 
-- **Stream Home decluttered and customizable.** Resume hero kept; progress moved to a one-line strip inside the hero (`N answered · X% correct · N day streak`). Replaced the wide QOTD card with a “Today” row of 3 equal tiles (Question of the day / Doctordle / Ask AI) reusing existing state sources. Categories hidden by default; Continue remains. Round pencil opens “Edit home” bottom sheet to reorder/show/hide sections (versioned `homeLayoutJson`, safe default). Classic home unchanged.
-- **Doctordle redesigned (logic unchanged).** Header streak chip, Daily/Practice pill control, case card with clue pips and labelled clue rows, guesses list, and pinned bottom input above keyboard with upward suggestions (max 5, prefix highlight, 44dp rows) + 52dp submit button. Daily seeding/stats/guess logic untouched.
+- **AI chats:** chats can be renamed from the AI chats list.
+- **Naming:** “Osler UI” name used across the app/docs (replacing the old “Stream” name).
 
-### Docs
-
-- Added DESIGN.md recipes for editable home sections and pinned input with upward suggestions; updated PLAN.md with current status/remaining phases.
 
 ## [1.4.4] — 2026-12-20
 
@@ -261,8 +265,8 @@ the format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- **Stream is one fixed look.** The modern interface now always renders dark with glass on, so the
-  theme and glass controls no longer appear while Stream is selected. Switching styles no longer
+- **Osler UI is one fixed look.** The modern interface now always renders dark with glass on, so the
+  theme and glass controls no longer appear while Osler UI is selected. Switching styles no longer
   rewrites your saved Classic theme choice.
 - **Classic keeps the theme controls.** Light, Dark, System and AMOLED, plus the glass switch, are
   shown only for Classic; Light stays hidden while glass is on.
@@ -282,7 +286,7 @@ the format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   instead of the whole sentence: long-press and drag, tap a word to mark it, tap a mark to remove
   it; overlaps merge. Marks persist, follow edits (anchored start/end/occurrence + sentence
   fallback), and old sentence highlights still open as marks. One shared renderer, so Classic and
-  Stream behave the same.
+  Osler UI behave the same.
 - **In-app update check.** Settings → About compares the installed version with the latest GitHub
   release and offers *Release notes* or *Later* (8 hours). A manual check is available too; it
   never downloads or installs anything and fails silently offline.
@@ -292,7 +296,7 @@ the format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- **Stream and Glass are dark-only.** While either is on, Light is no longer offered and a saved
+- **Osler UI and Glass are dark-only.** While either is on, Light is no longer offered and a saved
   Light choice migrates to Dark; the theme control shows Dark / System / AMOLED.
 - **Dynamic colour now works.** It follows the wallpaper scheme from Android 12 instead of silently
   doing nothing, including in AMOLED, and the accent picker bows out while it is on.
@@ -325,7 +329,7 @@ and no network permission.
     `wrong` tag.
   - Both are built off the main thread and written through Android's file picker, so the app needs
     no storage permission.
-- **Stream is the default interface**, with **glass surfaces on** and the **Pandan lime** accent, so
+- **Osler UI is the default interface**, with **glass surfaces on** and the **Pandan lime** accent, so
   a fresh install opens in the app's most characteristic style. Classic, other themes and other
   accents remain one tap away in *Settings → Appearance*.
 - `CHANGELOG.md`, a rewritten `README.md`, a design recipe for the export card, and a maintained
@@ -346,7 +350,7 @@ and no network permission.
 ### Earlier builds (0.1.0 – 0.1.40)
 
 - **0.1.40** — PDF and Anki bank export; README rewrite.
-- **0.1.39** — icons on Library bookmark tiles in Stream.
+- **0.1.39** — icons on Library bookmark tiles in Osler UI.
 - **0.1.38** — glass dock no longer turns white in the dark theme.
 - **0.1.37** — Settings split into category pages; glass dock gradient; category and poster icons.
 - **0.1.36** — shared colour-fade helper for glass alpha; design docs.
@@ -354,8 +358,8 @@ and no network permission.
 - **0.1.34** — optional pack icons on Home; Q-Bank metric tile colours fixed.
 - **0.1.33** — keyboard overlap, dock tint and Q-Bank stat colours.
 - **0.1.32** — glass tints, note save button, Q-Bank stat colours.
-- **0.1.31** — ETG/UpToDate reader crash fixed; compact Stream dock.
-- **0.1.30** — optional Stream interface style and glass theme.
+- **0.1.31** — ETG/UpToDate reader crash fixed; compact Osler UI dock.
+- **0.1.30** — optional Osler UI interface style and glass theme.
 - **0.1.29** — library entries no longer empty (double `ORDER BY`).
 - **0.1.28** — DrugsScreen route fix; faster UpToDate library, better reader errors.
 - **0.1.26** — reader no longer hangs; faster library and monograph open.

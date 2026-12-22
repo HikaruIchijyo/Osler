@@ -33,7 +33,7 @@ local storage; no local SDK/Gradle build.
 ### Earlier app roadmap (1.0.0–1.1.0 and local study loop)
 
 - **[SHIPPED]** PDF + Anki bank export (`QuestionExport.kt`, `PdfExport.kt`, `AnkiExport.kt`),
-  Stream + glass defaults, Notebook, exact-selection highlights with colour marks, in-app
+  Osler UI + glass defaults, Notebook, exact-selection highlights with colour marks, in-app
   update check, content font import, QOTD, exam plan, weakest subjects, comeback queue and
   answer review links. Details in `CHANGELOG.md`.
 - **[SHIPPED]** JVM unit test source set (`junit:4.13.2`, `testDebugUnitTest` in CI) with
@@ -69,7 +69,7 @@ local storage; no local SDK/Gradle build.
   history) and included in encrypted `StudyBackup` export/restore (`StudyBackup.kt`).
   Migration of this data into the structured local app DB is tracked in Phase 2 below.
 - **[SHIPPED]** AI chat stop control, QOTD no-repeat pool-exhausted notice, and Doctordle "no-hint first guess" achievement (existing achievement source; not duplicated).
-- **[SHIPPED]** Stream Home declutter: Resume hero kept, progress one-line strip in hero, “Today” row (QOTD/Doctordle/Ask AI tiles reusing existing state), editable home sections (reorder/show-hide, versioned `homeLayoutJson`, safe default Today/Progress/Continue visible, Categories hidden), Edit home sheet.
+- **[SHIPPED]** Osler UI Home declutter: Resume hero kept, progress one-line strip in hero, “Today” row (QOTD/Doctordle/Ask AI tiles reusing existing state), editable home sections (reorder/show-hide, versioned `homeLayoutJson`, safe default Today/Progress/Continue visible, Categories hidden), Edit home sheet.
 - **[SHIPPED]** Doctordle redesign: streak chip header, Daily/Practice segmented control, clue pips + labelled clue rows, guesses list, pinned bottom input above keyboard with upward suggestions (max 5) and 52dp submit button; game logic/seeding/stats unchanged.
 - **[SHIPPED]** Hardening/AI baseline on `dev`: `3891bc4` (`ACCESS_NETWORK_STATE`, AI network
   preflight and internet-permission error), earlier AI consent/draft-only prompt UX, QOTD
@@ -192,7 +192,7 @@ local storage; no local SDK/Gradle build.
 - Deliverables: updated `docs/SECURITY_AUDIT.md` (findings table, severity, fix/"unverified"),
   `docs/REFACTOR_REPORT.md`, CI green, "how to verify" list.
 
-## MingMing upstream (imported)
+## MingMing uposlerUi (imported)
 
 - **[IMPORTED 2026-12-22]** Pulled latest `Grung-khan/MingMing` (`5f99b2c`, `v0.15.3`) into local workspace repo.
 - **New in MingMing 0.15.3 (relevant notes):** online NCBI sources (opt-in, Tauri-only), reader AI chat with grounded library source chips, library figures/caption search, preferred model + refresh, independent review mode, short AI explanations (120-180 words), "send question images" honored by both AI paths, stop control, verified exact-source quotes, larger tool budgets, explanation reuse/persistence fixes, and backup/import/reset safety around AI key/store.
@@ -218,8 +218,16 @@ local storage; no local SDK/Gradle build.
 - **Out of scope (earlier decisions):** keyboard shortcuts, PWA/WASM DB support, desktop
   (Tauri/Rust) builds, user-imported `.woff2` webfonts. Osler is Android-only and bundles
   its fonts. Subject/system filters, question-count picker, timed sessions, per-pack progress
-  and SRS, reader resume, JSON backup/restore, Classic + Stream with Light/Dark/AMOLED and
+  and SRS, reader resume, JSON backup/restore, Classic + Osler UI with Light/Dark/AMOLED and
   glass already exist.
+
+## Tweaks shipped (this turn)
+- [SHIPPED] Doctordle suggestion pick closes the list and fills the diagnosis.
+- [SHIPPED] QOTD Home tile opens the question directly when unanswered, report when answered (auto-start route).
+- [SHIPPED] AI chat rename in AI chats list.
+- [SHIPPED] AI settings entry routes to the AI settings page.
+- [SHIPPED] Note editor preserves spaces while typing; notebook editor layout wrapped.
+- [SHIPPED] “Osler UI” naming replaces “Stream” across app code/docs.
 
 ## Updated plan (remaining, after this turn)
 
@@ -240,4 +248,4 @@ local storage; no local SDK/Gradle build.
 
 ### Verification / delivery notes
 - This environment has no local Android SDK/Gradle/emulator, so `./gradlew assembleDebug testDebugUnitTest lintDebug` and screenshots cannot be produced here. Verification is via GitHub Actions on push (`build.yml`); confirm green before release.
-- Requested screenshots (Home, Edit home, Doctordle empty/typing solved in Stream dark+glass and Stream light) need to be captured on an Android SDK/emulator/device.
+- Requested screenshots (Home, Edit home, Doctordle empty/typing solved in Osler UI dark+glass and Osler UI light) need to be captured on an Android SDK/emulator/device.

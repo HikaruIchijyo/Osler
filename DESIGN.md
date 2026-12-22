@@ -10,28 +10,28 @@ Other apps copy the tokens and rules; only names/palette accents may differ.
 3. **Identity colour is decoration only.** Per-subject/bank/book colours go on small tiles, dots and
    covers (`LocalOsler.current.tints`, `tones`), never on bars, buttons or selection.
 4. **Coral = attention.** Wrong answers, "review needed", destructive. No yellow/amber except warnings.
-5. **Never hand-roll a card.** Use the shared components below so Classic, Stream and Glass all work.
+5. **Never hand-roll a card.** Use the shared components below so Classic, Osler UI and Glass all work.
 
 ## 2. Styles (Settings → Appearance)
 | Setting | Values | Notes |
 |---|---|---|
-| Interface style | Stream (default) / Classic | `LocalOsler.current.stream` |
-| Theme | Light / Dark / System / AMOLED | **Classic only.** Stream renders Dark with glass always on; Light is hidden while glass is on |
-| Glass | on / off | **Classic only.** Always on in Stream; glass surfaces are dark-only |
+| Interface style | Osler UI (default) / Classic | `LocalOsler.current.oslerUi` |
+| Theme | Light / Dark / System / AMOLED | **Classic only.** Osler UI renders Dark with glass always on; Light is hidden while glass is on |
+| Glass | on / off | **Classic only.** Always on in Osler UI; glass surfaces are dark-only |
 | Dynamic colour | on / off | Android 12+: accent, containers, tiles and decorative tones come from the wallpaper |
-| Accent | Pandan lime (Stream default), Teal (Classic default), others | `Accents`; hidden while dynamic colour is on |
+| Accent | Pandan lime (Osler UI default), Teal (Classic default), others | `Accents`; hidden while dynamic colour is on |
 
-Every new screen MUST look right in: Classic + Stream, Light + Dark + AMOLED, Glass on + off.
+Every new screen MUST look right in: Classic + Osler UI, Light + Dark + AMOLED, Glass on + off.
 
 ## 3. Tokens (never hard-code colours, sizes or fonts in screens)
-- **Colour**: `MaterialTheme.colorScheme` only. Stream dark = Ink (`#0B0C0F`, text `#F5F1E8`),
+- **Colour**: `MaterialTheme.colorScheme` only. Osler UI dark = Ink (`#0B0C0F`, text `#F5F1E8`),
   light = ivory (`#F5F1E8`). Tinted tiles: `LocalOsler.current.tints.bg(i)/fg(i)`.
-  Status tones: `LocalOsler.current.tones` (`rose` = coral in Stream).
-- **Type**: Classic = Inter. Stream = Figtree (UI) + Bricolage Grotesque (display: `displaySmall`,
+  Status tones: `LocalOsler.current.tones` (`rose` = coral in Osler UI).
+- **Type**: Classic = Inter. Osler UI = Figtree (UI) + Bricolage Grotesque (display: `displaySmall`,
   `headlineMedium/Small`, `titleLarge`). Reader/question stems = Merriweather (`StemStyle`).
   Always use `MaterialTheme.typography.*`, never raw `fontSize` (except decorative initials).
-- **Shape**: use `MaterialTheme.shapes.*` (Stream: 8/12/18/24/32). Buttons: `btnShape()`
-  (pill in Stream). Circles/pills for icon buttons, chips, tabs, dock.
+- **Shape**: use `MaterialTheme.shapes.*` (Osler UI: 8/12/18/24/32). Buttons: `btnShape()`
+  (pill in Osler UI). Circles/pills for icon buttons, chips, tabs, dock.
 - **Spacing**: screen side padding 20–24dp; vertical rhythm 10–12dp between cards; card padding 16dp;
   list row padding 14–16dp; bottom inset = `LocalDockInset.current + 24.dp` on dock screens.
 - **Touch**: min 44dp targets; every icon has a `contentDescription`.
@@ -57,9 +57,9 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
 | Need | Use |
 |---|---|
 | Screen with big title + list | `TopLevelScreen(title, subtitle) { items }` |
-| Secondary screen header | `BackBar(title, onBack, trailing)` (round back + display title in Stream) |
+| Secondary screen header | `BackBar(title, onBack, trailing)` (round back + display title in Osler UI) |
 | Card / list row container | `HairlineCard(onClick)` |
-| Section heading | `SectionLabel` / `SectionHeader` (heading in Stream, boxed label in Classic) |
+| Section heading | `SectionLabel` / `SectionHeader` (heading in Osler UI, boxed label in Classic) |
 | Primary / secondary action | `PillButton`, Material `Button` with `shape = btnShape()` |
 | Icon button | `RoundIconButton` |
 | Icons | `OslerIcons` — style from Settings › Appearance: Rounded, Outlined, Filled, Sharp, Lucide, Line, Glyph |
@@ -72,7 +72,7 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
 | Navigation row | `NavRow` |
 | Hub tiles (Clinical, Study, More) | `HubGrid(entries) { HubTile }` — two per row, last odd tile stays half-width |
 | Empty/loading | centered `CircularProgressIndicator` or icon chip + title + body |
-| Bottom nav | `OslerDock` (2–5 destinations; contents and edge from Settings › Navigation; icon-only lime circle in Stream) |
+| Bottom nav | `OslerDock` (2–5 destinations; contents and edge from Settings › Navigation; icon-only lime circle in Osler UI) |
 | Hero (Home, bank page) | glow backdrop + `displaySmall` title + one lime pill CTA |
 
 ### Bottom sheets
@@ -96,7 +96,7 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
   `Behaviour`, `Library`, `Study data`, `About`); each opens a `BackBar` sub-page of grouped
   `HairlineCard`s, 12–14dp between controls, every option with a one-line `bodySmall` description.
   System back closes the sub-page. `Appearance` shows the theme (Light/Dark/System/AMOLED) and
-  glass controls only in Classic: Stream is always dark with glass, so it shows a one-line note
+  glass controls only in Classic: Osler UI is always dark with glass, so it shows a one-line note
   instead. `Navigation` holds the dock position `Segmented` and one `DockRow` per slot (move up /
   down, remove) plus a `DockAddRow` per unused screen; Home is locked and the bar needs 2–5 items.
   New settings must apply to both styles.
@@ -165,7 +165,7 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
   finished when the view leaves composition. Search from the tooltip opens the app's own Search
   screen seeded with the query.
 
-- **Home sections (editable)**: Stream Home keeps the full-bleed Resume hero fixed. Below it render
+- **Home sections (editable)**: Osler UI Home keeps the full-bleed Resume hero fixed. Below it render
   sections from a versioned `homeLayoutJson` setting (`HomeLayout`, ids: today/progress/categories/
   continue; default = Today, Progress, Continue visible, Categories hidden). Unknown/missing ids fall
   back to defaults; never crash. Progress is a one-line strip inside the hero
@@ -184,14 +184,14 @@ glow backdrop (`Modifier.oslerGround()`, `glowBackdrop`).
 ## 7. Colour usage checklist
 - Selected / progress / CTA → `primary`. Text on it → `onPrimary`.
 - Wrong / review / delete → `LocalOsler.current.tones.rose`.
-- Correct → `primary` tint (not a separate green) in Stream.
+- Correct → `primary` tint (not a separate green) in Osler UI.
 - Highlights → per-mark palette background via `highlightColorFor(mark.colorId, primary)`; marks with no colour (id `-1`) fall back to `primary.fade(.28f)`. The selection preview uses the same helper at `.16f`, while the native selection toolbar keeps `primary.fade(.30f)`.
 - Highlighter palette → `HighlightPalette` in `theme/Color.kt`: five fixed content hues (Yellow, Green, Blue, Pink, Purple; ids 0–4). These are content decoration like the identity tones, not theme tokens. Edit mode shows a palette row in `HighlightableText` and stores the chosen id as `c` on `HighlightMark`; read mode renders each saved mark in its own colour.
 
 ## 8. Adding a feature (checklist)
 1. Reuse a recipe from §6 and components from §5. If none fits, extend a shared component, don't fork.
 2. No hard-coded `Color(0x…)`, `fontSize`, `RoundedCornerShape(n)` in screens (use tokens/`btnShape`).
-3. Check Classic/Stream × Light/Dark/AMOLED × Glass in a screenshot.
+3. Check Classic/Osler UI × Light/Dark/AMOLED × Glass in a screenshot.
 4. Respect `LocalDockInset` and `LocalDockTop`, status/navigation bar insets and the IME. A bar at
    the top pads the top of `TopLevelScreen`; a hidden bar (inset 0) leaves both system bars to the
    screen.

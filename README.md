@@ -35,7 +35,7 @@
 - **No accounts, no tracking.** No analytics or accounts. Network is only a silent GitHub release check and, if you opt in, the Gemini AI assistant you configure yourself. Study data, progress and settings stay in the app's private storage.
 - **Built for reading.** A calm, editorial layout — Inter for the interface, Merriweather for stems
   and explanations, tabular numerals wherever a number matters.
-- **Two interfaces, one accent.** *Stream* — the default — is a dense, tactile dark-glass
+- **Two interfaces, one accent.** *Osler UI* — the default — is a dense, tactile dark-glass
   interface; *Classic* is a quieter reading app with System, Light, Dark and AMOLED Black themes
   and optional glass. A single accent colour runs through the app.
 - **A bar you arrange.** Settings › Navigation picks which screens sit in the bottom bar, in what
@@ -102,14 +102,14 @@ Calm, dense, readable · one accent for everything interactive · identity colou
 coral only for attention · never hand-roll a card
 ```
 
-- **Type** — Inter (UI), Figtree + Bricolage Grotesque in Stream, Merriweather for stems and reader text
-- **Colour** — Material 3 tokens only; nine accent families; pandan lime in Stream, teal in Classic
-- **Shape** — hairline borders and soft surfaces; pill buttons in Stream, 16 dp corners in Classic
+- **Type** — Inter (UI), Figtree + Bricolage Grotesque in Osler UI, Merriweather for stems and reader text
+- **Colour** — Material 3 tokens only; nine accent families; pandan lime in Osler UI, teal in Classic
+- **Shape** — hairline borders and soft surfaces; pill buttons in Osler UI, 16 dp corners in Classic
 - **Motion** — short fades and small slides, all gated by *Reduce motion*
 - **Glass** — translucent surfaces over a soft glow, never an opaque white card
 
-Every screen is checked in Classic × Stream, Light × Dark × AMOLED, with glass on and off.
-Stream itself is always dark with glass, so its theme controls stay hidden.
+Every screen is checked in Classic × Osler UI, Light × Dark × AMOLED, with glass on and off.
+Osler UI itself is always dark with glass, so its theme controls stay hidden.
 
 ## Install
 
@@ -231,7 +231,7 @@ metadata improvements.
 
 Every release is listed in [`CHANGELOG.md`](CHANGELOG.md), and the same notes appear on the
 [releases page](https://github.com/HikaruIchijyo/Osler/releases). **1.0.0** adds PDF and Anki bank
-export, makes Stream with glass the default look, and publishes full releases from the changelog
+export, makes Osler UI with glass the default look, and publishes full releases from the changelog
 instead of pre-releases.
 
 ## License
