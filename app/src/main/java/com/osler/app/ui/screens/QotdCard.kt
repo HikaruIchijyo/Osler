@@ -79,6 +79,7 @@ fun QotdCard(
                     val rows = PackCatalog.rows(context)
                     val packStore = PackStore(context)
                     val repo = PackRepository(context)
+                    val seen = runCatching { com.osler.app.data.OslerDb(context).seenQotdKeys() }.getOrDefault(emptySet())
                     val picked = StudyInsights.questionOfDay(
                         rows = rows,
                         settings = settings,
@@ -86,6 +87,7 @@ fun QotdCard(
                         countFor = { row -> packStore.find(row.pack.folderName)?.let { repo.questionCount(it) } ?: row.total },
                         refAt = { row, index -> packStore.find(row.pack.folderName)?.let { repo.questionRefAt(it, index) } },
                         refById = { row, id -> packStore.find(row.pack.folderName)?.let { repo.questionRefsByIds(it, listOf(id)).firstOrNull() } },
+                        seenKeys = seen,
                     )
                     picked to rows
                 }

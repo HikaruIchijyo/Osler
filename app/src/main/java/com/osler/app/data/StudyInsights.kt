@@ -36,6 +36,7 @@ object StudyInsights {
         countFor: (CatalogRow) -> Int,
         refAt: (CatalogRow, Int) -> PackRepository.QuestionRef?,
         refById: (CatalogRow, Int) -> PackRepository.QuestionRef?,
+        seenKeys: Set<String> = emptySet(),
     ): Qotd? {
         val selected = selectedExamBanks(rows, settings)
         val qbanks = selected.filter { it.kind == PackKind.QBank && it.total > 0 }
@@ -59,9 +60,36 @@ object StudyInsights {
         val prevKey = if (settings.qotdDateEpochDay == epochDay - 1 && settings.qotdQuestionId > 0 && settings.qotdPack.isNotBlank()) {
             "${settings.qotdPack}#${settings.qotdQuestionId}"
         } else null
+        // No-repeat: skip previously seen questions when pool is not exhausted.
+        val avoid = if (seenKeys.isNotEmpty() && seenKeys.size < total) seenKeys else emptySet()
         val seed = epochDay
         var global = positiveMod(seed.hashMix(), total)
-        repeat(counts.size + 2) {
+        repeat((total + 8).coerceAtMost(400)) {
+            var cursor = global
+            var pickedRow: CatalogRow? = null
+            var localIndex = 0
+            for ((row, c) in counts) {
+                if (cursor < c) { pickedRow = row; localIndex = cursor; break }
+                cursor -= c
+            }
+            val row = pickedRow ?: counts.last().first
+            val ref = runCatching { refAt(row, localIndex) }.getOrNull()
+                ?: runCatching { refById(row, localIndex + 1) }.getOrNull()
+            if (ref != null) {
+                val key = "${row.pack.folderName}#${ref.id}"
+                val blocked = (prevKey != null && total > 1 && key == prevKey) || (key in avoid)
+                if (blocked) {
+                    global = (global + 1 + positiveMod((seed / 7).hashMix(), (total - 1).coerceAtLeast(1))) % total
+                } else {
+                    return Qotd(row.pack.folderName, ref.id, row.pack.title, total, ref.title.ifBlank { ref.stemPreview.ifBlank { "Question ${ref.id}" } })
+                }
+            } else {
+                global = (global + 1) % total
+            }
+        }
+        // Exhausted/no-unique fallback: allow seen, but still avoid previous day when possible.
+        global = positiveMod(seed.hashMix(), total)
+        repeat((total + 2).coerceAtMost(200)) {
             var cursor = global
             var pickedRow: CatalogRow? = null
             var localIndex = 0
