@@ -85,15 +85,13 @@ local storage; no local SDK/Gradle build.
 
 - **All cases from the user's shared GitHub repo (no case-set limit).** There is no starter,
   curated or capped subset: bundle **all** cases from the repo the user shared, verbatim, with
-  exact-duplicate dedupe only. Current asset (543 cases) came from `masmacer/-doctordle`;
-  confirm the exact repo link if a different one was intended, then replace
-  `tools/doctordle/{cases.jsonl,diagnoses.json}` and run
-  `python3 tools/doctordle/build_db.py`. Keep the diagnosis master list from `doctordle.org`
-  (1,423 names) plus source aliases/equivalence groups; no invented cases, no site scraping by
-  the agent (user handles scraping).
-  **[PARTIAL]** `build_db.py` now accepts doctordle-ai native `ProcessedRecord` JSONL and the
-  existing MedQA builder remains. Dataset generation/fetch from `khurhomrir/doctordle-ai` was
-  deferred by user direction in this session (no dataset fetch / no MedGemma).
+  exact-duplicate dedupe only. **[SHIPPED/PARTIAL]** Merged case banks case-by-case by `caseId`
+  (no duplicates): repo `doctordle-games` (543) + `ca1f2429_doctordle-all.zip` (5 sources, 1191 cases,
+  0 only-new vs union check showed overlap rules; final union 1734 cases / 1870 diagnoses across 6
+  sources). Rebuilt `doctordle.db` (schema v2) + `manifest.json`/`report.json` with counts, per-source
+  totals, dedupe result and SHA-256. `build_db.py` accepts doctordle-ai `ProcessedRecord` JSONL and
+  the existing MedQA builder remains. Dataset generation/fetch from `khurhomrir/doctordle-ai` remains
+  deferred by user direction (no dataset fetch / no MedGemma).
 
 - **Generator/scraper contract** (`docs/schema-doctordle.md`): `diagnoses` (diagnosisId, name,
   nameNorm, aliases[], tags[], source) and `cases` (schemaVersion, caseId = `source:sourceId`,
@@ -102,11 +100,12 @@ local storage; no local SDK/Gradle build.
   length/count caps, UTF-8 sanity, no HTML/script payloads; emit `meta(schemaVersion, builtAt,
   sources, counts, checksum)`.
 - **Smart retrieval engine ("little AI", offline, code-only):** **[PARTIAL]** SQLite FTS5 index
-  over diagnoses/aliases/cases with BM25 ranking and normalized prefix tokens is shipped for
-  Doctordle typeahead (`diagnoses_fts`/`cases_fts` in the bundled asset, DB-backed suggestions).
-  Remaining: extend to installed module content, auto-rebuild/update FTS rows and term stats when
-  a module or data set is installed/updated/removed, and specialty/tag prior. No on-device LLM
-  or model weights; optional Gemini re-rank only behind `aiConsent` and explicit user action.
+  over all searchable content tables (all schemas: `diagnoses_fts`, `cases_fts`) with BM25 ranking and
+  normalized prefix tokens is shipped for Doctordle typeahead; builder regenerates FTS for all searchable
+  tables and schema/docs include parameterized query examples. Remaining: extend to installed module
+  content, auto-rebuild/update FTS rows and term stats when a module or data set is installed/updated/
+  removed, and specialty/tag prior. No on-device LLM or model weights; optional Gemini re-rank only
+  behind `aiConsent` and explicit user action.
 - **Game modes and no-repeat:** **[SHIPPED]** daily mode plus random practice mode from unseen case
   IDs (daily and practice tracked separately), no repeat until the pool is exhausted, explicit
   exhaustion/reset rule (never a silent repeat). Progressive verbatim clues (no similarity/near-match
