@@ -126,6 +126,44 @@ object DoctordleDaily {
         return arr.toString()
     }
 
+    fun parseSeenIds(json: String): Set<String> = runCatching {
+        val arr = org.json.JSONArray(json.ifBlank { "[]" })
+        (0 until arr.length()).mapNotNull { i -> arr.optString(i).takeIf { it.isNotBlank() } }.toSet()
+    }.getOrDefault(emptySet())
+
+    fun serializeSeenIds(ids: Collection<String>): String {
+        val arr = org.json.JSONArray()
+        ids.forEach { id -> if (id.isNotBlank()) arr.put(id.take(200)) }
+        return arr.toString()
+    }
+
+    /**
+     * Picks a random practice case not in [seenIds]. Returns null when the pool is exhausted
+     * (caller should offer an explicit reset). [excludeCaseId] avoids repeating the current case.
+     */
+    fun pickPracticeCase(
+        repo: DoctordleRepository,
+        seenIds: Set<String>,
+        excludeCaseId: String = "",
+        random: kotlin.random.Random = kotlin.random.Random.Default,
+    ): DoctordleCase? {
+        val ids = repo.allCaseIds()
+        if (ids.isEmpty()) return null
+        var pool = ids.filter { it !in seenIds }
+        if (pool.isEmpty()) return null
+        if (pool.size > 1 && excludeCaseId.isNotBlank()) {
+            val withoutCurrent = pool.filter { it != excludeCaseId }
+            if (withoutCurrent.isNotEmpty()) pool = withoutCurrent
+        }
+        val pick = pool[random.nextInt(pool.size)]
+        return repo.caseById(pick)
+    }
+
+    fun practicePoolExhausted(repo: DoctordleRepository, seenIds: Set<String>): Boolean {
+        val ids = repo.allCaseIds()
+        return ids.isNotEmpty() && ids.all { it in seenIds }
+    }
+
     private fun Long.hashMix(): Int {
         var x = this
         x = x xor (x ushr 33)

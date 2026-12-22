@@ -76,6 +76,12 @@ data class AppSettings(
     val doctordleLastAnsweredEpochDay: Long = -1L,
     /** Per-day Doctordle record: {"epochDay":{"c":1|0,"s":streak,"id":"caseId"}}. */
     val doctordleHistoryJson: String = "{}",
+    /** Practice mode (separate from daily): current case, guesses, and seen-case ids (JSON array). */
+    val doctordlePracticeCaseId: String = "",
+    val doctordlePracticeGuessesJson: String = "[]",
+    val doctordlePracticeSolved: Boolean = false,
+    val doctordlePracticeAnswered: Boolean = false,
+    val doctordlePracticeSeenJson: String = "[]",
     /** Exam plan selected qbank folder names (CSV). Empty means all qbank packs. */
     val examBankFolders: String = "",
     val examTemplate: String = "",

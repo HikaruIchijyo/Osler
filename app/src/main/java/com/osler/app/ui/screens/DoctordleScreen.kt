@@ -58,10 +58,20 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private enum class DoctordleMode { Daily, Practice }
+
+private data class LoadedDoctordle(
+    val opts: List<DiagnosisOption>,
+    val count: Int,
+    val dayCase: DoctordleCase?,
+    val practiceCase: DoctordleCase?,
+    val settings: AppSettings,
+)
+
 /**
- * Offline Doctordle daily drill: one deterministic case per local day, with persisted guesses,
- * streak and read-only monthly analysis. Starts with the question (clue 1); each wrong guess
- * reveals the next verbatim clue as a hint. Reveal appears only after all attempts are used.
+ * Offline Doctordle drill: daily deterministic case (QOTD-like) plus random practice mode.
+ * Starts with the question (clue 1); each wrong guess reveals the next verbatim clue as a hint.
+ * Reveal appears only after all attempts are used. Practice uses a separate no-repeat pool.
  */
 @Composable
 fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
@@ -79,7 +89,9 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
     var loadError by remember { mutableStateOf<String?>(null) }
     var diagnoses by remember { mutableStateOf<List<DiagnosisOption>>(emptyList()) }
     var caseCount by remember { mutableIntStateOf(0) }
-    var currentCase by remember { mutableStateOf<DoctordleCase?>(null) }
+    var dailyCase by remember { mutableStateOf<DoctordleCase?>(null) }
+    var practiceCase by remember { mutableStateOf<DoctordleCase?>(null) }
+    var mode by rememberSaveable { mutableStateOf(DoctordleMode.Daily) }
 
     var query by rememberSaveable { mutableStateOf("") }
     var selected by remember { mutableStateOf<DiagnosisOption?>(null) }
@@ -92,20 +104,39 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
                 val opts = repo.allDiagnoses()
                 val c = repo.caseCount()
                 val dayCase = DoctordleDaily.caseForDay(repo, current, today)
-                Triple(Triple(opts, c, dayCase), current, opts)
+                val seen = DoctordleDaily.parseSeenIds(current.doctordlePracticeSeenJson)
+                val practice = when {
+                    current.doctordlePracticeCaseId.isNotBlank() ->
+                        runCatching { repo.caseById(current.doctordlePracticeCaseId) }.getOrNull()
+                    else -> DoctordleDaily.pickPracticeCase(repo, seen)
+                }
+                LoadedDoctordle(opts, c, dayCase, practice, current)
             }
         }
-        result.onSuccess { (bundle, current, opts) ->
-            val (optsFromDb, c, dayCase) = bundle
-            diagnoses = optsFromDb
-            caseCount = c
-            currentCase = dayCase
-            if (dayCase == null) {
+        result.onSuccess { loaded ->
+            diagnoses = loaded.opts
+            caseCount = loaded.count
+            dailyCase = loaded.dayCase
+            practiceCase = loaded.practiceCase
+            val current = loaded.settings
+            if (loaded.dayCase == null) {
                 loadError = "No cases are bundled yet. Add cases to tools/doctordle/cases.jsonl and rebuild the asset."
-            } else if (current.doctordleDateEpochDay != today || current.doctordleCaseId != dayCase.caseId) {
-                store.update(current.copy(doctordleDateEpochDay = today, doctordleCaseId = dayCase.caseId))
+            } else {
+                val dayFix = current.doctordleDateEpochDay != today || current.doctordleCaseId != loaded.dayCase.caseId
+                val practiceFix = loaded.practiceCase != null && current.doctordlePracticeCaseId != loaded.practiceCase.caseId
+                if (dayFix || practiceFix) {
+                    var next = current
+                    if (dayFix) next = next.copy(doctordleDateEpochDay = today, doctordleCaseId = loaded.dayCase.caseId)
+                    if (practiceFix) next = next.copy(
+                        doctordlePracticeCaseId = loaded.practiceCase!!.caseId,
+                        doctordlePracticeGuessesJson = "[]",
+                        doctordlePracticeSolved = false,
+                        doctordlePracticeAnswered = false,
+                    )
+                    store.update(next)
+                }
             }
-            AppLog.d("Doctordle", "Daily case loaded", "day=$today case=${dayCase?.caseId.orEmpty()} cases=$c diagnoses=${opts.size}")
+            AppLog.d("Doctordle", "Cases loaded", "day=$today case=${loaded.dayCase?.caseId.orEmpty()} practice=${loaded.practiceCase?.caseId.orEmpty()} cases=${loaded.count} diagnoses=${loaded.opts.size}")
             loading = false
         }.onFailure { e ->
             loadError = e.message ?: "Couldn't load Doctordle data."
@@ -113,70 +144,147 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
         }
     }
 
-    val case = currentCase
-    val sameDay = settings.doctordleDateEpochDay == today && case != null && settings.doctordleCaseId == case.caseId
-    val guesses = remember(settings.doctordleGuessesJson, sameDay) {
+    val isDaily = mode == DoctordleMode.Daily
+    val case = if (isDaily) dailyCase else practiceCase
+    val sameDay = settings.doctordleDateEpochDay == today && dailyCase != null && settings.doctordleCaseId == dailyCase.caseId
+    val dailyGuesses = remember(settings.doctordleGuessesJson, sameDay) {
         if (sameDay) DoctordleDaily.parseGuesses(settings.doctordleGuessesJson) else emptyList()
     }
-    val answeredToday = sameDay && DoctordleDaily.isAnsweredToday(settings, today)
+    val practiceGuesses = remember(settings.doctordlePracticeGuessesJson, settings.doctordlePracticeCaseId) {
+        DoctordleDaily.parseGuesses(settings.doctordlePracticeGuessesJson)
+    }
+    val guesses = if (isDaily) dailyGuesses else practiceGuesses
+    val answeredDaily = sameDay && DoctordleDaily.isAnsweredToday(settings, today)
+    val answeredPractice = settings.doctordlePracticeAnswered && settings.doctordlePracticeCaseId.isNotBlank() && practiceCase?.caseId == settings.doctordlePracticeCaseId
+    val answered = if (isDaily) answeredDaily else answeredPractice
+    val solved = if (isDaily) (answeredDaily && settings.doctordleSolved) else (answeredPractice && settings.doctordlePracticeSolved)
     val exhausted = guesses.size >= maxGuesses
     val streak = DoctordleDaily.effectiveStreak(settings, today)
+    val seenPractice = remember(settings.doctordlePracticeSeenJson) { DoctordleDaily.parseSeenIds(settings.doctordlePracticeSeenJson) }
+    val practiceExhausted = remember(seenPractice, caseCount) { caseCount > 0 && seenPractice.size >= caseCount }
     val allClues = remember(case) {
         if (case == null) emptyList() else case.clues.ifEmpty { listOf(case.clue) }
     }
     // Question first, then one new verbatim clue per wrong guess; full set only after answering.
-    val revealedCount = if (answeredToday) allClues.size else (guesses.size + 1).coerceIn(1, allClues.size.coerceAtLeast(1))
+    val revealedCount = if (answered) allClues.size else (guesses.size + 1).coerceIn(1, allClues.size.coerceAtLeast(1))
     val visibleClues = allClues.take(revealedCount)
 
-    val suggestions = remember(query, diagnoses, guesses, answeredToday) {
-        if (answeredToday) emptyList()
+    val suggestions = remember(query, diagnoses, guesses, answered) {
+        if (answered) emptyList()
         else {
             val guessedIds = guesses.map { it.id }.toSet()
             DoctordleRepository.suggestions(query, diagnoses, limit = 8).filter { it.diagnosisId !in guessedIds }
         }
     }
 
-    fun commitAnswer(solved: Boolean) {
-        if (case == null) return
+    fun commitDailyAnswer(solvedAnswer: Boolean) {
+        val c = dailyCase ?: return
         val nextStreak = DoctordleDaily.streakAfterAnswer(settings, today)
         val next = settings.copy(
-            doctordleSolved = solved,
+            doctordleSolved = solvedAnswer,
             doctordleStreak = nextStreak,
             doctordleLastAnsweredEpochDay = today,
-            doctordleHistoryJson = DoctordleDaily.upsertHistory(settings, today, solved, nextStreak, case.caseId),
+            doctordleHistoryJson = DoctordleDaily.upsertHistory(settings, today, solvedAnswer, nextStreak, c.caseId),
         )
         scope.launch { store.update(next) }
     }
 
+    fun markPracticeSeen(caseId: String): String {
+        val nextSeen = DoctordleDaily.parseSeenIds(settings.doctordlePracticeSeenJson).toMutableSet().apply { if (caseId.isNotBlank()) add(caseId) }
+        return DoctordleDaily.serializeSeenIds(nextSeen)
+    }
+
+    fun loadNextPractice(resetPool: Boolean = false) {
+        scope.launch {
+            val current = store.settings.first()
+            val seen = if (resetPool) emptySet() else DoctordleDaily.parseSeenIds(current.doctordlePracticeSeenJson)
+            val picked = withContext(Dispatchers.IO) {
+                DoctordleDaily.pickPracticeCase(repo, seen, excludeCaseId = current.doctordlePracticeCaseId)
+            }
+            if (picked == null) {
+                practiceCase = null
+                if (resetPool) {
+                    store.update(current.copy(doctordlePracticeCaseId = "", doctordlePracticeGuessesJson = "[]", doctordlePracticeSolved = false, doctordlePracticeAnswered = false, doctordlePracticeSeenJson = "[]"))
+                }
+                return@launch
+            }
+            practiceCase = picked
+            store.update(
+                current.copy(
+                    doctordlePracticeCaseId = picked.caseId,
+                    doctordlePracticeGuessesJson = "[]",
+                    doctordlePracticeSolved = false,
+                    doctordlePracticeAnswered = false,
+                    doctordlePracticeSeenJson = if (resetPool) "[]" else current.doctordlePracticeSeenJson,
+                )
+            )
+            query = ""
+            selected = null
+        }
+    }
+
     fun submitGuess() {
         val c = case ?: return
-        if (answeredToday || exhausted) return
+        if (answered || exhausted) return
         val pick = selected ?: suggestions.firstOrNull() ?: return
         if (guesses.any { it.id == pick.diagnosisId }) return
         val correct = DoctordleRepository.isCorrectGuess(pick, c)
         val option = diagnoses.firstOrNull { it.diagnosisId == pick.diagnosisId } ?: pick
         val nextGuesses = guesses + DoctordleDaily.Guess(option.diagnosisId, option.name, correct)
-        val next = settings.copy(
-            doctordleDateEpochDay = today,
-            doctordleCaseId = c.caseId,
-            doctordleGuessesJson = DoctordleDaily.serializeGuesses(nextGuesses),
-        )
         query = ""
         selected = null
-        if (correct) {
-            val nextStreak = DoctordleDaily.streakAfterAnswer(next, today)
+        if (isDaily) {
+            val next = settings.copy(
+                doctordleDateEpochDay = today,
+                doctordleCaseId = c.caseId,
+                doctordleGuessesJson = DoctordleDaily.serializeGuesses(nextGuesses),
+            )
+            if (correct) {
+                val nextStreak = DoctordleDaily.streakAfterAnswer(next, today)
+                scope.launch {
+                    store.update(
+                        next.copy(
+                            doctordleSolved = true,
+                            doctordleStreak = nextStreak,
+                            doctordleLastAnsweredEpochDay = today,
+                            doctordleHistoryJson = DoctordleDaily.upsertHistory(next, today, true, nextStreak, c.caseId),
+                        )
+                    )
+                }
+            } else {
+                scope.launch { store.update(next) }
+            }
+        } else {
             scope.launch {
                 store.update(
-                    next.copy(
-                        doctordleSolved = true,
-                        doctordleStreak = nextStreak,
-                        doctordleLastAnsweredEpochDay = today,
-                        doctordleHistoryJson = DoctordleDaily.upsertHistory(next, today, true, nextStreak, c.caseId),
+                    settings.copy(
+                        doctordlePracticeCaseId = c.caseId,
+                        doctordlePracticeGuessesJson = DoctordleDaily.serializeGuesses(nextGuesses),
+                        doctordlePracticeSolved = correct,
+                        doctordlePracticeAnswered = correct, // wrong+exhausted: wait for explicit Reveal
+                        doctordlePracticeSeenJson = if (correct) markPracticeSeen(c.caseId) else settings.doctordlePracticeSeenJson,
                     )
                 )
             }
+        }
+    }
+
+    fun revealCurrent() {
+        val c = case ?: return
+        if (answered) return
+        if (isDaily) {
+            commitDailyAnswer(solved = false)
         } else {
-            scope.launch { store.update(next) }
+            scope.launch {
+                store.update(
+                    settings.copy(
+                        doctordlePracticeCaseId = c.caseId,
+                        doctordlePracticeAnswered = true,
+                        doctordlePracticeSolved = false,
+                        doctordlePracticeSeenJson = markPracticeSeen(c.caseId),
+                    )
+                )
+            }
         }
     }
 
@@ -194,7 +302,7 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
                 }
                 return@LazyColumn
             }
-            if (loadError != null || case == null) {
+            if (loadError != null || (case == null && isDaily)) {
                 item {
                     HairlineCard {
                         Text("Couldn't start Doctordle", style = MaterialTheme.typography.titleSmall, color = rose)
@@ -208,15 +316,55 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
                 }
                 return@LazyColumn
             }
+            if (case == null && !isDaily) {
+                item {
+                    HairlineCard {
+                        Text("Practice pool complete", style = MaterialTheme.typography.titleSmall, color = cs.primary)
+                        Text(
+                            "You've seen every bundled case in practice. Reset the pool to go again (daily streak/history stays intact).",
+                            Modifier.padding(top = 4.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                }
+                item {
+                    PillButton(text = "Reset practice pool", onClick = { loadNextPractice(resetPool = true) }, modifier = Modifier.fillMaxWidth())
+                }
+                return@LazyColumn
+            }
+            val case = case!!
 
             item {
                 HairlineCard {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PillButton(
+                            text = "Daily",
+                            onClick = { mode = DoctordleMode.Daily; query = ""; selected = null },
+                            filled = isDaily,
+                            modifier = Modifier.weight(1f),
+                        )
+                        PillButton(
+                            text = "Practice",
+                            onClick = { mode = DoctordleMode.Practice; query = ""; selected = null },
+                            filled = !isDaily,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconChip(Icons.Rounded.Lightbulb, Tone.Amber, size = 40.dp, radius = 13.dp)
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text("TODAY'S CASE", style = MaterialTheme.typography.labelSmall, color = cs.primary)
                             Text(
-                                "${guesses.size} of $maxGuesses guesses · $revealedCount of ${allClues.size} clues · Streak $streak day${if (streak == 1) "" else "s"}",
+                                if (isDaily) "TODAY'S CASE" else "PRACTICE CASE",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.primary,
+                            )
+                            Text(
+                                if (isDaily) {
+                                    "${guesses.size} of $maxGuesses guesses · $revealedCount of ${allClues.size} clues · Streak $streak day${if (streak == 1) "" else "s"}"
+                                } else {
+                                    "${guesses.size} of $maxGuesses guesses · $revealedCount of ${allClues.size} clues · ${seenPractice.size} of $caseCount seen"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant,
                             )
@@ -238,7 +386,7 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
                             )
                         }
                     }
-                    if (answeredToday && case.tags.isNotEmpty()) {
+                    if (answered && case.tags.isNotEmpty()) {
                         Text(
                             case.tags.joinToString(" · "),
                             Modifier.padding(top = 8.dp),
@@ -246,7 +394,7 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
                             color = cs.onSurfaceVariant,
                         )
                     }
-                    if (!answeredToday && !exhausted && revealedCount < allClues.size) {
+                    if (!answered && !exhausted && revealedCount < allClues.size) {
                         Text(
                             "Wrong guesses reveal the remaining ${allClues.size - revealedCount} clue${if (allClues.size - revealedCount == 1) "" else "s"}, one at a time.",
                             Modifier.padding(top = 10.dp),
@@ -286,13 +434,13 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
                 }
             }
 
-            if (answeredToday) {
+            if (answered) {
                 item {
                     HairlineCard {
                         Text(
-                            if (settings.doctordleSolved) "Correct!" else "Answer revealed",
+                            if (solved) "Correct!" else "Answer revealed",
                             style = MaterialTheme.typography.titleMedium,
-                            color = if (settings.doctordleSolved) cs.primary else rose,
+                            color = if (solved) cs.primary else rose,
                         )
                         Text(
                             "Answer: ${case.diagnosis}",
@@ -301,7 +449,8 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
                             color = cs.onSurface,
                         )
                         Text(
-                            "You've done today's case. Come back tomorrow for a new one.",
+                            if (isDaily) "You've done today's case. Come back tomorrow for a new one, or try Practice."
+                            else "Practice case finished. This case won't repeat until you've seen every case.",
                             Modifier.padding(top = 6.dp),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
@@ -325,6 +474,28 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
                         }
                     }
                 }
+                if (!isDaily) {
+                    item {
+                        if (practiceExhausted) {
+                            HairlineCard {
+                                Text("Practice pool complete", style = MaterialTheme.typography.titleSmall, color = cs.primary)
+                                Text(
+                                    "You've seen every bundled case. Reset the practice pool to start over (daily streak/history is not affected).",
+                                    Modifier.padding(top = 4.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    item {
+                        PillButton(
+                            text = if (practiceExhausted) "Reset practice pool" else "Next practice case",
+                            onClick = { loadNextPractice(resetPool = practiceExhausted) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
             } else if (exhausted) {
                 item {
                     HairlineCard {
@@ -334,7 +505,7 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
                             color = rose,
                         )
                         Text(
-                            "Reveal the answer to record today's result and keep your streak.",
+                            "Reveal the answer to record this case.",
                             Modifier.padding(top = 4.dp),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
@@ -344,7 +515,7 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
                 item {
                     PillButton(
                         text = "Reveal answer",
-                        onClick = { commitAnswer(solved = false) },
+                        onClick = { revealCurrent() },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -431,7 +602,7 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
 
             item {
                 Text(
-                    "One offline case per local day. $caseCount bundled case${if (caseCount == 1) "" else "s"}, ${diagnoses.size} diagnosis options. No case repeats until every bundled case has appeared once. Turn it off in Settings › Study.",
+                    "Daily mode gives one offline case per local day. Practice mode draws unseen cases at random (no repeats until the pool is exhausted). $caseCount bundled case${if (caseCount == 1) "" else "s"}, ${diagnoses.size} diagnosis options. Turn Doctordle off in Settings › Study.",
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                 )

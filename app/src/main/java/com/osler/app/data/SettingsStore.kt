@@ -57,6 +57,11 @@ class SettingsStore(context: Context) {
         val doctordleStreak = intPreferencesKey("doctordle_streak")
         val doctordleLastAnsweredEpochDay = longPreferencesKey("doctordle_last_answered_epoch_day")
         val doctordleHistoryJson = stringPreferencesKey("doctordle_history_json")
+        val doctordlePracticeCaseId = stringPreferencesKey("doctordle_practice_case_id")
+        val doctordlePracticeGuessesJson = stringPreferencesKey("doctordle_practice_guesses_json")
+        val doctordlePracticeSolved = booleanPreferencesKey("doctordle_practice_solved")
+        val doctordlePracticeAnswered = booleanPreferencesKey("doctordle_practice_answered")
+        val doctordlePracticeSeenJson = stringPreferencesKey("doctordle_practice_seen_json")
         val examBankFolders = stringPreferencesKey("exam_bank_folders")
         val examTemplate = stringPreferencesKey("exam_template")
         val examPlansJson = stringPreferencesKey("exam_plans_json")
@@ -108,6 +113,11 @@ class SettingsStore(context: Context) {
                 doctordleStreak = (p[Keys.doctordleStreak] ?: 0).coerceAtLeast(0),
                 doctordleLastAnsweredEpochDay = p[Keys.doctordleLastAnsweredEpochDay] ?: -1L,
                 doctordleHistoryJson = p[Keys.doctordleHistoryJson] ?: "{}",
+                doctordlePracticeCaseId = p[Keys.doctordlePracticeCaseId] ?: "",
+                doctordlePracticeGuessesJson = p[Keys.doctordlePracticeGuessesJson] ?: "[]",
+                doctordlePracticeSolved = p[Keys.doctordlePracticeSolved] ?: false,
+                doctordlePracticeAnswered = p[Keys.doctordlePracticeAnswered] ?: false,
+                doctordlePracticeSeenJson = p[Keys.doctordlePracticeSeenJson] ?: "[]",
                 examBankFolders = p[Keys.examBankFolders] ?: "",
                 examTemplate = p[Keys.examTemplate] ?: "",
                 examPlansJson = p[Keys.examPlansJson] ?: "[]",
@@ -158,6 +168,11 @@ class SettingsStore(context: Context) {
             p[Keys.doctordleStreak] = settings.doctordleStreak.coerceAtLeast(0)
             p[Keys.doctordleLastAnsweredEpochDay] = settings.doctordleLastAnsweredEpochDay
             p[Keys.doctordleHistoryJson] = settings.doctordleHistoryJson
+            p[Keys.doctordlePracticeCaseId] = settings.doctordlePracticeCaseId
+            p[Keys.doctordlePracticeGuessesJson] = settings.doctordlePracticeGuessesJson
+            p[Keys.doctordlePracticeSolved] = settings.doctordlePracticeSolved
+            p[Keys.doctordlePracticeAnswered] = settings.doctordlePracticeAnswered
+            p[Keys.doctordlePracticeSeenJson] = settings.doctordlePracticeSeenJson
             p[Keys.examBankFolders] = settings.examBankFolders
             p[Keys.examTemplate] = settings.examTemplate
             p[Keys.examPlansJson] = settings.examPlansJson

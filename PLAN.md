@@ -103,10 +103,10 @@ local storage; no local SDK/Gradle build.
   Rebuild/update FTS rows and term stats automatically when a module or data set is
   installed/updated/removed. Powers smart search and Doctordle typeahead ranking. No on-device
   LLM or model weights; optional Gemini re-rank only behind `aiConsent` and explicit user action.
-- **Game modes and no-repeat:** keep the daily mode; add random practice mode from unseen case
+- **Game modes and no-repeat:** **[SHIPPED]** daily mode plus random practice mode from unseen case
   IDs (daily and practice tracked separately), no repeat until the pool is exhausted, explicit
-  exhaustion/reset rule (never a silent repeat). Keep the shipped rule of **progressive verbatim
-  clues** (no similarity/near-match hints) and reveal only after 6 attempts.
+  exhaustion/reset rule (never a silent repeat). Progressive verbatim clues (no similarity/near-match
+  hints) and reveal only after 6 attempts remain enforced.
 - **Local stats:** guess distribution and solved counts in the local DB (Phase 2 storage).
 - **Acceptance:** all cases from the shared repo bundled verbatim, playable offline, full
   diagnosis list searchable, no repeat within pool, CI green.
