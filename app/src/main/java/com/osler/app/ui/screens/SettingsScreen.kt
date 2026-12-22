@@ -55,6 +55,11 @@ import java.io.ByteArrayOutputStream
 
 /** Reads a picked backup up to a hard cap so a crafted file cannot exhaust memory. */
 private fun readBackupText(resolver: ContentResolver, uri: Uri, limit: Int): String? {
+    val bytes = readBackupBytes(resolver, uri, limit) ?: return null
+    return String(bytes, Charsets.UTF_8)
+}
+
+private fun readBackupBytes(resolver: ContentResolver, uri: Uri, limit: Int): ByteArray? {
     val out = ByteArrayOutputStream()
     val buffer = ByteArray(64 * 1024)
     var total = 0
@@ -67,7 +72,7 @@ private fun readBackupText(resolver: ContentResolver, uri: Uri, limit: Int): Str
             out.write(buffer, 0, read)
         }
     } ?: return null
-    return String(out.toByteArray(), Charsets.UTF_8)
+    return out.toByteArray()
 }
 
 private val ThemeModeOptions = listOf(ThemeMode.Light, ThemeMode.Dark, ThemeMode.System, ThemeMode.Black)
@@ -96,6 +101,8 @@ fun SettingsScreen(
     val toast = com.osler.app.ui.components.LocalToast.current
     var backupStatus by remember { mutableStateOf<String?>(null) }
     var pendingRestore by remember { mutableStateOf<Pair<JSONObject, Int>?>(null) }
+    var pendingEncryptedBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var restorePassphrase by remember { mutableStateOf("") }
     var fonts by remember { mutableStateOf(FontStore.list(context)) }
     var fontStatus by remember { mutableStateOf<String?>(null) }
     val aiKeyStore = remember { AiKeyStore(context) }
@@ -192,18 +199,19 @@ fun SettingsScreen(
         }
     }
 
-    val exportBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+    val exportBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
                     val json = StudyBackup.build(context, s)
+                    val blob = com.osler.app.data.BackupCrypto.exportEncrypted(json.toString())
                     context.contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(json.toString(2).toByteArray())
+                        out.write(blob.bytes)
                     } ?: error("no stream")
                 }.isSuccess
             }
-            val msg = if (ok) "Backup saved." else "Could not write the backup."
+            val msg = if (ok) "Encrypted backup saved." else "Could not write the backup."
             backupStatus = msg
             toast.show(msg)
         }
@@ -234,23 +242,80 @@ fun SettingsScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val parsed = withContext(Dispatchers.IO) {
-                runCatching {
-                    val text = readBackupText(context.contentResolver, uri, StudyBackup.BACKUP_MAX_BYTES)
-                        ?: error("backup too large")
-                    val root = JSONObject(text)
-                    val packCount = root.optJSONArray("packs")?.length() ?: 0
-                    val chatCount = root.optJSONArray("aiChats")?.length() ?: 0
-                    root to (packCount + chatCount)
-                }.getOrNull()
+                val bytes = readBackupBytes(context.contentResolver, uri, StudyBackup.BACKUP_MAX_BYTES)
+                    ?: return@withContext null
+                if (com.osler.app.data.BackupCrypto.isEncryptedBackup(bytes)) {
+                    val r = runCatching { JSONObject(com.osler.app.data.BackupCrypto.importEncrypted(bytes, null)) }
+                    if (r.isSuccess) {
+                        val obj = r.getOrThrow()
+                        val count = (obj.optJSONArray("packs")?.length() ?: 0) + (obj.optJSONArray("aiChats")?.length() ?: 0)
+                        Triple(obj, count, false)
+                    } else {
+                        val msg = r.exceptionOrNull()?.message.orEmpty()
+                        if (msg.contains("Passphrase required")) {
+                            pendingEncryptedBytes = bytes
+                            Triple(JSONObject(), -1, true) // signal passphrase needed
+                        } else null
+                    }
+                } else {
+                    runCatching {
+                        val obj = JSONObject(String(bytes, Charsets.UTF_8))
+                        val count = (obj.optJSONArray("packs")?.length() ?: 0) + (obj.optJSONArray("aiChats")?.length() ?: 0)
+                        Triple(obj, count, false)
+                    }.getOrNull()
+                }
             }
-            if (parsed == null) {
-                val msg = "That file is not an Osler backup."
-                backupStatus = msg
-                toast.show(msg)
-            } else {
-                pendingRestore = parsed
+            when {
+                parsed == null -> {
+                    val msg = "That file is not an Osler backup."
+                    backupStatus = msg
+                    toast.show(msg)
+                }
+                parsed.third -> {
+                    // passphrase prompt shown via pendingEncryptedBytes state
+                    restorePassphrase = ""
+                }
+                else -> pendingRestore = parsed.first to parsed.second
             }
         }
+    }
+
+    pendingEncryptedBytes?.let { bytes ->
+        AlertDialog(
+            onDismissRequest = { pendingEncryptedBytes = null; restorePassphrase = "" },
+            title = { Text("Passphrase required") },
+            text = {
+                Column {
+                    Text("This backup is protected with a passphrase.", style = MaterialTheme.typography.bodyMedium)
+                    OutlinedTextField(
+                        value = restorePassphrase,
+                        onValueChange = { restorePassphrase = it },
+                        label = { Text("Passphrase") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton({
+                    val pw = restorePassphrase.toCharArray()
+                    val result = runCatching {
+                        val obj = JSONObject(com.osler.app.data.BackupCrypto.importEncrypted(bytes, pw))
+                        val count = (obj.optJSONArray("packs")?.length() ?: 0) + (obj.optJSONArray("aiChats")?.length() ?: 0)
+                        obj to count
+                    }.getOrNull()
+                    if (result == null) {
+                        backupStatus = "Wrong passphrase or damaged backup."
+                        toast.show(backupStatus!!)
+                    } else {
+                        pendingRestore = result
+                    }
+                    pendingEncryptedBytes = null
+                    restorePassphrase = ""
+                }) { Text("Unlock") }
+            },
+            dismissButton = { TextButton({ pendingEncryptedBytes = null; restorePassphrase = "" }) { Text("Cancel") } },
+        )
     }
 
     pendingRestore?.let { (root, count) ->
@@ -599,7 +664,7 @@ fun SettingsScreen(
         }
         item {
             NavRow(Icons.Rounded.FileDownload, Tone.Blue, "Export backup", "Save answers, notes and highlights as JSON", onClick = {
-                exportBackup.launch("osler-backup.json")
+                exportBackup.launch("osler-backup.zip")
             })
         }
         item {
