@@ -12,6 +12,7 @@ object Achievements {
         AchievementDef("streak_30", "30-day streak", "Keep a 30-day QOTD streak."),
         AchievementDef("doctordle_first", "First diagnosis", "Solve a Doctordle case."),
         AchievementDef("doctordle_10", "10 diagnoses", "Solve 10 Doctordle cases."),
+        AchievementDef("doctordle_first_guess", "Clinical instinct", "Solve a Doctordle case on the first guess."),
     )
 
     fun evaluate(oslerDb: OslerDb, qotdStreak: Int, totalCorrectAnswers: Int) : List<String> {
@@ -26,6 +27,18 @@ object Achievements {
         val stats = oslerDb.doctordleStats()
         if (stats.solved >= 1) unlock("doctordle_first")
         if (stats.solved >= 10) unlock("doctordle_10")
+        return unlocked
+    }
+
+    fun evaluateDoctordleRun(oslerDb: OslerDb, solved: Boolean, guesses: Int): List<String> {
+        val unlocked = mutableListOf<String>()
+        fun unlock(id: String) { if (oslerDb.unlockAchievement(id)) unlocked += id }
+        if (solved && guesses == 1) unlock("doctordle_first_guess")
+        if (solved) {
+            val stats = oslerDb.doctordleStats()
+            if (stats.solved >= 1) unlock("doctordle_first")
+            if (stats.solved >= 10) unlock("doctordle_10")
+        }
         return unlocked
     }
 }

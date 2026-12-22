@@ -194,6 +194,7 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
             store.update(next)
             withContext(Dispatchers.IO) {
                 oslerDb.recordDoctordleRun(today, c.caseId, "daily", solvedAnswer, dailyGuesses.size)
+                com.osler.app.data.Achievements.evaluateDoctordleRun(oslerDb, solved = solvedAnswer, guesses = dailyGuesses.size)
                 com.osler.app.data.Achievements.evaluate(oslerDb, qotdStreak = next.qotdStreak, totalCorrectAnswers = oslerDb.doctordleStats().solved)
             }
         }
@@ -260,7 +261,11 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
                             doctordleHistoryJson = DoctordleDaily.upsertHistory(next, today, true, nextStreak, c.caseId),
                         )
                     )
-                    withContext(Dispatchers.IO) { oslerDb.recordDoctordleRun(today, c.caseId, "daily", true, nextGuesses.size) }
+                    withContext(Dispatchers.IO) {
+                        oslerDb.recordDoctordleRun(today, c.caseId, "daily", true, nextGuesses.size)
+                        com.osler.app.data.Achievements.evaluateDoctordleRun(oslerDb, solved = true, guesses = nextGuesses.size)
+                        com.osler.app.data.Achievements.evaluate(oslerDb, qotdStreak = next.qotdStreak, totalCorrectAnswers = oslerDb.doctordleStats().solved)
+                    }
                 }
             } else {
                 scope.launch { store.update(next) }
@@ -277,7 +282,10 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
                     )
                 )
                 if (correct) {
-                    withContext(Dispatchers.IO) { oslerDb.recordDoctordleRun(today, c.caseId, "practice", true, nextGuesses.size) }
+                    withContext(Dispatchers.IO) {
+                        oslerDb.recordDoctordleRun(today, c.caseId, "practice", true, nextGuesses.size)
+                        com.osler.app.data.Achievements.evaluateDoctordleRun(oslerDb, solved = true, guesses = nextGuesses.size)
+                    }
                 }
             }
         }
