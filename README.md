@@ -32,8 +32,7 @@
 
 - **Your content, not a subscription.** Packs are plain zip files with a SQLite database and an
   optional media folder. Import one or ten; nothing is bundled or uploaded.
-- **No accounts, no tracking.** The only network request is a silent GitHub release check. Study
-  data, progress and settings stay in the app's private storage.
+- **No accounts, no tracking.** No analytics or accounts. Network is only a silent GitHub release check and, if you opt in, the Gemini AI assistant you configure yourself. Study data, progress and settings stay in the app's private storage.
 - **Built for reading.** A calm, editorial layout — Inter for the interface, Merriweather for stems
   and explanations, tabular numerals wherever a number matters.
 - **Two interfaces, one accent.** *Stream* — the default — is a dense, tactile dark-glass
@@ -54,12 +53,14 @@
 | 🃏 | **Flashcards** | Flip, shuffle and bookmark card packs; spaced review of questions you miss |
 | 🧮 | **Tools** | 35 offline clinical calculators plus any Lexi-style calculator pack, all searchable and computed on the device |
 | 🩺 | **Clinical** | Every installed clinical module in one grid: VisualDx, drug references and reference libraries |
+| 🧠 | **Doctordle** | Offline daily diagnosis drill (verbatim 6-clue cases, typeahead, 6 attempts, progressive clues), plus practice mode with no-repeat pool and a streak/report calendar |
 | 🎓 | **Study** | Search, progress, review, flashcards, the notebook and the Exam plan, gathered on one screen |
 | 🎯 | **Review** | Incorrect answers, saved questions, highlights and notes, all in one place |
 | 📈 | **Progress** | Accuracy, weak spots, the comeback queue and the exam plan per bank |
+| 🏆 | **Achievements** | Local milestones for streaks, correct answers and Doctordle solves (including first-guess wins) |
 | 🔍 | **Search** | One search across questions, articles and drugs in every installed pack |
 | 🧩 | **Modules** | Switch an installed pack off without deleting it; it disappears from Home, Q-Bank and Library |
-| ⚙️ | **Settings** | Appearance, the bottom bar's items and position, question-bank style, reader size and content font, haptics, motion, icon style, optional pack icons, update check, JSON backup and restore |
+| ⚙️ | **Settings** | Appearance, navigation, QOTD/Doctordle toggles, reader size and font, optional AI assistant (Gemini, BYO key, consent-gated), encrypted backup/restore, update check |
 
 ### Export a bank
 
