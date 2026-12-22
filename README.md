@@ -221,10 +221,10 @@ issue is welcome.
 
 ## Roadmap
 
-[`PLAN.md`](PLAN.md) tracks what is next. The Notebook, exact-selection highlights, the in-app update
-check and content font import shipped in 1.1.0; P6 collects smaller polish items.
-[`plans.md`](plans.md) holds the four-phase Doctordle / offline-assistant roadmap and the Modules
-load-time and metadata work.
+[`PLAN.md`](PLAN.md) is the single living roadmap: shipped work is marked **[SHIPPED]** and
+removed from the active phases once every item is done. It covers the Doctordle daily drill,
+local DB and encrypted backup work, dedup and hardening phases, plus the Modules load-time and
+metadata improvements.
 
 ## Changelog
 
