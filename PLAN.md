@@ -130,10 +130,10 @@ local storage; no local SDK/Gradle build.
   using seen QOTD keys until pool exhaustion, with an explicit no-repeat pool reset control.
   **Remaining:** make DB the sole source of truth for all QOTD history/streak reads and show an
   explicit exhausted-pool notice when the full pool has been seen.
-- **Achievements:** **[PARTIAL]** `achievements` + `achievement_progress` tables in `OslerDb` with
+- **Achievements:** **[SHIPPED/PARTIAL]** `achievements` + `achievement_progress` tables in `OslerDb` with
   deterministic thresholds and idempotent unlock evaluation wired for QOTD/Doctordle milestones,
-  local-only, no network. **Remaining:** small Achievements view with locked state and broader
-  progress sources (perfect day / no-hint / module mastery).
+  local-only, no network. Small Achievements view (More → Achievements) shows locked/unlocked state.
+  **Remaining:** broader progress sources (perfect day / no-hint / module mastery).
 - **Encrypted zip backup & restore — complete:** **[SHIPPED/PARTIAL]** `.zip` container with versioned
   manifest + AES-256-GCM encrypted payload. Keystore-backed key by default; optional passphrase mode
   for portability (export + restore). Includes OslerDb (Doctordle runs/QOTD history/achievements/index
