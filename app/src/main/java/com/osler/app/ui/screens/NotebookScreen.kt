@@ -238,15 +238,17 @@ fun NotebookScreen(
             onDismissRequest = closeEditor,
             title = { Text("Edit note") },
             text = {
-                OutlinedTextField(
-                    value = noteEditorText(draft),
-                    onValueChange = { draft = noteEdited(it, draft) },
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = 5,
-                    placeholder = { Text("Write what matters to you…", style = MaterialTheme.typography.bodyMedium) },
-                    shape = RoundedCornerShape(14.dp),
-                )
-                NoteImageControls(draft, { draft = it }, Modifier.padding(top = 8.dp))
+                Column {
+                    OutlinedTextField(
+                        value = noteEditorText(draft),
+                        onValueChange = { draft = noteEdited(it, draft) },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 5,
+                        placeholder = { Text("Write what matters to you…", style = MaterialTheme.typography.bodyMedium) },
+                        shape = RoundedCornerShape(14.dp),
+                    )
+                    NoteImageControls(draft, { draft = it }, Modifier.padding(top = 8.dp))
+                }
             },
             confirmButton = {
                 TextButton({

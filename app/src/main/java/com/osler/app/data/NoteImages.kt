@@ -58,18 +58,19 @@ fun noteSegments(text: String): List<NoteSegment> {
 
 /** Text with image tokens removed, for display and search. */
 fun notePlainText(text: String): String =
-    noteSegments(text).filterIsInstance<NoteSegment.Text>().joinToString("\n").trim()
+    noteSegments(text).filterIsInstance<NoteSegment.Text>().joinToString("").trim()
 
 /** The validated image data URLs in a note, in order. */
 fun noteImages(text: String): List<String> =
     noteSegments(text).filterIsInstance<NoteSegment.Image>().map { it.dataUrl }
 
 /** The text shown in an editor: image tokens are hidden, the pictures stay in the stored note. */
-fun noteEditorText(full: String): String = notePlainText(full)
+fun noteEditorText(full: String): String =
+    noteSegments(full).filterIsInstance<NoteSegment.Text>().joinToString("")
 
 /** Edits the text of a note while keeping every picture that was already attached to it. */
 fun noteEdited(plain: String, previousFull: String): String =
-    composeNote(plain, noteImages(previousFull))
+    composeNote(plain, noteImages(previousFull), trimText = false)
 
 /** Accepts a pasted data URL (or one already wrapped in a token); anything else is rejected. */
 fun noteImageFromText(text: String): String? {
@@ -80,10 +81,14 @@ fun noteImageFromText(text: String): String? {
 }
 
 /** Rebuilds a note from editable plain text and the pictures kept alongside it. */
-fun composeNote(plain: String, images: List<String>): String {
-    var out = plain.trim()
-    images.take(NOTE_IMAGE_MAX_COUNT).forEach { url ->
-        out = if (out.isEmpty()) wrap(url) else "$out\n${wrap(url)}"
+fun composeNote(plain: String, images: List<String>, trimText: Boolean = true): String {
+    val kept = if (trimText) plain.trim() else plain
+    val out = buildString {
+        append(kept)
+        images.take(NOTE_IMAGE_MAX_COUNT).forEach { url ->
+            if (isNotEmpty()) append('\n')
+            append(wrap(url))
+        }
     }
     return sanitizeNoteText(out)
 }
