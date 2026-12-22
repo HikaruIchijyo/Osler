@@ -170,6 +170,7 @@ object StudyBackup {
             )
         }
         root.put("aiChats", chats)
+        root.put("oslerDb", OslerDb(context).exportAll())
         // Checksum covers every other field, so a truncated or hand-edited file is rejected on
         // restore before any device data is touched. org.json uses insertion-ordered maps, so a
         // parse + re-serialise round trip reproduces exactly the string hashed here.
@@ -266,6 +267,7 @@ object StudyBackup {
         val progress = ProgressStore(context)
         val study = StudyStore(context)
         val chats = AiChatStore(context)
+        val oslerDb = OslerDb(context)
         val installed = PackStore(context).installedPacks().map { it.folderName }.toSet()
         val packs = root.optJSONArray("packs")
 
@@ -304,13 +306,15 @@ object StudyBackup {
             )
         }
         val parsedChats = parseAiChats(root)
-        if (parsed.isEmpty() && parsedChats.isEmpty()) return RestoreResult()
+        val parsedOslerDb = root.optJSONObject("oslerDb")
+        if (parsed.isEmpty() && parsedChats.isEmpty() && parsedOslerDb == null) return RestoreResult()
 
-        // Phase 2 — snapshot all three stores, then apply every pack and the AI chat history. If
-        // any commit throws, roll all stores back so the device never keeps a half-applied backup.
+        // Phase 2 — snapshot all stores, then apply every pack and the AI chat / Osler DB history.
+        // If any commit throws, roll all stores back so the device never keeps a half-applied backup.
         val progressSnapshot = progress.captureState()
         val studySnapshot = study.captureState()
         val chatSnapshot = chats.exportAll()
+        val oslerDbSnapshot = oslerDb.exportAll()
         try {
             parsed.forEach { p ->
                 progress.restorePack(
@@ -334,10 +338,14 @@ object StudyBackup {
             if (parsedChats.isNotEmpty() || replace) {
                 chats.restoreAll(parsedChats, replace)
             }
+            if (parsedOslerDb != null || replace) {
+                oslerDb.restoreAll(parsedOslerDb ?: org.json.JSONObject(), replace)
+            }
         } catch (t: Throwable) {
             progress.restoreState(progressSnapshot)
             study.restoreState(studySnapshot)
             chats.restoreAll(chatSnapshot, replace = true)
+            runCatching { oslerDb.restoreAll(oslerDbSnapshot, replace = true) }
             throw t
         }
         return RestoreResult(parsed.size, parsedChats.size)

@@ -124,6 +124,116 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
         val guessDistribution: List<Int>, // index 0 unused, 1..6
     )
 
+    fun exportAll(): org.json.JSONObject {
+        val db = readableDatabase
+        val root = org.json.JSONObject()
+        val runs = org.json.JSONArray()
+        db.rawQuery("SELECT day_epoch,case_id,mode,solved,guesses,answered_at FROM doctordle_runs ORDER BY answered_at ASC", null).use { c ->
+            while (c.moveToNext()) {
+                runs.put(org.json.JSONObject().apply {
+                    put("day", c.getLong(0))
+                    put("caseId", c.getString(1).orEmpty())
+                    put("mode", c.getString(2).orEmpty())
+                    put("solved", c.getInt(3) == 1)
+                    put("guesses", c.getInt(4))
+                    put("at", c.getLong(5))
+                })
+            }
+        }
+        root.put("doctordleRuns", runs)
+        val qotd = org.json.JSONArray()
+        db.rawQuery("SELECT day_epoch,pack,question_id,answer_index,correct,score,completed,answered_at FROM qotd_history ORDER BY day_epoch ASC", null).use { c ->
+            while (c.moveToNext()) {
+                qotd.put(org.json.JSONObject().apply {
+                    put("day", c.getLong(0))
+                    put("pack", c.getString(1).orEmpty())
+                    put("qid", c.getInt(2))
+                    put("answer", c.getInt(3))
+                    put("correct", c.getInt(4) == 1)
+                    put("score", c.getInt(5))
+                    put("completed", c.getInt(6) == 1)
+                    put("at", c.getLong(7))
+                })
+            }
+        }
+        root.put("qotdHistory", qotd)
+        val ach = org.json.JSONArray()
+        db.rawQuery("SELECT id,unlocked_at,seen FROM achievements ORDER BY unlocked_at ASC", null).use { c ->
+            while (c.moveToNext()) {
+                ach.put(org.json.JSONObject().apply {
+                    put("id", c.getString(0).orEmpty())
+                    put("at", c.getLong(1))
+                    put("seen", c.getInt(2) == 1)
+                })
+            }
+        }
+        root.put("achievements", ach)
+        return root
+    }
+
+    fun restoreAll(root: org.json.JSONObject, replace: Boolean) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            if (replace) {
+                db.delete("doctordle_runs", null, null)
+                db.delete("qotd_history", null, null)
+                db.delete("achievements", null, null)
+            }
+            val runs = root.optJSONArray("doctordleRuns")
+            if (runs != null) {
+                for (i in 0 until runs.length()) {
+                    val o = runs.optJSONObject(i) ?: continue
+                    val caseId = o.optString("caseId").take(200)
+                    val mode = o.optString("mode").take(32).ifBlank { "daily" }
+                    if (caseId.isBlank()) continue
+                    db.insert("doctordle_runs", null, ContentValues().apply {
+                        put("day_epoch", o.optLong("day"))
+                        put("case_id", caseId)
+                        put("mode", mode)
+                        put("solved", if (o.optBoolean("solved")) 1 else 0)
+                        put("guesses", o.optInt("guesses").coerceIn(0, 20))
+                        put("answered_at", o.optLong("at"))
+                    })
+                }
+            }
+            val qotd = root.optJSONArray("qotdHistory")
+            if (qotd != null) {
+                for (i in 0 until qotd.length()) {
+                    val o = qotd.optJSONObject(i) ?: continue
+                    val day = o.optLong("day")
+                    if (day <= 0L) continue
+                    db.insertWithOnConflict("qotd_history", null, ContentValues().apply {
+                        put("day_epoch", day)
+                        put("pack", o.optString("pack").take(256))
+                        put("question_id", o.optInt("qid", -1))
+                        put("answer_index", o.optInt("answer", -1))
+                        put("correct", if (o.optBoolean("correct")) 1 else 0)
+                        put("score", o.optInt("score"))
+                        put("completed", if (o.optBoolean("completed")) 1 else 0)
+                        put("answered_at", o.optLong("at"))
+                    }, SQLiteDatabase.CONFLICT_REPLACE)
+                }
+            }
+            val ach = root.optJSONArray("achievements")
+            if (ach != null) {
+                for (i in 0 until ach.length()) {
+                    val o = ach.optJSONObject(i) ?: continue
+                    val id = o.optString("id").take(100)
+                    if (id.isBlank()) continue
+                    db.insertWithOnConflict("achievements", null, ContentValues().apply {
+                        put("id", id)
+                        put("unlocked_at", o.optLong("at"))
+                        put("seen", if (o.optBoolean("seen")) 1 else 0)
+                    }, SQLiteDatabase.CONFLICT_REPLACE)
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     companion object {
         private const val VERSION = 1
         private fun dbPath(context: Context): File = File(context.filesDir, "osler.db")
