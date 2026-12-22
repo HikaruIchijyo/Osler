@@ -75,6 +75,9 @@ the repository (`.gitignore` + CI secrets).
 
 ## 5. Persistence layers
 
+- **OslerDb (`osler.db`, versioned SQLite):** structured local domain data (Doctordle runs, QOTD history, achievements, achievement_progress, index_state, meta). Additive migrations only; no destructive downgrade. Included in encrypted backup/restore with snapshot+rollback.
+- **Encrypted backup zip:** `.zip` with `manifest.json` + `payload.enc` (AES-256-GCM). Keystore-wrapped data key by default; PBKDF2(passphrase)+AES-GCM wrapped key for portability. Restore validates format/version and decrypts before applying; DB restore is transactional with rollback.
+
 - **DataStore Preferences** (`osler_settings`, plus per-feature stores): settings, study notes,
   progress, highlights, bookmarks, search history, pack metadata.
 - **App SQLite**: none for study data; pack databases are opened from imported packs.
