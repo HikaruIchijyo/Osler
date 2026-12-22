@@ -1,0 +1,28 @@
+{
+  "id": "doctordle-all",
+  "title": "Osler Doctordle merged case banks",
+  "type": "doctordle",
+  "version": "1.0",
+  "schemaVersion": 2,
+  "primaryDb": "doctordle.db",
+  "description": "Offline Osler Doctordle cases and diagnosis list (merged, deduped, verbatim).",
+  "source": "merged case banks (verbatim): doctordle-games, doctordle-org, doctordle-icu, diagnodle, doctordle-app, dsmdle-org",
+  "files": [
+    "manifest.json",
+    "diagnoses.json",
+    "cases.jsonl",
+    "doctordle.db",
+    "report.json"
+  ],
+  "fts": {
+    "diagnoses_fts": 1870,
+    "cases_fts": 1734
+  },
+  "counts": {
+    "diagnoses": 1870,
+    "cases": 1734
+  },
+  "sha256": {
+    "doctordle.db": "79b7d68d61993bd6ed0dd5d7d04128b836f17b94b54340d33d3c7c14fb4f8110"
+  }
+}

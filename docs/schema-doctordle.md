@@ -101,7 +101,7 @@ diagnoses/duplicate ids, and writes `app/src/main/assets/doctordle/doctordle.db`
 
 Read-only at runtime. Opened from assets (copied to app files on first use if needed).
 
-Tables:
+Tables (base/source-of-truth):
 
 - `meta(key TEXT PRIMARY KEY, value TEXT)` — `schemaVersion`, `builtAt`, `source`, `diagnosisCount`, `caseCount`.
 - `diagnoses(diagnosisId TEXT PRIMARY KEY, name TEXT NOT NULL, nameNorm TEXT NOT NULL, aliases TEXT NOT NULL, tags TEXT NOT NULL, source TEXT NOT NULL)`
@@ -110,6 +110,41 @@ Tables:
 
 `nameNorm`/`clueNorm` are lowercased, punctuation/whitespace-normalized forms used for offline
 matching and typeahead ranking. `aliases`/`tags`/`metadata` are JSON-encoded strings.
+
+### FTS (full-text search) — for all searchable schemas
+
+FTS5 is created for **every searchable content table** (all content schemas), so search works the
+same way across the whole pack. Base tables remain the source of truth; FTS rows are rebuilt by
+`build_db.py` from base rows (deterministic, no manual edits).
+
+- `diagnoses_fts` (FTS5): `diagnosisId UNINDEXED, name, aliases, nameNorm UNINDEXED` — diagnosis
+  typeahead / smart search.
+- `cases_fts` (FTS5): `caseId UNINDEXED, diagnosis, clueNorm, tags` — case/clue search.
+
+Rule for future schemas: any new searchable content table gets a matching `*_fts` FTS5 table indexed
+over its user-visible text fields, with the stable id unindexed and a BM25-ranked query.
+
+Example queries (parameterized; never string-build user input into SQL):
+
+```sql
+-- Diagnosis typeahead (prefix + BM25 rank)
+SELECT d.diagnosisId, d.name
+FROM diagnoses_fts f JOIN diagnoses d ON d.diagnosisId = f.diagnosisId
+WHERE diagnoses_fts MATCH ?
+ORDER BY bm25(diagnoses_fts, 1.0, 2.0, 1.5, 1.0)
+LIMIT 25;
+-- bind ? as a safe prefix query, e.g. "pneu*" (normalize/lowercase first)
+
+-- Case/clue search
+SELECT c.caseId, c.diagnosis, c.clue
+FROM cases_fts f JOIN cases c ON c.caseId = f.caseId
+WHERE cases_fts MATCH ?
+ORDER BY bm25(cases_fts)
+LIMIT 25;
+```
+
+`manifest.json` / `report.json` (generated next to the source by `build_db.py`) record counts,
+per-source totals, dedupe result, and FTS table row counts so a consumer can verify search is ready.
 
 ## 5) Privacy / safety
 

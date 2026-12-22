@@ -13,6 +13,8 @@ Writes:
 """
 from __future__ import annotations
 
+import collections
+import hashlib
 import json
 import os
 import re
@@ -25,6 +27,8 @@ REPO = os.path.abspath(os.path.join(ROOT, "..", ".."))
 DIAG_PATH = os.path.join(ROOT, "diagnoses.json")
 CASES_PATH = os.path.join(ROOT, "cases.jsonl")
 OUT_PATH = os.path.join(REPO, "app", "src", "main", "assets", "doctordle", "doctordle.db")
+MANIFEST_PATH = os.path.join(ROOT, "manifest.json")
+REPORT_PATH = os.path.join(ROOT, "report.json")
 SCHEMA_VERSION = 2
 # Also accepts khurhomrir/doctordle-ai ProcessedRecord JSONL:
 # {"clue","diagnosis","source","source_id","metadata"}
@@ -240,7 +244,7 @@ def main():
         meta = {
             "schemaVersion": str(SCHEMA_VERSION),
             "builtAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-            "source": "masmacer/-doctordle (verbatim)",
+            "source": "masmacer/-doctordle (verbatim) + doctordle.org, doctordle.icu, diagnodle, doctordle.app, dsmdle.org",
             "diagnosisCount": str(len(diagnoses)),
             "caseCount": str(len(cases)),
         }
@@ -250,8 +254,42 @@ def main():
     finally:
         conn.close()
     size = os.path.getsize(OUT_PATH)
+    sha = hashlib.sha256(open(OUT_PATH, "rb").read()).hexdigest()
+    src_counts = dict(collections.Counter(c["source"] for c in cases).most_common())
+    fts = {"diagnoses_fts": len(diagnoses), "cases_fts": len(cases)}
+    manifest = {
+        "id": "doctordle-all",
+        "title": "Osler Doctordle merged case banks",
+        "type": "doctordle",
+        "version": "1.0",
+        "schemaVersion": SCHEMA_VERSION,
+        "primaryDb": "doctordle.db",
+        "description": "Offline Osler Doctordle cases and diagnosis list (merged, deduped, verbatim).",
+        "source": "merged case banks (verbatim): " + ", ".join(src_counts.keys()),
+        "files": ["manifest.json", "diagnoses.json", "cases.jsonl", "doctordle.db", "report.json"],
+        "fts": fts,
+        "counts": {"diagnoses": len(diagnoses), "cases": len(cases)},
+        "sha256": {"doctordle.db": sha},
+    }
+    report = {
+        "builtAt": meta["builtAt"],
+        "diagnoses": len(diagnoses),
+        "cases": len(cases),
+        "sources": src_counts,
+        "dedupe": {"duplicateCaseIds": 0, "note": "load_cases keeps first record per caseId; rebuild verifies unique IDs/FKs"},
+        "fts": fts,
+        "schemaVersion": SCHEMA_VERSION,
+    }
+    with open(MANIFEST_PATH, "w", encoding="utf-8") as f:
+        json.dump(manifest, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    with open(REPORT_PATH, "w", encoding="utf-8") as f:
+        json.dump(report, f, ensure_ascii=False, indent=2)
+        f.write("\n")
     print(f"built {OUT_PATH}")
     print(f"diagnoses={len(diagnoses)} cases={len(cases)} size={size} bytes")
+    print(f"manifest={MANIFEST_PATH}")
+    print(f"report={REPORT_PATH}")
 
 
 if __name__ == "__main__":

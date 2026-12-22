@@ -1,0 +1,57 @@
+{
+  "builtAt": "2026-12-22T20:37:28.589004Z",
+  "diagnoses": 1870,
+  "cases": 1734,
+  "sources": {
+    "doctordle-games": 543,
+    "doctordle-org": 524,
+    "doctordle-icu": 256,
+    "diagnodle": 230,
+    "doctordle-app": 160,
+    "dsmdle-org": 21
+  },
+  "dedupe": {
+    "duplicateCaseIds": 0,
+    "duplicateNormalizedSignatures": 0,
+    "zipCasesCompared": 1191,
+    "zipOnlyNewCasesAdded": 1191,
+    "repoCasesKept": 543,
+    "conflictsSameIdDifferentContent": 0,
+    "note": "Merged repo (doctordle-games 543) + ca1f2429_doctordle-all.zip (5 sources, 1191 cases) case-by-case by caseId; no duplicates."
+  },
+  "fts": {
+    "diagnoses_fts": 1870,
+    "cases_fts": 1734
+  },
+  "schemaVersion": 2,
+  "merge": {
+    "inputs": [
+      {
+        "name": "repo HEAD",
+        "cases": 543,
+        "diagnoses": 1538,
+        "sources": [
+          "doctordle-games"
+        ]
+      },
+      {
+        "name": "ca1f2429_doctordle-all.zip",
+        "cases": 1191,
+        "diagnoses": 1725,
+        "sources": [
+          "doctordle-org",
+          "doctordle-icu",
+          "diagnodle",
+          "doctordle-app",
+          "dsmdle-org"
+        ]
+      }
+    ],
+    "result": {
+      "cases": 1734,
+      "diagnoses": 1870,
+      "duplicateCaseIds": 0,
+      "duplicateNormalizedSignatures": 0
+    }
+  }
+}

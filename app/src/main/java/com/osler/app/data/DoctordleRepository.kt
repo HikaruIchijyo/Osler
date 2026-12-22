@@ -154,7 +154,7 @@ class DoctordleRepository(private val context: Context) {
     companion object {
         const val ASSET_PATH = "doctordle/doctordle.db"
         // Bump whenever tools/doctordle/build_db.py rebuilds the asset so installed DBs refresh.
-        const val ASSET_VERSION = "3"
+        const val ASSET_VERSION = "4"
 
         private fun ftsMatchQuery(normalized: String): String? {
             val tokens = normalized.split(' ').map { it.trim() }.filter { it.length >= 2 }
