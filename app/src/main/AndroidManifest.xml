@@ -3,6 +3,8 @@
 
     <!-- Read-only release check against GitHub's public API (Settings → About). -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Needed to confirm connectivity before AI/network requests (no location/data read). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
         android:allowBackup="false"

@@ -137,10 +137,15 @@ fun AiChatScreen(
         if (!granted) {
             return "Internet permission is not granted for Osler. Allow network access in App info, then try again."
         }
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        val net = cm?.activeNetwork
-        val caps = net?.let { cm.getNetworkCapabilities(it) }
-        val hasNet = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        val hasNet = try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            val net = cm?.activeNetwork
+            val caps = net?.let { cm.getNetworkCapabilities(it) }
+            caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        } catch (_: SecurityException) {
+            // Missing ACCESS_NETWORK_STATE at runtime; allow the request and let the HTTP layer report errors.
+            true
+        }
         if (!hasNet) {
             return "No internet connection. If Wi-Fi/mobile data is on, check that Osler's app network access is allowed (some systems block per-app internet)."
         }
