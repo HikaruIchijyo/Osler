@@ -28,7 +28,7 @@ private sealed class QotdUiState {
     data object Disabled : QotdUiState()
     data object Empty : QotdUiState()
     data class Error(val message: String) : QotdUiState()
-    data class Ready(val qotd: StudyInsights.Qotd) : QotdUiState()
+    data class Ready(val qotd: StudyInsights.Qotd, val poolExhausted: Boolean = false, val seenCount: Int = 0) : QotdUiState()
 }
 
 private object QotdCardCache {
@@ -93,7 +93,7 @@ fun QotdCard(
                         refById = { row, id -> packStore.find(row.pack.folderName)?.let { repo.questionRefsByIds(it, listOf(id)).firstOrNull() } },
                         seenKeys = seen,
                     )
-                    picked to rows
+                    Triple(picked, rows, seen.size)
                 }
             }
         }
@@ -103,8 +103,9 @@ fun QotdCard(
                     AppLog.w("QOTD", "Timed out picking question", "day=$today")
                     QotdUiState.Error("Could not load today's question in time.")
                 } else {
-                    val (qotd, _) = timed
-                    if (qotd == null) QotdUiState.Empty else QotdUiState.Ready(qotd)
+                    val (qotd, _, seenCount) = timed
+                    if (qotd == null) QotdUiState.Empty
+                    else QotdUiState.Ready(qotd, poolExhausted = seenCount >= qotd.totalCandidates && qotd.totalCandidates > 0, seenCount = seenCount)
                 }
             },
             onFailure = { e ->
@@ -224,6 +225,14 @@ fun QotdCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (finalState.poolExhausted) {
+                    Text(
+                        "No-repeat pool exhausted (${finalState.seenCount}/${qotd.totalCandidates} seen). Reset it in Settings › Study.",
+                        Modifier.padding(top = 6.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                }
             }
         }
     }
