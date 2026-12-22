@@ -57,6 +57,7 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 
 /** Home: resume card, progress, study shortcuts and the packs you are furthest into. */
 @Composable
