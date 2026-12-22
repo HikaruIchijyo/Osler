@@ -65,6 +65,25 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
 
         db.execSQL(
             """
+            CREATE TABLE IF NOT EXISTS achievement_progress(
+                id TEXT PRIMARY KEY,
+                value INTEGER NOT NULL DEFAULT 0,
+                updated_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS index_state(
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            )
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
             CREATE TABLE IF NOT EXISTS meta(
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
@@ -77,13 +96,17 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
         // Additive migrations only; never drop user data.
         var v = oldVersion
         if (v < 2) {
-            // reserved for future migration
+            db.execSQL("""CREATE TABLE IF NOT EXISTS achievement_progress(
+                id TEXT PRIMARY KEY,
+                value INTEGER NOT NULL DEFAULT 0,
+                updated_at INTEGER NOT NULL
+            )""".trimIndent())
+            db.execSQL("""CREATE TABLE IF NOT EXISTS index_state(
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            )""".trimIndent())
             v = 2
         }
-        if (v < 3) {
-            v = 3
-        }
-        // v==newVersion: nothing to do yet (v1 schema created above)
     }
 
     fun recordDoctordleRun(dayEpoch: Long, caseId: String, mode: String, solved: Boolean, guesses: Int, answeredAt: Long = System.currentTimeMillis()) {
@@ -173,6 +196,28 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
                     db.insertWithOnConflict("qotd_history", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
                 }
             }
+            val prog = root.optJSONArray("achievementProgress")
+            if (prog != null) {
+                for (i in 0 until prog.length()) {
+                    val o = prog.optJSONObject(i) ?: continue
+                    val id = o.optString("id").take(100)
+                    if (id.isBlank()) continue
+                    db.insertWithOnConflict("achievement_progress", null, ContentValues().apply {
+                        put("id", id); put("value", o.optInt("value")); put("updated_at", o.optLong("at"))
+                    }, SQLiteDatabase.CONFLICT_REPLACE)
+                }
+            }
+            val idx = root.optJSONArray("indexState")
+            if (idx != null) {
+                for (i in 0 until idx.length()) {
+                    val o = idx.optJSONObject(i) ?: continue
+                    val key = o.optString("key").take(200)
+                    if (key.isBlank()) continue
+                    db.insertWithOnConflict("index_state", null, ContentValues().apply {
+                        put("key", key); put("value", o.optString("value").take(20000))
+                    }, SQLiteDatabase.CONFLICT_REPLACE)
+                }
+            }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -250,6 +295,22 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
             }
         }
         root.put("achievements", ach)
+        val prog = org.json.JSONArray()
+        db.rawQuery("SELECT id,value,updated_at FROM achievement_progress ORDER BY id ASC", null).use { c ->
+            while (c.moveToNext()) {
+                prog.put(org.json.JSONObject().apply {
+                    put("id", c.getString(0).orEmpty()); put("value", c.getInt(1)); put("at", c.getLong(2))
+                })
+            }
+        }
+        root.put("achievementProgress", prog)
+        val idx = org.json.JSONArray()
+        db.rawQuery("SELECT key,value FROM index_state ORDER BY key ASC", null).use { c ->
+            while (c.moveToNext()) {
+                idx.put(org.json.JSONObject().apply { put("key", c.getString(0).orEmpty()); put("value", c.getString(1).orEmpty()) })
+            }
+        }
+        root.put("indexState", idx)
         return root
     }
 
@@ -261,6 +322,8 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
                 db.delete("doctordle_runs", null, null)
                 db.delete("qotd_history", null, null)
                 db.delete("achievements", null, null)
+                db.delete("achievement_progress", null, null)
+                db.delete("index_state", null, null)
             }
             val runs = root.optJSONArray("doctordleRuns")
             if (runs != null) {
@@ -310,6 +373,28 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
                     }, SQLiteDatabase.CONFLICT_REPLACE)
                 }
             }
+            val prog = root.optJSONArray("achievementProgress")
+            if (prog != null) {
+                for (i in 0 until prog.length()) {
+                    val o = prog.optJSONObject(i) ?: continue
+                    val id = o.optString("id").take(100)
+                    if (id.isBlank()) continue
+                    db.insertWithOnConflict("achievement_progress", null, ContentValues().apply {
+                        put("id", id); put("value", o.optInt("value")); put("updated_at", o.optLong("at"))
+                    }, SQLiteDatabase.CONFLICT_REPLACE)
+                }
+            }
+            val idx = root.optJSONArray("indexState")
+            if (idx != null) {
+                for (i in 0 until idx.length()) {
+                    val o = idx.optJSONObject(i) ?: continue
+                    val key = o.optString("key").take(200)
+                    if (key.isBlank()) continue
+                    db.insertWithOnConflict("index_state", null, ContentValues().apply {
+                        put("key", key); put("value", o.optString("value").take(20000))
+                    }, SQLiteDatabase.CONFLICT_REPLACE)
+                }
+            }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -317,7 +402,7 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
     }
 
     companion object {
-        private const val VERSION = 1
+        private const val VERSION = 2
         private fun dbPath(context: Context): File = File(context.filesDir, "osler.db")
     }
 }
