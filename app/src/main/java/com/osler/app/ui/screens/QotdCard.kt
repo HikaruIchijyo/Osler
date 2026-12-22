@@ -82,7 +82,7 @@ fun QotdCard(
                     val seen = runCatching {
                         val db = com.osler.app.data.OslerDb(context)
                         db.importLegacyQotdHistory(settings.qotdHistoryJson)
-                        db.seenQotdKeys()
+                        db.seenQotdKeys(settings.qotdSeenResetEpochDay)
                     }.getOrDefault(emptySet())
                     val picked = StudyInsights.questionOfDay(
                         rows = rows,

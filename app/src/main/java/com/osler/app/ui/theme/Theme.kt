@@ -65,6 +65,8 @@ data class AppSettings(
     val qotdLastCorrect: Boolean = false,
     /** Per-day QOTD record JSON map: {"epochDay":{"c":1|0,"s":streak}} (kept small). */
     val qotdHistoryJson: String = "{}",
+    /** Epoch day when QOTD no-repeat pool was reset (ignore seen questions before this day). */
+    val qotdSeenResetEpochDay: Long = -1L,
     /** Offline Doctordle (diagnosis-guess) daily drill: one deterministic case per local day. */
     val doctordleEnabled: Boolean = true,
     val doctordleDateEpochDay: Long = -1L,

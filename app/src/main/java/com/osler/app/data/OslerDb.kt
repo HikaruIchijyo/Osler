@@ -153,9 +153,14 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
         }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
-    fun seenQotdKeys(): Set<String> {
+    fun seenQotdKeys(resetAfterEpochDay: Long = -1L): Set<String> {
         val db = readableDatabase
-        return db.rawQuery("SELECT pack, question_id FROM qotd_history WHERE completed=1", null).use { c ->
+        val sql = if (resetAfterEpochDay >= 0)
+            "SELECT pack, question_id FROM qotd_history WHERE completed=1 AND day_epoch > ?"
+        else
+            "SELECT pack, question_id FROM qotd_history WHERE completed=1"
+        val args = if (resetAfterEpochDay >= 0) arrayOf(resetAfterEpochDay.toString()) else emptyArray()
+        return db.rawQuery(sql, args).use { c ->
             val out = linkedSetOf<String>()
             while (c.moveToNext()) {
                 val pack = c.getString(0).orEmpty()

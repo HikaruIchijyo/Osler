@@ -9,6 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -21,6 +23,7 @@ fun QotdScreen(onBack: () -> Unit, onStart: (QotdLaunch) -> Unit, onReport: () -
     val context = LocalContext.current
     val store = remember { SettingsStore(context) }
     val settings by store.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
+    val scope = rememberCoroutineScope()
     val today = StudyInsights.todayEpochDay()
     val answeredToday = StudyInsights.isQotdAnswered(settings, today)
     androidx.compose.runtime.LaunchedEffect(Unit) { com.osler.app.data.AppLog.d("QOTD", "Screen opened", "answeredToday=$answeredToday") }
@@ -68,6 +71,17 @@ fun QotdScreen(onBack: () -> Unit, onStart: (QotdLaunch) -> Unit, onReport: () -
                     Modifier.padding(top = 8.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            HairlineCard(onClick = {
+                scope.launch { store.update(settings.copy(qotdSeenResetEpochDay = today)) }
+            }) {
+                Text("Reset QOTD no-repeat pool", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    "If you've seen every question, reset the no-repeat pool to allow repeats (history stays).",
+                    Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Spacer(Modifier.height(24.dp))

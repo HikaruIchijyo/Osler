@@ -49,6 +49,7 @@ class SettingsStore(context: Context) {
         val qotdLastAnsweredEpochDay = longPreferencesKey("qotd_last_answered_epoch_day")
         val qotdLastCorrect = booleanPreferencesKey("qotd_last_correct")
         val qotdHistoryJson = stringPreferencesKey("qotd_history_json")
+        val qotdSeenResetEpochDay = longPreferencesKey("qotd_seen_reset_epoch_day")
         val doctordleEnabled = booleanPreferencesKey("doctordle_enabled")
         val doctordleDateEpochDay = longPreferencesKey("doctordle_date_epoch_day")
         val doctordleCaseId = stringPreferencesKey("doctordle_case_id")
@@ -105,6 +106,7 @@ class SettingsStore(context: Context) {
                 qotdLastAnsweredEpochDay = p[Keys.qotdLastAnsweredEpochDay] ?: -1L,
                 qotdLastCorrect = p[Keys.qotdLastCorrect] ?: false,
                 qotdHistoryJson = p[Keys.qotdHistoryJson] ?: "{}",
+                qotdSeenResetEpochDay = p[Keys.qotdSeenResetEpochDay] ?: -1L,
                 doctordleEnabled = p[Keys.doctordleEnabled] ?: true,
                 doctordleDateEpochDay = p[Keys.doctordleDateEpochDay] ?: -1L,
                 doctordleCaseId = p[Keys.doctordleCaseId] ?: "",
@@ -160,6 +162,7 @@ class SettingsStore(context: Context) {
             p[Keys.qotdLastAnsweredEpochDay] = settings.qotdLastAnsweredEpochDay
             p[Keys.qotdLastCorrect] = settings.qotdLastCorrect
             p[Keys.qotdHistoryJson] = settings.qotdHistoryJson
+            p[Keys.qotdSeenResetEpochDay] = settings.qotdSeenResetEpochDay
             p[Keys.doctordleEnabled] = settings.doctordleEnabled
             p[Keys.doctordleDateEpochDay] = settings.doctordleDateEpochDay
             p[Keys.doctordleCaseId] = settings.doctordleCaseId
