@@ -19,7 +19,7 @@ import com.osler.app.data.StudyInsights
 import com.osler.app.ui.components.HairlineCard
 
 @Composable
-fun QotdScreen(onBack: () -> Unit, onStart: (QotdLaunch) -> Unit, onReport: () -> Unit = {}) {
+fun QotdScreen(onBack: () -> Unit, onStart: (QotdLaunch) -> Unit, onReport: () -> Unit = {}, autoStart: Boolean = false) {
     val context = LocalContext.current
     val store = remember { SettingsStore(context) }
     val settings by store.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
@@ -56,7 +56,7 @@ fun QotdScreen(onBack: () -> Unit, onStart: (QotdLaunch) -> Unit, onReport: () -
                     )
                 }
             } else {
-                QotdCard(onStart = onStart, onReport = onReport)
+                QotdCard(onStart = onStart, onReport = onReport, autoStart = autoStart)
             }
             HairlineCard {
                 Text("How it works", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)

@@ -16,7 +16,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavType
 import androidx.navigation.compose.*
+import androidx.navigation.navArgument
 import com.osler.app.data.PackCatalog
 import com.osler.app.data.PackKind
 import com.osler.app.data.PackRepository
@@ -91,12 +93,12 @@ private object Routes {
     const val Review = "review/{tab}"
     const val Notebook = "notebook"
     const val Bookmarks = "bookmarks"
-    const val Settings = "settings"
+    const val Settings = "settings?tab={tab}"
     const val Progress = "progress"
     const val Search = "search"
     const val ExamPlan = "examplan"
     const val Logs = "logs"
-    const val Qotd = "qotd"
+    const val Qotd = "qotd?auto={auto}"
     const val QotdReport = "qotd-report"
     const val AiHome = "aichat-home"
     const val AiChat = "aichat/{folder}?qid={qid}&docId={docId}&chatId={chatId}&prefill={prefill}"
@@ -241,7 +243,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onQBank = { go(TopDest.QBank) },
                             onQotd = { launch -> startQotd(launch) },
                             onQotdReport = { nav.navigate(Routes.QotdReport) { launchSingleTop = true } },
-                            onOpenQotd = { nav.navigate(Routes.Qotd) { launchSingleTop = true } },
+                            onOpenQotd = { nav.navigate("qotd?auto=true") { launchSingleTop = true } },
                             onDoctordle = { nav.navigate(Routes.Doctordle) },
                             onAi = { nav.navigate(Routes.AiHome) },
                         )
@@ -358,7 +360,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                         MoreScreen(
                             onClinical = { go(TopDest.Clinical) },
                             onStudy = { go(TopDest.Study) },
-                            onSettings = { nav.navigate(Routes.Settings) },
+                            onSettings = { nav.navigate("settings") },
                             onModules = { nav.navigate(Routes.Modules) },
                             onImport = { nav.navigate(Routes.Import) },
                             onLogs = { nav.navigate(Routes.Logs) },
@@ -416,7 +418,10 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onOpenDrug = { folder, drugId -> nav.navigate("drug/$folder/$drugId") },
                         )
                     }
-                    composable(Routes.Settings) { entry ->
+                    composable(
+                        route = Routes.Settings,
+                        arguments = listOf(navArgument("tab") { type = NavType.StringType; nullable = true; defaultValue = null }),
+                    ) { entry ->
                         val update by vm.update.collectAsState()
                         val tab = entry.arguments?.getString("tab")
                         SettingsScreen(
@@ -451,11 +456,16 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                     composable(Routes.Logs) {
                         LogsScreen { nav.popBackStack() }
                     }
-                    composable(Routes.Qotd) {
+                    composable(
+                        route = Routes.Qotd,
+                        arguments = listOf(navArgument("auto") { type = NavType.BoolType; defaultValue = false }),
+                    ) { backStackEntry ->
+                        val auto = backStackEntry.arguments?.getBoolean("auto") == true
                         QotdScreen(
                             onBack = { nav.popBackStack() },
                             onStart = { launch -> startQotd(launch) },
                             onReport = { nav.navigate(Routes.QotdReport) { launchSingleTop = true } },
+                            autoStart = auto,
                         )
                     }
                     composable(Routes.QotdReport) {

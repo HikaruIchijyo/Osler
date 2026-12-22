@@ -44,6 +44,7 @@ private object QotdCardCache {
 fun QotdCard(
     onStart: (QotdLaunch) -> Unit,
     onReport: () -> Unit = {},
+    autoStart: Boolean = false,
 ) {
     val context = LocalContext.current
     val store = remember { SettingsStore(context) }
@@ -119,6 +120,7 @@ fun QotdCard(
     }
 
     val finalState = state
+    var autoStarted by remember(autoStart, today) { mutableStateOf(false) }
 
     when (finalState) {
         QotdUiState.Loading -> {
@@ -193,7 +195,7 @@ fun QotdCard(
                 return
             }
 
-            HairlineCard(onClick = {
+            val start: () -> Unit = {
                 scope.launch {
                     val latest = store.settings.first()
                     val currentDay = StudyInsights.todayEpochDay()
@@ -211,7 +213,14 @@ fun QotdCard(
                     }
                     onStart(QotdLaunch(qotd.folder, qotd.questionId, currentDay))
                 }
-            }) {
+            }
+            if (autoStart && !autoStarted) {
+                LaunchedEffect(qotd.folder, qotd.questionId, autoStart) {
+                    autoStarted = true
+                    start()
+                }
+            }
+            HairlineCard(onClick = start) {
                 Text("Question of the Day", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                 Text(
                     qotd.label.ifBlank { "Today's question" },
