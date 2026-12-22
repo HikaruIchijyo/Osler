@@ -29,6 +29,7 @@ import com.osler.app.ui.components.OslerIcons as Icons
 import com.osler.app.ui.theme.AppSettings
 import com.osler.app.ui.theme.LocalDockInset
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -117,6 +118,7 @@ fun AiChatScreen(
     }
     var sending by remember { mutableStateOf(false) }
     var networkError by remember { mutableStateOf<String?>(null) }
+    var currentJob by remember { mutableStateOf<Job?>(null) }
     val listState = rememberLazyListState()
     val cs = MaterialTheme.colorScheme
 
@@ -166,70 +168,79 @@ fun AiChatScreen(
         val userLine = ChatLine(java.util.UUID.randomUUID().toString(), true, question)
         lines = lines + userLine
         sending = true
-        scope.launch {
-            val id = withContext(Dispatchers.IO) {
-                val tid = ensureThread(question)
-                chatStore.appendMessage(tid, AiChatMessage(id = userLine.id, role = "user", text = question, at = userLine.at))
-                chatStore.touchMeta(tid, folder = selectedFolder, moduleTitle = moduleTitle)
-                tid
-            }
-            val (usableKeys, hasSaved) = withContext(Dispatchers.IO) {
-                val all = keyStore.loadKeys()
-                all.filter { (kid, _) -> !keyStore.isExhausted(kid) } to keyStore.hasKey()
-            }
-            val promptText = AiPrompts.activeText(settings)
-            var reply: String? = null
-            var error: String? = null
-            var model = if (AiClient.isValidModel(settings.aiModel)) settings.aiModel else AiClient.DEFAULT_MODEL
-            // Auto economical selection: when default/blank/invalid, prefer cheap capable flash-lite/flash.
-            if (settings.aiModel.isBlank() || settings.aiModel == AiClient.DEFAULT_MODEL || !AiClient.isValidModel(settings.aiModel)) {
-                val firstKey = usableKeys.firstOrNull()?.second
-                if (firstKey != null) {
-                    val fetched = withContext(Dispatchers.IO) { AiClient.fetchModels(firstKey) }
-                    if (fetched is AiClient.Result.Ok) {
-                        val pick = AiClient.pickEconomicalModel(fetched.value)
-                        if (!pick.isNullOrBlank()) model = pick
-                    }
+        currentJob?.cancel()
+        currentJob = scope.launch {
+            try {
+                val id = withContext(Dispatchers.IO) {
+                    val tid = ensureThread(question)
+                    chatStore.appendMessage(tid, AiChatMessage(id = userLine.id, role = "user", text = question, at = userLine.at))
+                    chatStore.touchMeta(tid, folder = selectedFolder, moduleTitle = moduleTitle)
+                    tid
                 }
-            }
-            for ((kid, key) in usableKeys) {
-                val result = withContext(Dispatchers.IO) {
-                    AiClient.generate(key, model, reference, history, question, promptText)
+                val (usableKeys, hasSaved) = withContext(Dispatchers.IO) {
+                    val all = keyStore.loadKeys()
+                    all.filter { (kid, _) -> !keyStore.isExhausted(kid) } to keyStore.hasKey()
                 }
-                when (result) {
-                    is AiClient.Result.Ok -> {
-                        reply = result.value
-                        withContext(Dispatchers.IO) { keyStore.clearExhausted(kid) }
-                        break
-                    }
-                    is AiClient.Result.Err -> {
-                        error = result.message
-                        if (result.code == 429 || result.code == 403) {
-                            withContext(Dispatchers.IO) {
-                                keyStore.markExhausted(kid, System.currentTimeMillis() + QUOTA_COOLDOWN_MS)
-                            }
-                            continue
+                val promptText = AiPrompts.activeText(settings)
+                var reply: String? = null
+                var error: String? = null
+                var model = if (AiClient.isValidModel(settings.aiModel)) settings.aiModel else AiClient.DEFAULT_MODEL
+                // Auto economical selection: when default/blank/invalid, prefer cheap capable flash-lite/flash.
+                if (settings.aiModel.isBlank() || settings.aiModel == AiClient.DEFAULT_MODEL || !AiClient.isValidModel(settings.aiModel)) {
+                    val firstKey = usableKeys.firstOrNull()?.second
+                    if (firstKey != null) {
+                        val fetched = withContext(Dispatchers.IO) { AiClient.fetchModels(firstKey) }
+                        if (fetched is AiClient.Result.Ok) {
+                            val pick = AiClient.pickEconomicalModel(fetched.value)
+                            if (!pick.isNullOrBlank()) model = pick
                         }
-                        break
                     }
                 }
-            }
-            if (usableKeys.isEmpty()) {
-                error = if (hasSaved) {
-                    "No usable API key right now (keys are cooling down after quota). Add another key or try again shortly."
-                } else {
-                    "No API key found. Add your Gemini API key in Settings › AI."
+                for ((kid, key) in usableKeys) {
+                    val result = withContext(Dispatchers.IO) {
+                        AiClient.generate(key, model, reference, history, question, promptText)
+                    }
+                    when (result) {
+                        is AiClient.Result.Ok -> {
+                            reply = result.value
+                            withContext(Dispatchers.IO) { keyStore.clearExhausted(kid) }
+                            break
+                        }
+                        is AiClient.Result.Err -> {
+                            error = result.message
+                            if (result.code == 429 || result.code == 403) {
+                                withContext(Dispatchers.IO) {
+                                    keyStore.markExhausted(kid, System.currentTimeMillis() + QUOTA_COOLDOWN_MS)
+                                }
+                                continue
+                            }
+                            break
+                        }
+                    }
                 }
+                if (usableKeys.isEmpty()) {
+                    error = if (hasSaved) {
+                        "No usable API key right now (keys are cooling down after quota). Add another key or try again shortly."
+                    } else {
+                        "No API key found. Add your Gemini API key in Settings › AI."
+                    }
+                }
+                val answer = reply ?: error ?: "Could not reach Gemini."
+                val aiLine = ChatLine(java.util.UUID.randomUUID().toString(), false, answer)
+                lines = lines + aiLine
+                withContext(Dispatchers.IO) {
+                    chatStore.appendMessage(id, AiChatMessage(id = aiLine.id, role = "assistant", text = answer, at = aiLine.at))
+                    chatStore.touchMeta(id, folder = selectedFolder, moduleTitle = moduleTitle)
+                }
+                if (reply == null) networkError = error
+            } catch (_: kotlinx.coroutines.CancellationException) {
+                val stopped = ChatLine(java.util.UUID.randomUUID().toString(), false, "Stopped.")
+                lines = lines + stopped
+                networkError = "Request stopped."
+            } finally {
+                sending = false
+                currentJob = null
             }
-            val answer = reply ?: error ?: "Could not reach Gemini."
-            val aiLine = ChatLine(java.util.UUID.randomUUID().toString(), false, answer)
-            lines = lines + aiLine
-            withContext(Dispatchers.IO) {
-                chatStore.appendMessage(id, AiChatMessage(id = aiLine.id, role = "assistant", text = answer, at = aiLine.at))
-                chatStore.touchMeta(id, folder = selectedFolder, moduleTitle = moduleTitle)
-            }
-            if (reply == null) networkError = error
-            sending = false
         }
     }
 
@@ -327,7 +338,11 @@ fun AiChatScreen(
                     unfocusedContainerColor = cs.surfaceContainerLow,
                 ),
             )
-            PillButton("Ask", { ask() }, height = 52.dp, enabled = !sending && input.isNotBlank())
+            if (sending) {
+                PillButton("Stop", { currentJob?.cancel() }, height = 52.dp, filled = false)
+            } else {
+                PillButton("Ask", { ask() }, height = 52.dp, enabled = input.isNotBlank())
+            }
         }
     }
 
