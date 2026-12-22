@@ -85,6 +85,13 @@ file goes exactly where you choose.
    in question stems, write notes, and find them all again in the Notebook.
 5. **Export** a PDF for the train or an Anki deck for your desktop deck.
 
+## Docs
+
+Pack formats and module schemas live in [`docs/`](docs/):
+
+- [Qbank](docs/schema-qbank.md) · [Flashcards](docs/schema-flashcard.md) · [Articles](docs/schema-article.md) · [Lexi-Drugs](docs/schema-lexidocs.md)
+- [VisualDx](docs/schema-visualdx.md) · [Calculator packs](docs/schema-calculator.md) · [Doctordle](docs/schema-doctordle.md)
+
 ## Design
 
 The interface follows the **Clinical Editorial** system, documented in [`DESIGN.md`](DESIGN.md):

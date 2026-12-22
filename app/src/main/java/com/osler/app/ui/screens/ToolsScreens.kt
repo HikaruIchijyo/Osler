@@ -50,7 +50,7 @@ private fun calcInitial(title: String): String = title.trim().firstOrNull()?.upp
 
 /** Tools tab: native quick calculators plus the full bundled Lexicom calculator pack. */
 @Composable
-fun ToolsScreen(onOpen: (String) -> Unit, onAi: () -> Unit) {
+fun ToolsScreen(onOpen: (String) -> Unit, onAi: () -> Unit, onDoctordle: () -> Unit = {}) {
     androidx.compose.runtime.LaunchedEffect(Unit) { com.osler.app.data.AppLog.d("Tools", "Tools screen opened") }
     val context = LocalContext.current
     val settingsStore = remember { SettingsStore(context) }
@@ -84,6 +84,9 @@ fun ToolsScreen(onOpen: (String) -> Unit, onAi: () -> Unit) {
             item {
                 NavRow("AI", Tone.Violet, "AI chats", "Ask Osler AI about any installed module", onClick = onAi)
             }
+        }
+        item {
+            NavRow("DD", Tone.Amber, "Doctordle", "Guess the diagnosis from a clue (offline)", onClick = onDoctordle)
         }
         item {
             OutlinedTextField(

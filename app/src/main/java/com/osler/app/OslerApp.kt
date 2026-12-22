@@ -101,6 +101,7 @@ private object Routes {
     const val AiHome = "aichat-home"
     const val AiChat = "aichat/{folder}?qid={qid}&docId={docId}&chatId={chatId}&prefill={prefill}"
     const val SettingsAi = "settings?tab={tab}"
+    const val Doctordle = "doctordle"
 }
 
 /** Placeholder shown when the AI routes are opened while the AI assistant is off. */
@@ -329,7 +330,8 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             startReview(folder, listOf(qid), "Question")
                         }
                     }
-                    composable(TopDest.Tools.route) { ToolsScreen({ nav.navigate("calc/$it") }) { nav.navigate(Routes.AiHome) } }
+                    composable(TopDest.Tools.route) { ToolsScreen({ nav.navigate("calc/$it") }, { nav.navigate(Routes.AiHome) }, { nav.navigate(Routes.Doctordle) }) }
+                    composable(Routes.Doctordle) { DoctordleScreen { nav.popBackStack() } }
                     composable(TopDest.More.route) {
                         MoreScreen(
                             onClinical = { go(TopDest.Clinical) },

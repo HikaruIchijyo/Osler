@@ -19,7 +19,8 @@ existing pack can be adapted without guesswork.
 - [Article library schema](schema-article.md) — `Docs` + `TOC`, search, reader behavior, fallback library tables
 - [Lexi-Drugs schema](schema-lexidocs.md) — `chapter` / `document` / `field` drug references
 - [VisualDX schema](schema-visualdx.md) — `VisualDX.db` plus workflow JSON and image assets
-- [Calculator schema](schema-calculator.md) — the bundled Lexi calculator database (not a general import format)
+- [Calculator schema](schema-calculator.md) — the bundled Lexi calculator database
+- [Doctordle schema](schema-doctordle.md) — offline diagnosis-guess game (diagnosis master + case records, scrape-friendly) (not a general import format)
 
 ## Where packs live
 
