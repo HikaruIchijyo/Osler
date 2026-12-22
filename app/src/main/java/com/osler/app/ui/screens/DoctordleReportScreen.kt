@@ -27,6 +27,8 @@ import com.osler.app.data.DoctordleDaily
 import com.osler.app.data.OslerDb
 import com.osler.app.data.SettingsStore
 import com.osler.app.ui.components.HairlineCard
+import com.osler.app.ui.components.LegendDot
+import com.osler.app.ui.components.StatRow
 import com.osler.app.ui.theme.AppSettings
 import com.osler.app.ui.theme.LocalOsler
 import com.osler.app.ui.theme.fade
@@ -231,18 +233,3 @@ fun DoctordleReportScreen(onBack: () -> Unit) {
     }
 }
 
-@Composable
-private fun StatRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-    }
-}
-
-@Composable
-private fun LegendDot(color: androidx.compose.ui.graphics.Color, label: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(8.dp).clip(RoundedCornerShape(4.dp)).background(color))
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
