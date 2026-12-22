@@ -26,6 +26,8 @@ DIAG_PATH = os.path.join(ROOT, "diagnoses.json")
 CASES_PATH = os.path.join(ROOT, "cases.jsonl")
 OUT_PATH = os.path.join(REPO, "app", "src", "main", "assets", "doctordle", "doctordle.db")
 SCHEMA_VERSION = 2
+# Also accepts khurhomrir/doctordle-ai ProcessedRecord JSONL:
+# {"clue","diagnosis","source","source_id","metadata"}
 
 
 def norm(s: str) -> str:
@@ -69,10 +71,22 @@ def load_diagnoses():
     return out
 
 
-def load_cases(diag_ids):
+def _diag_name_index(diagnoses):
+    # normalized name/alias -> diagnosisId
+    idx = {}
+    for d in diagnoses:
+        idx[norm(d["name"])] = d["diagnosisId"]
+        for a in d.get("aliases", []):
+            na = norm(a)
+            if na and na not in idx:
+                idx[na] = d["diagnosisId"]
+    return idx
+
+
+def load_cases(diag_ids, diag_name_to_id=None, cases_path=CASES_PATH):
     cases = []
     seen = set()
-    with open(CASES_PATH, "r", encoding="utf-8") as f:
+    with open(cases_path, "r", encoding="utf-8") as f:
         for line_no, line in enumerate(f, 1):
             line = line.strip()
             if not line:
@@ -80,40 +94,64 @@ def load_cases(diag_ids):
             try:
                 r = json.loads(line)
             except Exception as e:
-                raise SystemExit(f"cases.jsonl line {line_no}: invalid JSON: {e}")
+                raise SystemExit(f"{os.path.basename(cases_path)} line {line_no}: invalid JSON: {e}")
             if not isinstance(r, dict):
-                raise SystemExit(f"cases.jsonl line {line_no}: must be an object")
-            sv = r.get("schemaVersion")
-            if sv != SCHEMA_VERSION:
-                raise SystemExit(f"cases.jsonl line {line_no}: unsupported schemaVersion {sv!r}")
-            case_id = str(r.get("caseId") or "").strip()
-            source = str(r.get("source") or "").strip()
-            source_id = str(r.get("sourceId") or "").strip()
-            diag_id = str(r.get("diagnosisId") or "").strip()
-            diagnosis = " ".join(str(r.get("diagnosis") or "").split()).strip()
-            raw_clues = r.get("clues")
-            if raw_clues is None:
-                raw_clues = [r.get("clue") or ""]
-            if not isinstance(raw_clues, list):
-                raise SystemExit(f"cases.jsonl line {line_no}: clues must be list")
-            clues = [" ".join(str(x or "").split()).strip() for x in raw_clues]
-            clues = [x for x in clues if x]
-            clue = clues[0] if clues else ""
-            description = " ".join(str(r.get("description") or "").split()).strip()
-            if not all([case_id, source, source_id, diag_id, diagnosis, clue]):
-                raise SystemExit(f"cases.jsonl line {line_no}: missing required field")
+                raise SystemExit(f"{os.path.basename(cases_path)} line {line_no}: must be an object")
+
+            # Accept doctordle-ai ProcessedRecord shape (clue/diagnosis/source/source_id/metadata)
+            # as well as our native schema (schemaVersion/caseId/diagnosisId/clues[]).
+            is_native = "caseId" in r or "schemaVersion" in r
+            if is_native:
+                sv = r.get("schemaVersion")
+                if sv != SCHEMA_VERSION:
+                    raise SystemExit(f"{os.path.basename(cases_path)} line {line_no}: unsupported schemaVersion {sv!r}")
+                case_id = str(r.get("caseId") or "").strip()
+                source = str(r.get("source") or "").strip()
+                source_id = str(r.get("sourceId") or "").strip()
+                diag_id = str(r.get("diagnosisId") or "").strip()
+                diagnosis = " ".join(str(r.get("diagnosis") or "").split()).strip()
+                raw_clues = r.get("clues")
+                if raw_clues is None:
+                    raw_clues = [r.get("clue") or ""]
+                if not isinstance(raw_clues, list):
+                    raise SystemExit(f"{os.path.basename(cases_path)} line {line_no}: clues must be list")
+                clues = [" ".join(str(x or "").split()).strip() for x in raw_clues]
+                clues = [x for x in clues if x]
+                clue = clues[0] if clues else ""
+                description = " ".join(str(r.get("description") or "").split()).strip()
+                difficulty = str(r.get("difficulty") or "").strip()
+                tags = r.get("tags") or []
+                metadata = r.get("metadata") or {}
+            else:
+                # doctordle-ai / generic record
+                source = str(r.get("source") or "import").strip() or "import"
+                source_id = str(r.get("source_id") or r.get("sourceId") or "").strip()
+                diagnosis = " ".join(str(r.get("diagnosis") or "").split()).strip()
+                clue = " ".join(str(r.get("clue") or "").split()).strip()
+                clues = [clue] if clue else []
+                description = " ".join(str(r.get("description") or "").split()).strip()
+                difficulty = str(r.get("difficulty") or "").strip()
+                tags = r.get("tags") or []
+                metadata = r.get("metadata") or {}
+                case_id = str(r.get("caseId") or (f"{source}:{source_id}" if source_id else "")).strip()
+                diag_id = str(r.get("diagnosisId") or "").strip()
+                if not diag_id and diag_name_to_id is not None:
+                    diag_id = diag_name_to_id.get(norm(diagnosis), "")
+
+            if not all([case_id, source, source_id, diagnosis, clue]):
+                raise SystemExit(f"{os.path.basename(cases_path)} line {line_no}: missing required field")
             if case_id in seen:
-                raise SystemExit(f"duplicate caseId: {case_id}")
+                # exact-duplicate dedupe (same caseId) — keep first
+                continue
             seen.add(case_id)
+            if not diag_id:
+                raise SystemExit(f"{os.path.basename(cases_path)} line {line_no}: unknown diagnosis {diagnosis!r} (no diagnosisId)")
             if diag_id not in diag_ids:
-                raise SystemExit(f"cases.jsonl line {line_no}: unknown diagnosisId {diag_id}")
-            difficulty = str(r.get("difficulty") or "").strip()
-            tags = r.get("tags") or []
-            metadata = r.get("metadata") or {}
+                raise SystemExit(f"{os.path.basename(cases_path)} line {line_no}: unknown diagnosisId {diag_id}")
             if not isinstance(tags, list):
-                raise SystemExit(f"cases.jsonl line {line_no}: tags must be list")
+                raise SystemExit(f"{os.path.basename(cases_path)} line {line_no}: tags must be list")
             if not isinstance(metadata, dict):
-                raise SystemExit(f"cases.jsonl line {line_no}: metadata must be object")
+                raise SystemExit(f"{os.path.basename(cases_path)} line {line_no}: metadata must be object")
             tags = [" ".join(str(t).split()).strip() for t in tags if str(t).strip()]
             cases.append({
                 "caseId": case_id,
@@ -135,7 +173,9 @@ def load_cases(diag_ids):
 def main():
     diagnoses = load_diagnoses()
     diag_ids = {d["diagnosisId"] for d in diagnoses}
-    cases = load_cases(diag_ids)
+    name_idx = _diag_name_index(diagnoses)
+    cases_path = sys.argv[1] if len(sys.argv) > 1 else CASES_PATH
+    cases = load_cases(diag_ids, diag_name_to_id=name_idx, cases_path=cases_path)
 
     os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
     if os.path.exists(OUT_PATH):
