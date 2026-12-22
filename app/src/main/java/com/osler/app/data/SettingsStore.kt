@@ -63,6 +63,7 @@ class SettingsStore(context: Context) {
         val doctordlePracticeSolved = booleanPreferencesKey("doctordle_practice_solved")
         val doctordlePracticeAnswered = booleanPreferencesKey("doctordle_practice_answered")
         val doctordlePracticeSeenJson = stringPreferencesKey("doctordle_practice_seen_json")
+        val homeLayoutJson = stringPreferencesKey("home_layout_json")
         val examBankFolders = stringPreferencesKey("exam_bank_folders")
         val examTemplate = stringPreferencesKey("exam_template")
         val examPlansJson = stringPreferencesKey("exam_plans_json")
@@ -120,6 +121,7 @@ class SettingsStore(context: Context) {
                 doctordlePracticeSolved = p[Keys.doctordlePracticeSolved] ?: false,
                 doctordlePracticeAnswered = p[Keys.doctordlePracticeAnswered] ?: false,
                 doctordlePracticeSeenJson = p[Keys.doctordlePracticeSeenJson] ?: "[]",
+                homeLayoutJson = p[Keys.homeLayoutJson] ?: "",
                 examBankFolders = p[Keys.examBankFolders] ?: "",
                 examTemplate = p[Keys.examTemplate] ?: "",
                 examPlansJson = p[Keys.examPlansJson] ?: "[]",
@@ -176,6 +178,7 @@ class SettingsStore(context: Context) {
             p[Keys.doctordlePracticeSolved] = settings.doctordlePracticeSolved
             p[Keys.doctordlePracticeAnswered] = settings.doctordlePracticeAnswered
             p[Keys.doctordlePracticeSeenJson] = settings.doctordlePracticeSeenJson
+            p[Keys.homeLayoutJson] = settings.homeLayoutJson
             p[Keys.examBankFolders] = settings.examBankFolders
             p[Keys.examTemplate] = settings.examTemplate
             p[Keys.examPlansJson] = settings.examPlansJson

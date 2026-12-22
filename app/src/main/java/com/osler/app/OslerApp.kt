@@ -241,6 +241,9 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onQBank = { go(TopDest.QBank) },
                             onQotd = { launch -> startQotd(launch) },
                             onQotdReport = { nav.navigate(Routes.QotdReport) { launchSingleTop = true } },
+                            onOpenQotd = { nav.navigate(Routes.Qotd) { launchSingleTop = true } },
+                            onDoctordle = { nav.navigate(Routes.Doctordle) },
+                            onAi = { nav.navigate(Routes.AiHome) },
                         )
                     }
                     composable(TopDest.Library.route) {

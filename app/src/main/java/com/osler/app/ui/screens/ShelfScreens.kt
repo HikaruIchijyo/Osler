@@ -69,6 +69,9 @@ fun ShelfScreen(
     onQBank: () -> Unit = {},
     onQotd: (QotdLaunch) -> Unit = {},
     onQotdReport: () -> Unit = {},
+    onOpenQotd: () -> Unit = {},
+    onDoctordle: () -> Unit = {},
+    onAi: () -> Unit = {},
 ) {
     val context = LocalContext.current
     androidx.compose.runtime.LaunchedEffect(Unit) { com.osler.app.data.AppLog.d("Shelf", "Home screen opened") }
@@ -111,7 +114,7 @@ fun ShelfScreen(
     if (LocalOsler.current.stream) {
         StreamHome(
             rows, banks, resume, data.last, data.toRedo, answered, total, correct, cards, greeting, today,
-            onOpenPack, onImport, onResume, onReview, onFlashcards, onQBank, onQotd, onQotdReport, iconOf,
+            onOpenPack, onImport, onResume, onReview, onFlashcards, onQBank, onQotd, onQotdReport, onOpenQotd, onDoctordle, onAi, iconOf,
         )
         return
     }
@@ -150,7 +153,8 @@ fun ShelfScreen(
     }
 }
 
-/** Stream-style Home: hero with Resume, category tiles and poster rows. */
+/** Stream-style Home: hero with Resume, today tiles and editable sections. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun StreamHome(
     rows: List<CatalogRow>, banks: List<CatalogRow>, resume: CatalogRow?, last: String?, toRedo: Int,
@@ -158,10 +162,12 @@ private fun StreamHome(
     onOpenPack: (CatalogRow) -> Unit, onImport: () -> Unit, onResume: (String) -> Unit,
     onReview: () -> Unit, onFlashcards: () -> Unit, onQBank: () -> Unit, onQotd: (QotdLaunch) -> Unit,
     onQotdReport: () -> Unit,
+    onOpenQotd: () -> Unit = {},
+    onDoctordle: () -> Unit = {},
+    onAi: () -> Unit = {},
     iconOf: (CatalogRow) -> File?,
 ) {
     val cs = MaterialTheme.colorScheme
-    // Hero cycles through the bank you opened last plus the two you are furthest into.
     val heroBanks = remember(banks, last) { (listOfNotNull(resume) + banks.filter { it !== resume }.sortedByDescending { it.done }).take(3) }
     var heroIdx by rememberSaveable { mutableIntStateOf(0) }
     val current = heroBanks.getOrNull(heroIdx.coerceIn(0, (heroBanks.size - 1).coerceAtLeast(0)))
@@ -169,73 +175,186 @@ private fun StreamHome(
     val metaStore = remember { com.osler.app.data.PackMetaStore(context) }
     val families = remember(banks) { banks.map { familyOf(it.pack, metaStore.get(it.pack.folderName)) }.distinct() }
     val tints = LocalOsler.current.tints
+    val settingsStore = remember { com.osler.app.data.SettingsStore(context) }
+    val settings by settingsStore.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
+    val layout = remember(settings.homeLayoutJson) { com.osler.app.data.HomeLayout.parse(settings.homeLayoutJson) }
+    var showEdit by remember { androidx.compose.runtime.mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     val dockInset = LocalDockInset.current
     val dockAtTop = com.osler.app.ui.theme.LocalDockTop.current
+    val progressVisible = layout.firstOrNull { it.id == com.osler.app.data.HomeLayout.PROGRESS }?.visible != false
+    val progressLine = if (progressVisible && total > 0) "%,d answered · %d%% correct · %d day streak".format(answered, if (answered == 0) 0 else (correct * 100 / answered), com.osler.app.data.StudyInsights.effectiveStreak(settings)) else null
 
     LazyColumn(
         Modifier.fillMaxSize(),
-        // A bar at the top pushes the hero down; at the bottom (or hidden) it only needs end padding.
         contentPadding = PaddingValues(
             top = if (dockAtTop) dockInset else 0.dp,
             bottom = if (dockAtTop) 24.dp else dockInset + 24.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            HomeHero(current, greeting, today, heroBanks.size, heroIdx, { heroIdx = it }, onImport) {
+        item(key = "hero") {
+            HomeHero(current, greeting, today, heroBanks.size, heroIdx, { heroIdx = it }, onImport, onEdit = { showEdit = true }, progressLine = progressLine) {
                 current?.let { onResume(it.pack.folderName) }
             }
         }
-        if (total > 0) item {
-            HairlineCard(Modifier.padding(horizontal = 24.dp).stagger(1)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    val fraction = answered.toFloat() / total
-                    ProgressRing(fraction, size = 72.dp, stroke = 7.dp, color = cs.primary) {
-                        Text("${(fraction * 100).toInt()}%", style = MaterialTheme.typography.labelLarge, color = cs.onSurface)
+        layout.forEach { section ->
+            if (!section.visible) return@forEach
+            when (section.id) {
+                com.osler.app.data.HomeLayout.TODAY -> item(key = "today") {
+                    TodayRow(settings = settings, onQotd = onQotd, onQotdReport = onQotdReport, onOpenQotd = onOpenQotd, onDoctordle = onDoctordle, onAi = onAi)
+                }
+                com.osler.app.data.HomeLayout.PROGRESS -> { /* rendered inside hero */ }
+                com.osler.app.data.HomeLayout.CATEGORIES -> item(key = "categories") {
+                    Column(Modifier.padding(top = 8.dp)) {
+                        Text("Categories", Modifier.padding(horizontal = 24.dp, vertical = 4.dp), style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
+                        LazyRow(contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            item { CategoryTile("Review", if (toRedo == 0) "Nothing to redo" else "${toRedo} to redo", 3, Icons.Rounded.Replay, onReview) }
+                            if (cards > 0) item { CategoryTile("Flashcards", "%,d cards".format(cards), 4, Icons.Rounded.Style, onFlashcards) }
+                            itemsIndexed(families) { i, name -> CategoryTile(name, null, i, Icons.Rounded.Checklist, onQBank) }
+                        }
                     }
-                    Row(Modifier.weight(1f)) {
-                        HomeStat("Answered", "%,d".format(answered), cs.onSurface, Modifier.weight(1f))
-                        HomeStat("Correct", if (answered == 0) "–" else "${correct * 100 / answered}%", cs.primary, Modifier.weight(1f))
+                }
+                com.osler.app.data.HomeLayout.CONTINUE -> {
+                    item(key = "continue_header") {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                            Text("Continue", style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
+                            Text("View more", Modifier.clickable(onClick = onQBank).padding(vertical = 6.dp), style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+                        }
+                    }
+                    item(key = "continue_row") {
+                        LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            itemsIndexed(rows.sortedByDescending { it.done }.take(6)) { i, r -> PosterCard(r, i, tints, iconOf(r)) { onOpenPack(r) } }
+                        }
                     }
                 }
             }
         }
-        item {
-            Column(Modifier.padding(top = 8.dp)) {
-                Text("Categories", Modifier.padding(horizontal = 24.dp, vertical = 4.dp), style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
-                LazyRow(contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    item { CategoryTile("Review", if (toRedo == 0) "Nothing to redo" else "${toRedo} to redo", 3, Icons.Rounded.Replay, onReview) }
-                    if (cards > 0) item { CategoryTile("Flashcards", "%,d cards".format(cards), 4, Icons.Rounded.Style, onFlashcards) }
-                    itemsIndexed(families) { i, name -> CategoryTile(name, null, i, Icons.Rounded.Checklist, onQBank) }
-                }
+    }
+
+    if (showEdit) {
+        EditHomeSheet(
+            initial = layout,
+            onDismiss = { showEdit = false },
+            onSave = { next ->
+                showEdit = false
+                scope.launch { settingsStore.update(settings.copy(homeLayoutJson = com.osler.app.data.HomeLayout.serialize(next))) }
             }
-        }
-        item {
-            val context = androidx.compose.ui.platform.LocalContext.current
-            val store = remember { com.osler.app.data.SettingsStore(context) }
-            val settings by store.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
-            if (settings.qotdEnabled) Box(Modifier.padding(horizontal = 24.dp)) { QotdCard(onStart = onQotd, onReport = onQotdReport) }
-        }
-        item {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Text("Continue", style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
-                Text("View more", Modifier.clickable(onClick = onQBank).padding(vertical = 6.dp), style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+        )
+    }
+}
+
+@Composable
+private fun TodayRow(
+    settings: com.osler.app.ui.theme.AppSettings,
+    onQotd: (QotdLaunch) -> Unit,
+    onQotdReport: () -> Unit,
+    onOpenQotd: () -> Unit,
+    onDoctordle: () -> Unit,
+    onAi: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val tints = LocalOsler.current.tints
+    val today = com.osler.app.data.StudyInsights.todayEpochDay()
+    val qotdAnswered = com.osler.app.data.StudyInsights.isQotdAnswered(settings, today)
+    val qotdState = if (!settings.qotdEnabled) "Off in Settings" else if (qotdAnswered) "Answered · streak ${com.osler.app.data.StudyInsights.effectiveStreak(settings, today)}" else "Unanswered"
+    val doctordleGuesses = com.osler.app.data.DoctordleDaily.parseGuesses(settings.doctordleGuessesJson).size
+    val doctordleAnswered = settings.doctordleDateEpochDay == today && (settings.doctordleSolved || doctordleGuesses >= 6)
+    val doctordleState = when {
+        !settings.doctordleEnabled -> "Off in Settings"
+        settings.doctordleDateEpochDay != today -> "New case today"
+        settings.doctordleSolved -> "Solved"
+        doctordleGuesses >= 6 -> "Revealed"
+        doctordleGuesses > 0 -> "$doctordleGuesses of 6 guesses"
+        else -> "Unanswered"
+    }
+    Column(Modifier.padding(horizontal = 24.dp)) {
+        Text("Today", Modifier.padding(bottom = 10.dp), style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TodayTile("Question of the day", qotdState, Icons.Rounded.Quiz, tints.bg(0), tints.fg(0), Modifier.weight(1f)) {
+                if (qotdAnswered) onQotdReport() else onOpenQotd()
             }
+            TodayTile("Doctordle", doctordleState, Icons.Rounded.Lightbulb, tints.bg(2), tints.fg(2), Modifier.weight(1f), onDoctordle)
+            TodayTile("Ask AI", "Explain, quiz me", Icons.Rounded.AutoAwesome, tints.bg(4), tints.fg(4), Modifier.weight(1f), onAi)
         }
-        item {
-            LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                itemsIndexed(rows.sortedByDescending { it.done }.take(6)) { i, r -> PosterCard(r, i, tints, iconOf(r)) { onOpenPack(r) } }
+    }
+}
+
+@Composable
+private fun TodayTile(title: String, state: String, icon: androidx.compose.ui.graphics.vector.ImageVector, bg: Color, fg: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Surface(onClick = onClick, modifier = modifier.height(112.dp), shape = MaterialTheme.shapes.large, color = bg, contentColor = cs.onSurface) {
+        Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Icon(icon, null, tint = fg, modifier = Modifier.size(22.dp))
+            Column {
+                Text(title, style = MaterialTheme.typography.titleSmall, color = cs.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(state, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 }
 
+@Composable
+private fun ProgressStrip(answered: Int, correct: Int, total: Int, streak: Int) {
+    val cs = MaterialTheme.colorScheme
+    val pct = if (answered == 0) 0 else (correct * 100 / answered)
+    Text(
+        "%,d answered · %d%% correct · %d day streak".format(answered, pct, streak),
+        Modifier.padding(horizontal = 24.dp),
+        style = MaterialTheme.typography.labelLarge,
+        color = cs.onSurfaceVariant,
+    )
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun EditHomeSheet(
+    initial: List<com.osler.app.data.HomeSection>,
+    onDismiss: () -> Unit,
+    onSave: (List<com.osler.app.data.HomeSection>) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    var items by remember { androidx.compose.runtime.mutableStateOf(initial.toList()) }
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = cs.surfaceContainer,
+        contentColor = cs.onSurface,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+            Text("Edit home", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+            Text("Show, hide, and reorder sections. Resume hero stays fixed.", Modifier.padding(top = 4.dp, bottom = 12.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            items.forEachIndexed { index, section ->
+                val label = when (section.id) {
+                    com.osler.app.data.HomeLayout.TODAY -> "Today tiles"
+                    com.osler.app.data.HomeLayout.PROGRESS -> "Progress strip"
+                    com.osler.app.data.HomeLayout.CATEGORIES -> "Categories"
+                    com.osler.app.data.HomeLayout.CONTINUE -> "Continue"
+                    else -> section.id
+                }
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Menu, contentDescription = "Reorder $label", tint = cs.onSurfaceVariant)
+                    Text(label, Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.bodyLarge, color = cs.onSurface)
+                    TextButton(onClick = { if (index > 0) items = items.toMutableList().also { val m = it.removeAt(index); it.add(index - 1, m) } }, enabled = index > 0) { Text("Up") }
+                    TextButton(onClick = { if (index < items.lastIndex) items = items.toMutableList().also { val m = it.removeAt(index); it.add(index + 1, m) } }, enabled = index < items.lastIndex) { Text("Down") }
+                    Switch(checked = section.visible, onCheckedChange = { checked -> items = items.toMutableList().also { it[index] = it[index].copy(visible = checked) } })
+                }
+                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PillButton("Reset to default", { items = com.osler.app.data.HomeLayout.default }, height = 44.dp, filled = false)
+                Spacer(Modifier.weight(1f))
+                PillButton("Done", { onSave(items) }, height = 44.dp)
+            }
+        }
+    }
+}
 /** Full-bleed hero: soft glow, big display title, one accent Resume pill and a dot pager. */
 @Composable
 private fun HomeHero(
     row: CatalogRow?, greeting: String, today: String, count: Int, index: Int, onIndex: (Int) -> Unit,
-    onImport: () -> Unit, onResume: () -> Unit,
+    onImport: () -> Unit, onEdit: () -> Unit = {}, progressLine: String? = null, onResume: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val x = LocalOsler.current
@@ -250,7 +369,10 @@ private fun HomeHero(
                     Text("Osler", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
                 }
             }
-            RoundIconButton(Icons.Rounded.FileDownload, "Import packs", onImport)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                RoundIconButton(Icons.Rounded.EditNote, "Edit home", onEdit)
+                RoundIconButton(Icons.Rounded.FileDownload, "Import packs", onImport)
+            }
         }
         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 24.dp, vertical = 24.dp)) {
             Text("$greeting · $today", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
@@ -261,8 +383,13 @@ private fun HomeHero(
             if (row != null) {
                 Text(
                     if (row.total <= 0) "No questions yet" else "${"%,d".format(row.done)} of ${"%,d".format(row.total)} answered",
-                    Modifier.padding(top = 8.dp, bottom = 18.dp), style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant,
+                    Modifier.padding(top = 8.dp, bottom = if (progressLine == null) 18.dp else 8.dp), style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant,
                 )
+            }
+            if (progressLine != null) {
+                Text(progressLine, Modifier.padding(bottom = 18.dp), style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+            }
+            if (row != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Button(
                         onResume, Modifier.height(52.dp), shape = CircleShape, contentPadding = PaddingValues(horizontal = 26.dp),

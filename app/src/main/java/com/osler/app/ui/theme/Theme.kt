@@ -102,6 +102,8 @@ data class AppSettings(
     val aiPromptsJson: String = "[]",
     /** Active prompt id from [aiPromptsJson]. */
     val aiActivePromptId: String = "default",
+    /** Home section order/visibility JSON (versioned). Empty = default layout. */
+    val homeLayoutJson: String = "",
 )
 
 @Immutable
