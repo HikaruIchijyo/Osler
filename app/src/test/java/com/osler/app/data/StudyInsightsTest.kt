@@ -8,7 +8,8 @@ class StudyInsightsTest {
     @Test
     fun streakFromHistory_countsConsecutiveDaysEndingToday() {
         val days = setOf(100L, 101L, 102L, 104L)
-        assertEquals(3, StudyInsights.streakFromHistory(days, epochDay = 104L))
+        // 103 is missing, so streak ending at 104 is only day 104.
+        assertEquals(1, StudyInsights.streakFromHistory(days, epochDay = 104L))
     }
 
     @Test
