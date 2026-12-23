@@ -3,14 +3,17 @@ package com.osler.app.data
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Builds/updates the offline module-content search index in OslerDb.
  * Code-only (no ML): normalized token index with field weights and specialty/tag prior.
  * Rebuilds per pack on install/update, removes on delete, and can lazily ensure installed packs.
+ * All work runs on Dispatchers.IO to avoid ANR.
  */
 object ModuleSearchIndexer {
-    fun ensureIndexed(context: Context, force: Boolean = false) {
+    suspend fun ensureIndexed(context: Context, force: Boolean = false) = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         val db = OslerDb(app)
         val repo = PackRepository(app)
@@ -28,7 +31,7 @@ object ModuleSearchIndexer {
         }
     }
 
-    fun indexPack(context: Context, pack: PackInfo) {
+    suspend fun indexPack(context: Context, pack: PackInfo) = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         val db = OslerDb(app)
         val repo = PackRepository(app)
@@ -36,7 +39,7 @@ object ModuleSearchIndexer {
         runCatching { indexPackIfNeeded(db, store, repo, pack, force = true) }
     }
 
-    fun removePack(context: Context, folderName: String) {
+    suspend fun removePack(context: Context, folderName: String) = withContext(Dispatchers.IO) {
         runCatching { OslerDb(context.applicationContext).removeModuleSearch(folderName) }
     }
 

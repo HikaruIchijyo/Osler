@@ -2,6 +2,8 @@ package com.osler.app.data
 
 import android.content.Context
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** What a pack is for, derived from its manifest and (when blank) its database tables. */
 enum class PackKind {
@@ -115,7 +117,7 @@ object PackCatalog {
     }
 
     /** Warm the cache in the background so the first QBank open is instant. */
-    fun prewarm(context: Context) {
+    suspend fun prewarm(context: Context) = withContext(Dispatchers.IO) {
         runCatching { rows(context) }
         runCatching { ModuleSearchIndexer.ensureIndexed(context) }
     }

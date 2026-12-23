@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- **Search compile fix:** removed stale `Scope.Flashcards` reference after unifying search scope to Questions/Articles/Drugs.
+- **ANR safety:** module search indexing/prewarm runs on `Dispatchers.IO` (suspend) to avoid main-thread DB/file work.
 
 ## [1.4.4] — 2026-12-20
 
