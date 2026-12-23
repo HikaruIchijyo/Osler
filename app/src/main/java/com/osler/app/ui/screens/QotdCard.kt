@@ -174,9 +174,25 @@ fun QotdCard(
         }
         is QotdUiState.Ready -> {
             val qotd = finalState.qotd
-            if (StudyInsights.isQotdAnswered(settings, today)) {
-                val resultLabel = if (settings.qotdLastCorrect) "Correct" else "Incorrect"
-                val resultColor = if (settings.qotdLastCorrect) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+            val oslerDb = remember { com.osler.app.data.OslerDb(context) }
+            val dbAnsweredToday by produceState<Boolean?>(initialValue = null, settings.qotdHistoryJson, settings.qotdLastAnsweredEpochDay) {
+                value = withContext(Dispatchers.IO) {
+                    runCatching {
+                        oslerDb.importLegacyQotdHistory(settings.qotdHistoryJson)
+                        oslerDb.qotdHistoryDays().containsKey(today)
+                    }.getOrNull()
+                }
+            }
+            val answeredToday = dbAnsweredToday ?: StudyInsights.isQotdAnswered(settings, today)
+            val dbLastCorrect by produceState<Boolean?>(initialValue = null, dbAnsweredToday) {
+                value = if (dbAnsweredToday == true) withContext(Dispatchers.IO) {
+                    runCatching { oslerDb.latestQotd()?.takeIf { it.first == today }?.second }.getOrNull()
+                } else null
+            }
+            val lastCorrect = dbLastCorrect ?: settings.qotdLastCorrect
+            if (answeredToday) {
+                val resultLabel = if (lastCorrect) "Correct" else "Incorrect"
+                val resultColor = if (lastCorrect) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                 HairlineCard {
                     Text("Question of the Day", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                     Text(

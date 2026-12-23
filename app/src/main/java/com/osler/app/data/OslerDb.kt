@@ -190,6 +190,37 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
         }
     }
 
+    /** Latest completed QOTD row (day, correct) or null. */
+    fun latestQotd(): Pair<Long, Boolean>? {
+        val db = readableDatabase
+        return db.rawQuery("SELECT day_epoch, correct FROM qotd_history WHERE completed=1 ORDER BY day_epoch DESC LIMIT 1", null).use { c ->
+            if (c.moveToFirst()) c.getLong(0) to (c.getInt(1) == 1) else null
+        }
+    }
+
+    /** Consecutive answered-day streak ending today or yesterday, computed from DB history. */
+    fun qotdStreak(todayEpochDay: Long): Int {
+        val days = qotdHistoryDays().keys
+        var d = when {
+            days.contains(todayEpochDay) -> todayEpochDay
+            days.contains(todayEpochDay - 1) -> todayEpochDay - 1
+            else -> return 0
+        }
+        var count = 0
+        while (days.contains(d)) {
+            count++; d--; if (count > 4000) break
+        }
+        return count
+    }
+
+    /** Latest daily Doctordle run (day, solved) or null. */
+    fun latestDoctordleDaily(): Pair<Long, Boolean>? {
+        val db = readableDatabase
+        return db.rawQuery("SELECT day_epoch, solved FROM doctordle_runs WHERE mode='daily' ORDER BY day_epoch DESC LIMIT 1", null).use { c ->
+            if (c.moveToFirst()) c.getLong(0) to (c.getInt(1) == 1) else null
+        }
+    }
+
     /** One-time-ish import from legacy SettingsStore JSON history. */
     fun importLegacyQotdHistory(json: String) {
         if (json.isBlank() || json == "{}") return

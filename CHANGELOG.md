@@ -2,18 +2,10 @@
 
 ## [Unreleased — dev]
 
-### Fixed
-
-- **Doctordle suggestions:** selecting a suggestion now closes the suggestion list and fills the diagnosis.
-- **QOTD from Home:** opens the question directly when unanswered, and opens the analysis/report when already answered.
-- **AI settings:** the AI settings control opens the AI settings page (not the general settings page).
-- **Notes:** typing no longer loses spaces; note editor layout fixed.
-
 ### Changed
 
-- **AI chats:** chats can be renamed from the AI chats list.
-- **Naming:** “Osler UI” name used across the app/docs (replacing the old “Stream” name).
-
+- **QOTD/Doctordle state source:** Home, QOTD screen, and QOTD card now prefer DB-backed answered/streak state (with settings fallback) to reduce drift during the DB migration.
+- **Backup integrity:** encrypted `.zip` backups now carry a payload SHA-256 checksum and size in the manifest and verify them on restore.
 
 ## [1.4.4] — 2026-12-20
 

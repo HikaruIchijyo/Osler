@@ -131,8 +131,10 @@ local storage; no local SDK/Gradle build.
   missed-day streak resets to 0 (effective + stored reset); no-repeat question selection is enforced
   using seen QOTD keys until pool exhaustion, with an explicit no-repeat pool reset control and an
   explicit exhausted-pool notice on the QOTD card when the pool is fully seen. QOTD report reads
-  history/streak from DB first (settings fallback). Home QOTD shows done/attempted state only.
-  **Remaining:** make DB the sole source of truth for all QOTD history/streak reads/writes.
+  history/streak from DB first (settings fallback). Home/QOTD screen/card now also prefer DB-backed
+  answered-today + streak reads (settings fallback). Home QOTD shows done/attempted state only.
+  **Remaining:** make DB the sole source of truth for all QOTD/Doctordle writes (dual-write still
+  present for compatibility) and remove remaining settings-history reads after migration soak.
 - **Achievements:** **[SHIPPED/PARTIAL]** `achievements` + `achievement_progress` tables in `OslerDb` with
   deterministic thresholds and idempotent unlock evaluation wired for QOTD/Doctordle milestones,
   local-only, no network. Small Achievements view (More → Achievements) shows locked/unlocked state.

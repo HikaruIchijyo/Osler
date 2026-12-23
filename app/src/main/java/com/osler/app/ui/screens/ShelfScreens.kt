@@ -257,20 +257,37 @@ private fun TodayRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val tints = LocalOsler.current.tints
+    val context = LocalContext.current
     val today = com.osler.app.data.StudyInsights.todayEpochDay()
-    val qotdAnswered = com.osler.app.data.StudyInsights.isQotdAnswered(settings, today)
+    val oslerDb = remember { com.osler.app.data.OslerDb(context) }
+    val dbQotd by produceState<Pair<Boolean, Boolean>?>(initialValue = null, settings.qotdHistoryJson, settings.qotdLastAnsweredEpochDay) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                oslerDb.importLegacyQotdHistory(settings.qotdHistoryJson)
+                val history = oslerDb.qotdHistoryDays()
+                if (history.containsKey(today)) true to (history[today] == true) else null
+            }.getOrNull()
+        }
+    }
+    val qotdAnswered = dbQotd?.first ?: com.osler.app.data.StudyInsights.isQotdAnswered(settings, today)
+    val qotdCorrect = dbQotd?.second ?: settings.qotdLastCorrect
     val qotdState = if (!settings.qotdEnabled) "Off in Settings" else if (qotdAnswered) {
-        if (settings.qotdLastCorrect) "Done · Correct" else "Done · Incorrect"
+        if (qotdCorrect) "Done · Correct" else "Done · Incorrect"
     } else "Not attempted"
+    val dbDoctordle by produceState<Pair<Long, Boolean>?>(initialValue = null, settings.doctordleLastAnsweredEpochDay, settings.doctordleHistoryJson) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { oslerDb.latestDoctordleDaily() }.getOrNull()
+        }
+    }
     val doctordleGuesses = com.osler.app.data.DoctordleDaily.parseGuesses(settings.doctordleGuessesJson).size
-    val doctordleAnswered = settings.doctordleDateEpochDay == today && (settings.doctordleSolved || doctordleGuesses >= 6)
+    val doctordleAnswered = (settings.doctordleDateEpochDay == today && (settings.doctordleSolved || doctordleGuesses >= 6)) || (dbDoctordle?.first == today)
+    val doctordleSolved = (settings.doctordleDateEpochDay == today && settings.doctordleSolved) || (dbDoctordle?.first == today && dbDoctordle?.second == true)
     val doctordleState = when {
         !settings.doctordleEnabled -> "Off in Settings"
-        settings.doctordleDateEpochDay != today -> "New case today"
-        settings.doctordleSolved -> "Solved"
-        doctordleGuesses >= 6 -> "Revealed"
-        doctordleGuesses > 0 -> "$doctordleGuesses of 6 guesses"
-        else -> "Unanswered"
+        doctordleSolved -> "Solved"
+        doctordleAnswered -> "Revealed"
+        settings.doctordleDateEpochDay == today && doctordleGuesses > 0 -> "$doctordleGuesses of 6 guesses"
+        else -> "New case today"
     }
     Column(Modifier.padding(horizontal = 24.dp)) {
         Text("Today", Modifier.padding(bottom = 10.dp), style = MaterialTheme.typography.titleLarge, color = cs.onSurface)

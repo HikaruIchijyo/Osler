@@ -46,6 +46,8 @@ object BackupCrypto {
         manifest.put("version", 1)
         manifest.put("alg", "AES-256-GCM")
         manifest.put("iv", b64(iv))
+        manifest.put("payloadSha256", sha256Hex(encrypted))
+        manifest.put("payloadBytes", encrypted.size)
 
         if (passphrase != null && passphrase.isNotEmpty()) {
             val salt = randomBytes(16)
@@ -109,6 +111,12 @@ object BackupCrypto {
                 unwrapKeyStore(wrapIv, wrappedKey)
             }
             else -> throw IllegalArgumentException("Unsupported backup mode")
+        }
+        val expectedSha = manifest.optString("payloadSha256", "")
+        val expectedBytes = manifest.optInt("payloadBytes", -1)
+        if (expectedBytes >= 0 && payload.size != expectedBytes) throw IllegalArgumentException("Backup payload size mismatch")
+        if (expectedSha.isNotBlank() && !sha256Hex(payload).equals(expectedSha, ignoreCase = true)) {
+            throw IllegalArgumentException("Backup payload checksum mismatch")
         }
         val iv = b64d(manifest.getString("iv"))
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -190,4 +198,8 @@ object BackupCrypto {
     private fun randomBytes(n: Int): ByteArray = ByteArray(n).also { SecureRandom().nextBytes(it) }
     private fun b64(bytes: ByteArray): String = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
     private fun b64d(s: String): ByteArray = android.util.Base64.decode(s, android.util.Base64.DEFAULT)
+    private fun sha256Hex(bytes: ByteArray): String {
+        val md = MessageDigest.getInstance("SHA-256").digest(bytes)
+        return md.joinToString("") { "%02x".format(it) }
+    }
 }
