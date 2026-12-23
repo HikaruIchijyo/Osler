@@ -260,26 +260,18 @@ private fun TodayRow(
     val context = LocalContext.current
     val today = com.osler.app.data.StudyInsights.todayEpochDay()
     val oslerDb = remember { com.osler.app.data.OslerDb(context) }
-    val dbQotd by produceState<Pair<Boolean, Boolean>?>(initialValue = null, settings.qotdHistoryJson, settings.qotdLastAnsweredEpochDay) {
-        val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching {
-                oslerDb.importLegacyQotdHistory(settings.qotdHistoryJson)
-                val history = oslerDb.qotdHistoryDays()
-                if (history.containsKey(today)) true to (history[today] == true) else null
-            }.getOrNull()
-        }
-        value = result
+    val dbQotd = rememberDbState(today, settings.qotdHistoryJson, settings.qotdLastAnsweredEpochDay) {
+        oslerDb.importLegacyQotdHistory(settings.qotdHistoryJson)
+        val history = oslerDb.qotdHistoryDays()
+        if (history.containsKey(today)) true to (history[today] == true) else null
     }
     val qotdAnswered = dbQotd?.first ?: com.osler.app.data.StudyInsights.isQotdAnswered(settings, today)
     val qotdCorrect = dbQotd?.second ?: settings.qotdLastCorrect
     val qotdState = if (!settings.qotdEnabled) "Off in Settings" else if (qotdAnswered) {
         if (qotdCorrect) "Done · Correct" else "Done · Incorrect"
     } else "Not attempted"
-    val dbDoctordle by produceState<Pair<Long, Boolean>?>(initialValue = null, settings.doctordleLastAnsweredEpochDay, settings.doctordleHistoryJson) {
-        val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching { oslerDb.latestDoctordleDaily() }.getOrNull()
-        }
-        value = result
+    val dbDoctordle = rememberDbState(settings.doctordleLastAnsweredEpochDay, settings.doctordleHistoryJson) {
+        oslerDb.latestDoctordleDaily()
     }
     val doctordleGuesses = com.osler.app.data.DoctordleDaily.parseGuesses(settings.doctordleGuessesJson).size
     val doctordleAnswered = (settings.doctordleDateEpochDay == today && (settings.doctordleSolved || doctordleGuesses >= 6)) || (dbDoctordle?.first == today)

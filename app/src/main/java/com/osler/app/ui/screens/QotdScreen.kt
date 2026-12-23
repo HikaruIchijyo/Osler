@@ -26,26 +26,16 @@ fun QotdScreen(onBack: () -> Unit, onStart: (QotdLaunch) -> Unit, onReport: () -
     val scope = rememberCoroutineScope()
     val today = StudyInsights.todayEpochDay()
     val oslerDb = remember { com.osler.app.data.OslerDb(context) }
-    val dbState by androidx.compose.runtime.produceState<Pair<Boolean, Pair<Long, Boolean>?>?>(initialValue = null, settings.qotdHistoryJson, settings.qotdLastAnsweredEpochDay) {
-        val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching {
-                oslerDb.importLegacyQotdHistory(settings.qotdHistoryJson)
-                val history = oslerDb.qotdHistoryDays()
-                val latest = oslerDb.latestQotd()
-                (history.containsKey(today)) to latest
-            }.getOrNull()
-        }
-        value = result
+    val dbState = rememberDbState(today, settings.qotdHistoryJson, settings.qotdLastAnsweredEpochDay) {
+        oslerDb.importLegacyQotdHistory(settings.qotdHistoryJson)
+        val history = oslerDb.qotdHistoryDays()
+        val latest = oslerDb.latestQotd()
+        (history.containsKey(today)) to latest
     }
     val answeredToday = dbState?.first ?: StudyInsights.isQotdAnswered(settings, today)
     val lastCorrect = dbState?.second?.takeIf { it.first == today }?.second ?: settings.qotdLastCorrect
-    val dbStreak by androidx.compose.runtime.produceState(initialValue = -1, dbState) {
-        val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching { oslerDb.qotdStreak(today) }.getOrDefault(0)
-        }
-        value = result
-    }
-    val streak = if (dbState != null && dbStreak >= 0) dbStreak else StudyInsights.effectiveStreak(settings, today)
+    val dbStreak = rememberDbState(dbState) { oslerDb.qotdStreak(today) }
+    val streak = if (dbState != null && dbStreak != null) dbStreak else StudyInsights.effectiveStreak(settings, today)
     androidx.compose.runtime.LaunchedEffect(Unit) { com.osler.app.data.AppLog.d("QOTD", "Screen opened", "answeredToday=$answeredToday") }
     androidx.compose.runtime.LaunchedEffect(settings.qotdStreak, settings.qotdLastAnsweredEpochDay) {
         val last = settings.qotdLastAnsweredEpochDay

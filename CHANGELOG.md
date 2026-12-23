@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- **Compose lint:** assign `produceState` values explicitly in QOTD state readers to satisfy lint.
+- **Compose lint:** replaced the DB-backed `produceState` readers in Home/QOTD with a shared `rememberDbState` (`LaunchedEffect`) helper to satisfy `ProduceStateDoesNotAssignValue`.
 
 ## [1.4.4] — 2026-12-20
 
