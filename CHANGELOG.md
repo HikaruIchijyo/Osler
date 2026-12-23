@@ -2,11 +2,8 @@
 
 ## [Unreleased — dev]
 
-### Fixed / Hardening
-- **DB downgrade safety:** `OslerDb` now handles `onDowngrade` without crashing, preserving existing local data.
-- **Safer SQL/ID handling:** `PackRepository.questionRefsByIds` now uses parameterized `IN (...)` placeholders (bounded IDs) instead of inlined raw ID strings; question-ref row mapping deduped.
-- **Atomic asset DB copies:** Doctordle and Lexi calculator bundled DB copies use temp-file + rename to avoid partial/corrupt copies on interrupted installs.
-- **Bounded Doctordle suggestion limit:** FTS suggestion query clamps limit to a safe range.
+### Changed
+- **PLAN cleanup:** removed deferred MedGemma/data-fetch notes from `PLAN.md`; roadmap reflects only active/remaining repo work.
 
 ## [1.4.4] — 2026-12-20
 

@@ -92,9 +92,8 @@ local storage; no local SDK/Gradle build.
   (no duplicates): repo `doctordle-games` (543) + `ca1f2429_doctordle-all.zip` (5 sources, 1191 cases,
   0 only-new vs union check showed overlap rules; final union 1734 cases / 1870 diagnoses across 6
   sources). Rebuilt `doctordle.db` (schema v2) + `manifest.json`/`report.json` with counts, per-source
-  totals, dedupe result and SHA-256. `build_db.py` accepts doctordle-ai `ProcessedRecord` JSONL and
-  the existing MedQA builder remains. Dataset generation/fetch from `khurhomrir/doctordle-ai` remains
-  deferred by user direction (no dataset fetch / no MedGemma).
+  totals, dedupe result and SHA-256. `build_db.py` accepts `ProcessedRecord` JSONL and
+  the existing MedQA builder remains.
 
 - **Generator/scraper contract** (`docs/schema-doctordle.md`): `diagnoses` (diagnosisId, name,
   nameNorm, aliases[], tags[], source) and `cases` (schemaVersion, caseId = `source:sourceId`,
@@ -203,7 +202,7 @@ local storage; no local SDK/Gradle build.
 
 ## Hardening / dedup pass (2026-12-23)
 - **[SHIPPED]** Repo-wide hardening/dedup pass: OslerDb `onDowngrade` guard; PackRepository question-ref lookup parameterized/bounded + small dedup; atomic temp+rename for Doctordle/Lexi bundled DB asset copies; Doctordle suggestion limit clamped.
-- **Remaining (not requested / deferred):** `khurhomrir/doctordle-ai` dataset fetch/import/generation, MedGemma, full DB-sole-source cleanup for every remaining Prefs/JSON key, and broad Compose UI dedup refactors that need local compile verification.
+- **Remaining:** full DB-sole-source cleanup for every remaining Prefs/JSON key, and broad Compose UI dedup refactors that need local compile verification.
 ## MingMing uposlerUi (imported)
 
 - **[IMPORTED 2026-12-22]** Pulled latest `Grung-khan/MingMing` (`5f99b2c`, `v0.15.3`) into local workspace repo.
@@ -246,7 +245,7 @@ local storage; no local SDK/Gradle build.
 ### Phase 1 (remaining)
 - **[SHIPPED/PARTIAL]** Unified offline module-content search index in `OslerDb` v3 (`module_search` + `index_state` markers/row counts): indexes installed question/flashcard/library/drug titles, snippets, tags and specialty (subject/system/chapter) with token ranking + specialty/tag prior; auto-rebuilds per pack on install/update (import hook + prewarm) and removes on pack delete; Search screen uses it for fast ranked cross-pack results (including QBank questions) with existing per-pack deep search as fallback. Code-only, no on-device LLM.
 - **Remaining:** richer full-body FTS5 where platform supports it (current index is compat-safe token/LIKE ranking), and deeper auto-refresh when module content changes outside import/delete.
-- Doctordle-ai dataset generation/fetch/import remains deferred (user direction: no dataset fetch / no MedGemma for now). Keep builder ready for `ProcessedRecord` JSONL.
+- Keep builder ready for `ProcessedRecord` JSONL if needed later.
 
 ### Phase 2 (remaining)
 - Finish DB-as-sole-source migration for remaining durable stores still in SharedPreferences/JSON files (keep versioned migrations, one-time import, rollback on failure). QOTD/Doctordle/achievements now read/write primarily via OslerDb; review remaining legacy settings-history fallback reads after migration soak.
@@ -259,14 +258,14 @@ local storage; no local SDK/Gradle build.
 
 ### Phase 4 (remaining)
 - **[PARTIAL]** Hardening/docs updated: SQL/FTS search paths reviewed for parameterization (Doctordle FTS `MATCH ?`, module search LIKE with bound args/tokens/limits), backup manifest/checksum/size bounds enforced, module index rows bounded, Lexi calculator WebView hardened (no geolocation/db/cache, destroy on release, navigation/network blocked). Security/threat/refactor docs updated with accepted residual risks.
-- **Remaining:** full WebView/render sanitization audit, full network/key/logging audit, atomicity/migration edge-case tests, broader import-path bounds audit, and dependency/security CI gate review on device/runtime where needed. Doctordle-ai dataset fetch/import and MedGemma remain deferred by user direction.
+- **Remaining:** full WebView/render sanitization audit, full network/key/logging audit, atomicity/migration edge-case tests, broader import-path bounds audit, and dependency/security CI gate review on device/runtime where needed.
 
 ### Verification / delivery notes
 - This environment has no local Android SDK/Gradle/emulator, so `./gradlew assembleDebug testDebugUnitTest lintDebug` and screenshots cannot be produced here. Verification is via GitHub Actions on push (`build.yml`); confirm green before release.
 - Requested screenshots (Home, Edit home, Doctordle empty/typing solved in Osler UI dark+glass and Osler UI light) need to be captured on an Android SDK/emulator/device.
 
 ### Final status (2026-12-23)
-- **Phase 1:** shipped/usable (merged 1734-case verbatim bank, FTS for Doctordle schemas, unified offline module search index with rebuild-on-install/delete + specialty/tag prior, daily/practice/no-repeat). **Deferred by user:** doctordle-ai dataset fetch/import and MedGemma.
+- **Phase 1:** shipped/usable (merged 1734-case verbatim bank, FTS for Doctordle schemas, unified offline module search index with rebuild-on-install/delete + specialty/tag prior, daily/practice/no-repeat).
 - **Phase 2:** shipped/partial (OslerDb v3 for runs/QOTD/achievements/index/search state, DB-first reads, encrypted backup with manifest/checksum/size bounds, achievements broadened). Remaining: complete removal of legacy Prefs JSON dual-writes after soak (safe migration fallback kept), module-mastery/review-consistency signals beyond current stable ones.
 - **Phase 3:** partial (deduped report components/shared DB-state readers/SearchText helpers, tests added). Remaining: larger renderer/settings/backup-wiring dedup pass.
 - **Phase 4:** partial (parameterized/bounded SQL/search, backup hardening, WebView hardening, docs updated). Remaining: full WebView/render sanitization audit, full network/key/logging audit, atomicity/migration edge-case runtime verification on device.
