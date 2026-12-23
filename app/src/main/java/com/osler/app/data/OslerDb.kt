@@ -385,7 +385,7 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
         try {
             db.delete("module_search", "pack_folder=?", arrayOf(packFolder))
             for (r in rows) {
-                val norm = normalizeSearchText(listOf(r.title, r.body, r.tags, r.specialty).joinToString(" "))
+                val norm = SearchText.normalize(listOf(r.title, r.body, r.tags, r.specialty).joinToString(" "))
                 db.insertWithOnConflict("module_search", null, ContentValues().apply {
                     put("pack_folder", r.packFolder)
                     put("kind", r.kind)
@@ -446,8 +446,8 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
      * match those fields. Code-only, no model weights.
      */
     fun searchModuleContent(query: String, limit: Int = 60, kinds: Set<String>? = null): List<ModuleSearchHit> {
-        val q = normalizeSearchText(query)
-        val tokens = q.split(' ').filter { it.length >= 2 }.distinct().take(8)
+        val q = SearchText.normalize(query).take(200)
+        val tokens = SearchText.tokens(q)
         if (tokens.isEmpty()) return emptyList()
         val db = readableDatabase
         val where = buildString {
@@ -477,48 +477,19 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
                 val body = c.getString(4).orEmpty()
                 val tags = c.getString(5).orEmpty()
                 val specialty = c.getString(6).orEmpty()
-                val titleN = normalizeSearchText(title)
-                val tagsN = normalizeSearchText(tags)
-                val specN = normalizeSearchText(specialty)
-                val bodyN = normalizeSearchText(body)
-                var score = 0
-                for (t in tokens) {
-                    if (titleN.contains(t)) score += 8
-                    if (specN.contains(t)) score += 6 // specialty/tag prior
-                    if (tagsN.contains(t)) score += 5
-                    if (bodyN.contains(t)) score += 2
-                    if (titleN.startsWith(t)) score += 3
-                }
+                val titleN = SearchText.normalize(title)
+                val tagsN = SearchText.normalize(tags)
+                val specN = SearchText.normalize(specialty)
+                val bodyN = SearchText.normalize(body)
+                val score = SearchText.score(tokens, titleN, bodyN, tagsN, specN, q)
                 if (score <= 0) continue
-                // Prefer exact phrase in title/body slightly.
-                if (tokens.size > 1 && titleN.contains(q)) score += 6
-                if (tokens.size > 1 && bodyN.contains(q)) score += 2
-                val snippet = makeSearchSnippet(body.ifBlank { title }, tokens)
+                val snippet = SearchText.snippet(body.ifBlank { title }, tokens)
                 scored += ModuleSearchHit(pack, kind, itemId, title, snippet, score)
             }
             scored.sortWith(compareByDescending<ModuleSearchHit> { it.score }.thenBy { it.title.lowercase() })
             for (i in 0 until minOf(limit, scored.size)) out += scored[i]
         }
         return out
-    }
-
-    private fun normalizeSearchText(s: String): String =
-        s.lowercase()
-            .replace(Regex("<[^>]+>"), " ")
-            .replace(Regex("[^\\p{L}\\p{Nd}]+"), " ")
-            .trim()
-            .replace(Regex("\\s+"), " ")
-
-    private fun makeSearchSnippet(body: String, tokens: List<String>): String {
-        val clean = body.replace(Regex("<[^>]+>"), " ").replace(Regex("\\s+"), " ").trim()
-        if (clean.isBlank()) return ""
-        val lower = clean.lowercase()
-        val idx = tokens.firstNotNullOfOrNull { t -> lower.indexOf(t).takeIf { it >= 0 } } ?: 0
-        val start = (idx - 40).coerceAtLeast(0)
-        val end = (start + 180).coerceAtMost(clean.length)
-        val prefix = if (start > 0) "…" else ""
-        val suffix = if (end < clean.length) "…" else ""
-        return prefix + clean.substring(start, end).trim() + suffix
     }
 
     fun exportAll(): org.json.JSONObject {

@@ -2,9 +2,9 @@
 
 ## [Unreleased — dev]
 
-### Fixed
+### Changed
 
-- **ANR safety:** module search indexing/prewarm runs on `Dispatchers.IO` (suspend) to avoid main-thread DB/file work.
+- **Search helper refactor + tests:** extracted pure `SearchText` helpers (normalize/tokens/snippet/score) used by module search and added `SearchTextTest`.
 
 ## [1.4.4] — 2026-12-20
 

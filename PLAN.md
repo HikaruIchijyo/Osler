@@ -250,7 +250,8 @@ local storage; no local SDK/Gradle build.
 - Backup polish: explicit checksum verification on restore for all payload sections, size bounds, and user-visible failure reasons. Done in this pass (strict manifest validation, zip bounds, payload SHA-256/size verification; legacy v1 accepted).
 
 ### Phase 3 (remaining)
-- Dedup/refactor hotspots (question/reader renderers, settings sections, backup store wiring) with no behavior change; keep public behavior stable.
+- **[PARTIAL]** Extracted pure module-search helpers (`SearchText`) and added `SearchTextTest`; existing `StudyInsightsTest` covers streak math. DB-backed Doctordle/QOTD reads and shared report components already deduped in earlier slices.
+- **Remaining:** broader renderer/settings/backup-wiring dedup pass and more pure-helper extraction/tests where safe (no behavior change).
 
 ### Phase 4 (remaining)
 - **[PARTIAL]** Hardening/docs updated: SQL/FTS search paths reviewed for parameterization (Doctordle FTS `MATCH ?`, module search LIKE with bound args/tokens/limits), backup manifest/checksum/size bounds enforced, module index rows bounded. Security/threat/refactor docs updated with accepted residual risks.
