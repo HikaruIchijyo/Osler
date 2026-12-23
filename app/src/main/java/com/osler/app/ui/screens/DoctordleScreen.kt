@@ -112,9 +112,13 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
             runCatching {
                 // Read persisted settings first so the daily case is stable across restarts.
                 val current = store.settings.first()
+                oslerDb.importLegacyHistories(current.qotdHistoryJson, current.doctordleHistoryJson)
+                val dbHistory = oslerDb.doctordleDailyDays().mapValues { (day, rec) ->
+                    DoctordleDaily.DayRecord(day, rec.solved, 0, rec.caseId, true)
+                }
                 val opts = repo.allDiagnoses()
                 val c = repo.caseCount()
-                val dayCase = DoctordleDaily.caseForDay(repo, current, today)
+                val dayCase = DoctordleDaily.caseForDay(repo, current, today, dbHistory)
                 val seen = DoctordleDaily.parseSeenIds(current.doctordlePracticeSeenJson)
                 val practice = when {
                     current.doctordlePracticeCaseId.isNotBlank() ->
@@ -167,12 +171,16 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
         DoctordleDaily.parseGuesses(settings.doctordlePracticeGuessesJson)
     }
     val guesses = if (isDaily) dailyGuesses else practiceGuesses
-    val answeredDaily = sameDay && DoctordleDaily.isAnsweredToday(settings, today)
+    val dbToday = rememberDbState(settings.doctordleLastAnsweredEpochDay, settings.doctordleDateEpochDay) {
+        oslerDb.doctordleToday(today)
+    }
+    val dbStreak = rememberDbState(dbToday) { oslerDb.doctordleStreak(today) }
+    val answeredDaily = sameDay && (dbToday != null || DoctordleDaily.isAnsweredToday(settings, today))
     val answeredPractice = settings.doctordlePracticeAnswered && settings.doctordlePracticeCaseId.isNotBlank() && pc?.caseId == settings.doctordlePracticeCaseId
     val answered = if (isDaily) answeredDaily else answeredPractice
-    val solved = if (isDaily) (answeredDaily && settings.doctordleSolved) else (answeredPractice && settings.doctordlePracticeSolved)
+    val solved = if (isDaily) (dbToday?.solved ?: (answeredDaily && settings.doctordleSolved)) else (answeredPractice && settings.doctordlePracticeSolved)
     val exhausted = guesses.size >= maxGuesses
-    val streak = DoctordleDaily.effectiveStreak(settings, today)
+    val streak = dbStreak ?: DoctordleDaily.effectiveStreak(settings, today)
     val seenPractice = remember(settings.doctordlePracticeSeenJson) { DoctordleDaily.parseSeenIds(settings.doctordlePracticeSeenJson) }
     val practiceExhausted = remember(seenPractice, caseCount) { caseCount > 0 && seenPractice.size >= caseCount }
     val allClues = remember(case) {
@@ -192,20 +200,22 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
 
     fun commitDailyAnswer(solvedAnswer: Boolean) {
         val c = dailyCase ?: return
-        val nextStreak = DoctordleDaily.streakAfterAnswer(settings, today)
         val next = settings.copy(
             doctordleSolved = solvedAnswer,
-            doctordleStreak = nextStreak,
             doctordleLastAnsweredEpochDay = today,
-            doctordleHistoryJson = DoctordleDaily.upsertHistory(settings, today, solvedAnswer, nextStreak, c.caseId),
         )
         scope.launch {
-            store.update(next)
             withContext(Dispatchers.IO) {
+                oslerDb.importLegacyDoctordleHistory(settings.doctordleHistoryJson)
                 oslerDb.recordDoctordleRun(today, c.caseId, "daily", solvedAnswer, dailyGuesses.size)
                 com.osler.app.data.Achievements.evaluateDoctordleRun(oslerDb, solved = solvedAnswer, guesses = dailyGuesses.size)
-                com.osler.app.data.Achievements.evaluate(oslerDb, qotdStreak = next.qotdStreak, totalCorrectAnswers = oslerDb.doctordleStats().solved)
+                com.osler.app.data.Achievements.evaluate(
+                    oslerDb,
+                    qotdStreak = oslerDb.qotdStreak(today),
+                    totalCorrectAnswers = oslerDb.doctordleStats().solved,
+                )
             }
+            store.update(next)
         }
     }
 
@@ -260,21 +270,23 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
                 doctordleGuessesJson = DoctordleDaily.serializeGuesses(nextGuesses),
             )
             if (correct) {
-                val nextStreak = DoctordleDaily.streakAfterAnswer(next, today)
                 scope.launch {
+                    withContext(Dispatchers.IO) {
+                        oslerDb.importLegacyDoctordleHistory(next.doctordleHistoryJson)
+                        oslerDb.recordDoctordleRun(today, c.caseId, "daily", true, nextGuesses.size)
+                        com.osler.app.data.Achievements.evaluateDoctordleRun(oslerDb, solved = true, guesses = nextGuesses.size)
+                        com.osler.app.data.Achievements.evaluate(
+                            oslerDb,
+                            qotdStreak = oslerDb.qotdStreak(today),
+                            totalCorrectAnswers = oslerDb.doctordleStats().solved,
+                        )
+                    }
                     store.update(
                         next.copy(
                             doctordleSolved = true,
-                            doctordleStreak = nextStreak,
                             doctordleLastAnsweredEpochDay = today,
-                            doctordleHistoryJson = DoctordleDaily.upsertHistory(next, today, true, nextStreak, c.caseId),
                         )
                     )
-                    withContext(Dispatchers.IO) {
-                        oslerDb.recordDoctordleRun(today, c.caseId, "daily", true, nextGuesses.size)
-                        com.osler.app.data.Achievements.evaluateDoctordleRun(oslerDb, solved = true, guesses = nextGuesses.size)
-                        com.osler.app.data.Achievements.evaluate(oslerDb, qotdStreak = next.qotdStreak, totalCorrectAnswers = oslerDb.doctordleStats().solved)
-                    }
                 }
             } else {
                 scope.launch { store.update(next) }

@@ -35,15 +35,8 @@ fun QotdScreen(onBack: () -> Unit, onStart: (QotdLaunch) -> Unit, onReport: () -
     val answeredToday = dbState?.first ?: StudyInsights.isQotdAnswered(settings, today)
     val lastCorrect = dbState?.second?.takeIf { it.first == today }?.second ?: settings.qotdLastCorrect
     val dbStreak = rememberDbState(dbState) { oslerDb.qotdStreak(today) }
-    val streak = if (dbState != null && dbStreak != null) dbStreak else StudyInsights.effectiveStreak(settings, today)
+    val streak = dbStreak ?: StudyInsights.streakFromHistory(StudyInsights.qotdHistory(settings).keys, today)
     androidx.compose.runtime.LaunchedEffect(Unit) { com.osler.app.data.AppLog.d("QOTD", "Screen opened", "answeredToday=$answeredToday") }
-    androidx.compose.runtime.LaunchedEffect(settings.qotdStreak, settings.qotdLastAnsweredEpochDay) {
-        val last = settings.qotdLastAnsweredEpochDay
-        val s = settings.qotdStreak
-        if (s > 0 && last >= 0 && last != today && last != today - 1) {
-            store.update(settings.copy(qotdStreak = 0))
-        }
-    }
     Column(Modifier.fillMaxSize()) {
         BackBar("Question of the day", onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {

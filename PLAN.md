@@ -121,20 +121,21 @@ local storage; no local SDK/Gradle build.
 
 - **All persisted data in local DB / permanent storage (migration):** **[PARTIAL]** versioned `OslerDb`
   (`osler.db`, additive migrations) now stores Doctordle runs, QOTD history, achievements,
-  achievement_progress and index_state; Doctordle runs and QOTD answers are dual-written to DB and
-  legacy QOTD history is imported. AI chat history remains in `AiChatStore` (already SQLite) and is
-  in backup/restore. **Remaining:** migrate remaining durable state/index state reads fully to DB as
+  achievement_progress and index_state as the source of truth for QOTD/Doctordle state; legacy
+  settings JSON is imported once (DB tables empty) and retained only as a migration fallback and
+  backup compatibility. AI chat history remains in `AiChatStore` (already SQLite) and is in
+  backup/restore. **Remaining:** migrate remaining durable state/index state reads fully to DB as
   source of truth and complete audit of remaining DataStore/file stores. Keys/secrets stay in
   Keystore-backed storage; large blobs stay in app-private files referenced from DB.
 - **QOTD in local DB + read-only calendar + streak rules:** **[PARTIAL/SHIPPED]** QOTD answers
   are persisted to local DB (and legacy history imported); calendar view is read-only for past days;
-  missed-day streak resets to 0 (effective + stored reset); no-repeat question selection is enforced
-  using seen QOTD keys until pool exhaustion, with an explicit no-repeat pool reset control and an
-  explicit exhausted-pool notice on the QOTD card when the pool is fully seen. QOTD report reads
-  history/streak from DB first (settings fallback). Home/QOTD screen/card now also prefer DB-backed
-  answered-today + streak reads (settings fallback). Home QOTD shows done/attempted state only.
-  **Remaining:** make DB the sole source of truth for all QOTD/Doctordle writes (dual-write still
-  present for compatibility) and remove remaining settings-history reads after migration soak.
+  missed-day streak breaks to 0 from DB history; no-repeat question selection is enforced using seen
+  QOTD keys until pool exhaustion, with an explicit no-repeat pool reset control and an explicit
+  exhausted-pool notice on the QOTD card when the pool is fully seen. Home, QOTD, Doctordle and both
+  monthly reports now read answered/done state, streaks, daily history, no-repeat case IDs and stats
+  from `OslerDb` (settings fallback only before migration/DB read completes); daily Doctordle runs
+  are deduplicated per local day. **Remaining:** remove remaining legacy settings-history reads after
+  migration soak and finish auditing other DataStore/file stores.
 - **Achievements:** **[SHIPPED/PARTIAL]** `achievements` + `achievement_progress` tables in `OslerDb` with
   deterministic thresholds and idempotent unlock evaluation wired for QOTD/Doctordle milestones,
   local-only, no network. Small Achievements view (More → Achievements) shows locked/unlocked state.
@@ -239,7 +240,7 @@ local storage; no local SDK/Gradle build.
 - Doctordle-ai dataset generation/fetch/import remains deferred (user direction: no dataset fetch / no MedGemma for now). Keep builder ready for `ProcessedRecord` JSONL.
 
 ### Phase 2 (remaining)
-- Finish DB-as-sole-source migration for remaining durable stores still in SharedPreferences/JSON files (keep versioned migrations, one-time import, rollback on failure). QOTD/Doctordle/achievements already in OslerDb; review any remaining settings/history still dual-written.
+- Finish DB-as-sole-source migration for remaining durable stores still in SharedPreferences/JSON files (keep versioned migrations, one-time import, rollback on failure). QOTD/Doctordle/achievements now read/write primarily via OslerDb; review remaining legacy settings-history fallback reads after migration soak.
 - Broaden achievements with meaningful local signals (streak milestones, module completion, review consistency) without duplicating existing sources; keep unlocks idempotent.
 - Backup polish: explicit checksum verification on restore for all payload sections, size bounds, and user-visible failure reasons (keep encrypted format, no keys/consent).
 

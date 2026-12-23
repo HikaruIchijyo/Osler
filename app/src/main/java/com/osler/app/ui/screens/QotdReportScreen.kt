@@ -45,21 +45,22 @@ fun QotdReportScreen(onBack: () -> Unit) {
     var month by remember(today) { mutableStateOf(YearMonth.from(today)) }
     val todayDay = today.toEpochDay()
     val oslerDb = remember { com.osler.app.data.OslerDb(context) }
-    val storedHistory = remember(settings.qotdHistoryJson, todayDay) {
-        runCatching {
-            oslerDb.importLegacyQotdHistory(settings.qotdHistoryJson)
-            oslerDb.qotdHistoryDays().mapValues { (day, correct) -> StudyInsights.QotdDay(day, correct, 0) }
-        }.getOrElse {
-            val base = StudyInsights.qotdHistory(settings)
-            val repairedJson = StudyInsights.repairQotdHistory(settings, todayDay)
-            if (repairedJson != null) StudyInsights.qotdHistory(settings.copy(qotdHistoryJson = repairedJson)) else base
-        }
+    val storedHistory = rememberDbState(settings.qotdHistoryJson, settings.qotdLastAnsweredEpochDay) {
+        oslerDb.importLegacyQotdHistory(settings.qotdHistoryJson)
+        oslerDb.qotdHistoryDays().mapValues { (day, correct) -> StudyInsights.QotdDay(day, correct, 0) }
     }
     val answeredTodaySettings = StudyInsights.isQotdAnswered(settings, todayDay)
     val history = remember(storedHistory, answeredTodaySettings, settings.qotdLastCorrect, settings.qotdStreak, todayDay) {
-        if (answeredTodaySettings && !storedHistory.containsKey(todayDay)) {
-            storedHistory + (todayDay to StudyInsights.QotdDay(todayDay, settings.qotdLastCorrect, settings.qotdStreak))
-        } else storedHistory
+        val base = if (storedHistory != null) {
+            storedHistory
+        } else {
+            val raw = StudyInsights.qotdHistory(settings)
+            val repairedJson = StudyInsights.repairQotdHistory(settings, todayDay)
+            if (repairedJson != null) StudyInsights.qotdHistory(settings.copy(qotdHistoryJson = repairedJson)) else raw
+        }
+        if (answeredTodaySettings && !base.containsKey(todayDay)) {
+            base + (todayDay to StudyInsights.QotdDay(todayDay, settings.qotdLastCorrect, settings.qotdStreak))
+        } else base
     }
     val answeredToday = answeredTodaySettings || history.containsKey(todayDay)
     val monthLabel = "${month.month.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${month.year}"
@@ -82,14 +83,15 @@ fun QotdReportScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             HairlineCard {
+                val correctToday = history[todayDay]?.correct ?: settings.qotdLastCorrect
                 val resultLabel = when {
                     !answeredToday -> "Not attempted today"
-                    settings.qotdLastCorrect -> "Today: Correct"
+                    correctToday -> "Today: Correct"
                     else -> "Today: Incorrect"
                 }
                 val resultColor = when {
                     !answeredToday -> cs.onSurfaceVariant
-                    settings.qotdLastCorrect -> cs.primary
+                    correctToday -> cs.primary
                     else -> tones.rose
                 }
                 Text(resultLabel, style = MaterialTheme.typography.titleMedium, color = resultColor)

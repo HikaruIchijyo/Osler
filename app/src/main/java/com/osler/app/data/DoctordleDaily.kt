@@ -30,6 +30,7 @@ object DoctordleDaily {
         repo: DoctordleRepository,
         settings: AppSettings,
         epochDay: Long = todayEpochDay(),
+        history: Map<Long, DayRecord> = history(settings),
     ): DoctordleCase? {
         if (settings.doctordleDateEpochDay == epochDay && settings.doctordleCaseId.isNotBlank()) {
             val saved = runCatching { repo.caseById(settings.doctordleCaseId) }.getOrNull()
@@ -39,7 +40,6 @@ object DoctordleDaily {
         if (ids.isEmpty()) return null
 
         // Only previous days consume the pool, so today's case is fixed once chosen.
-        val history = history(settings)
         val used = history.filter { it.key < epochDay }.mapNotNull { it.value.caseId.takeIf { id -> id.isNotBlank() } }.toSet()
         val previousCaseId = history[epochDay - 1]?.caseId.orEmpty()
         var pool = ids.filter { it !in used }

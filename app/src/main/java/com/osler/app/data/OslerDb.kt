@@ -111,24 +111,46 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
 
     fun recordDoctordleRun(dayEpoch: Long, caseId: String, mode: String, solved: Boolean, guesses: Int, answeredAt: Long = System.currentTimeMillis()) {
         val db = writableDatabase
-        db.insert("doctordle_runs", null, ContentValues().apply {
-            put("day_epoch", dayEpoch)
-            put("case_id", caseId)
-            put("mode", mode)
-            put("solved", if (solved) 1 else 0)
-            put("guesses", guesses.coerceAtLeast(0))
-            put("answered_at", answeredAt)
-        })
+        val cleanMode = mode.take(32).ifBlank { "daily" }
+        db.beginTransaction()
+        try {
+            // One daily run per local day: history/streak/no-repeat selection are keyed by day.
+            if (cleanMode == "daily") {
+                db.delete("doctordle_runs", "mode='daily' AND day_epoch=?", arrayOf(dayEpoch.toString()))
+            }
+            db.insert("doctordle_runs", null, ContentValues().apply {
+                put("day_epoch", dayEpoch)
+                put("case_id", caseId)
+                put("mode", cleanMode)
+                put("solved", if (solved) 1 else 0)
+                put("guesses", guesses.coerceAtLeast(0))
+                put("answered_at", answeredAt)
+            })
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
-    fun doctordleDailyHistory(): Map<Long, Boolean> {
+    data class DoctordleDay(val solved: Boolean, val caseId: String, val guesses: Int)
+
+    /** Full daily case history, used for no-repeat selection and the monthly report. */
+    fun doctordleDailyDays(): Map<Long, DoctordleDay> {
         val db = readableDatabase
-        return db.rawQuery("SELECT day_epoch, solved FROM doctordle_runs WHERE mode='daily' ORDER BY day_epoch ASC", null).use { c ->
-            val out = linkedMapOf<Long, Boolean>()
-            while (c.moveToNext()) out[c.getLong(0)] = c.getInt(1) == 1
+        return db.rawQuery("SELECT day_epoch, solved, case_id, guesses FROM doctordle_runs WHERE mode='daily' ORDER BY day_epoch ASC", null).use { c ->
+            val out = linkedMapOf<Long, DoctordleDay>()
+            while (c.moveToNext()) {
+                out[c.getLong(0)] = DoctordleDay(c.getInt(1) == 1, c.getString(2).orEmpty(), c.getInt(3))
+            }
             out
         }
     }
+
+    fun doctordleDailyHistory(): Map<Long, Boolean> = doctordleDailyDays().mapValues { it.value.solved }
+
+    /** Daily run for [dayEpoch], or null if that day has not been answered. */
+    fun doctordleToday(dayEpoch: Long): DoctordleDay? =
+        doctordleDailyDays()[dayEpoch]
 
     fun doctordleStats(): DoctordleStats {
         val db = readableDatabase
@@ -199,19 +221,10 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
     }
 
     /** Consecutive answered-day streak ending today or yesterday, computed from DB history. */
-    fun qotdStreak(todayEpochDay: Long): Int {
-        val days = qotdHistoryDays().keys
-        var d = when {
-            days.contains(todayEpochDay) -> todayEpochDay
-            days.contains(todayEpochDay - 1) -> todayEpochDay - 1
-            else -> return 0
-        }
-        var count = 0
-        while (days.contains(d)) {
-            count++; d--; if (count > 4000) break
-        }
-        return count
-    }
+    fun qotdStreak(todayEpochDay: Long): Int = StudyInsights.streakFromHistory(qotdHistoryDays().keys, todayEpochDay)
+
+    /** Consecutive answered-day streak ending today or yesterday, computed from daily runs. */
+    fun doctordleStreak(todayEpochDay: Long): Int = StudyInsights.streakFromHistory(doctordleDailyDays().keys, todayEpochDay)
 
     /** Latest daily Doctordle run (day, solved) or null. */
     fun latestDoctordleDaily(): Pair<Long, Boolean>? {
@@ -219,6 +232,42 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
         return db.rawQuery("SELECT day_epoch, solved FROM doctordle_runs WHERE mode='daily' ORDER BY day_epoch DESC LIMIT 1", null).use { c ->
             if (c.moveToFirst()) c.getLong(0) to (c.getInt(1) == 1) else null
         }
+    }
+
+    /** One-time import from legacy SettingsStore Doctordle JSON history. */
+    fun importLegacyDoctordleHistory(json: String) {
+        if (json.isBlank() || json == "{}") return
+        val db = writableDatabase
+        val existing = db.rawQuery("SELECT COUNT(*) FROM doctordle_runs WHERE mode='daily'", null).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+        if (existing > 0) return
+        val obj = runCatching { org.json.JSONObject(json) }.getOrNull() ?: return
+        val keys = obj.keys()
+        db.beginTransaction()
+        try {
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val day = k.toLongOrNull() ?: continue
+                val v = obj.optJSONObject(k) ?: continue
+                if (!v.has("c") && !v.has("s") && !v.has("id")) continue
+                db.insert("doctordle_runs", null, ContentValues().apply {
+                    put("day_epoch", day)
+                    put("case_id", v.optString("id").take(200))
+                    put("mode", "daily")
+                    put("solved", if (v.optBoolean("c", false)) 1 else 0)
+                    put("guesses", 0)
+                    put("answered_at", 0L)
+                })
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /** Imports both legacy QOTD and Doctordle settings histories when their DB tables are empty. */
+    fun importLegacyHistories(qotdJson: String, doctordleJson: String) {
+        importLegacyQotdHistory(qotdJson)
+        importLegacyDoctordleHistory(doctordleJson)
     }
 
     /** One-time-ish import from legacy SettingsStore JSON history. */

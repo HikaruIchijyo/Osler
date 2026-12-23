@@ -185,7 +185,16 @@ private fun OslerUiHome(
     val dockInset = LocalDockInset.current
     val dockAtTop = com.osler.app.ui.theme.LocalDockTop.current
     val progressVisible = layout.firstOrNull { it.id == com.osler.app.data.HomeLayout.PROGRESS }?.visible != false
-    val progressLine = if (progressVisible && total > 0) "%,d answered · %d%% correct · %d day streak".format(answered, if (answered == 0) 0 else (correct * 100 / answered), com.osler.app.data.StudyInsights.effectiveStreak(settings)) else null
+    val homeOslerDb = remember { com.osler.app.data.OslerDb(context) }
+    val dbStreak = rememberDbState(settings.qotdHistoryJson, settings.qotdLastAnsweredEpochDay) {
+        homeOslerDb.importLegacyQotdHistory(settings.qotdHistoryJson)
+        homeOslerDb.qotdStreak(com.osler.app.data.StudyInsights.todayEpochDay())
+    }
+    val homeStreak = dbStreak ?: com.osler.app.data.StudyInsights.streakFromHistory(
+        com.osler.app.data.StudyInsights.qotdHistory(settings).keys,
+        com.osler.app.data.StudyInsights.todayEpochDay(),
+    )
+    val progressLine = if (progressVisible && total > 0) "%,d answered · %d%% correct · %d day streak".format(answered, if (answered == 0) 0 else (correct * 100 / answered), homeStreak) else null
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -271,11 +280,12 @@ private fun TodayRow(
         if (qotdCorrect) "Done · Correct" else "Done · Incorrect"
     } else "Not attempted"
     val dbDoctordle = rememberDbState(settings.doctordleLastAnsweredEpochDay, settings.doctordleHistoryJson) {
-        oslerDb.latestDoctordleDaily()
+        oslerDb.importLegacyDoctordleHistory(settings.doctordleHistoryJson)
+        oslerDb.doctordleToday(today)
     }
     val doctordleGuesses = com.osler.app.data.DoctordleDaily.parseGuesses(settings.doctordleGuessesJson).size
-    val doctordleAnswered = (settings.doctordleDateEpochDay == today && (settings.doctordleSolved || doctordleGuesses >= 6)) || (dbDoctordle?.first == today)
-    val doctordleSolved = (settings.doctordleDateEpochDay == today && settings.doctordleSolved) || (dbDoctordle?.first == today && dbDoctordle?.second == true)
+    val doctordleAnswered = (settings.doctordleDateEpochDay == today && (settings.doctordleSolved || doctordleGuesses >= 6)) || (dbDoctordle != null)
+    val doctordleSolved = (settings.doctordleDateEpochDay == today && settings.doctordleSolved) || (dbDoctordle?.solved == true)
     val doctordleState = when {
         !settings.doctordleEnabled -> "Off in Settings"
         doctordleSolved -> "Solved"

@@ -14,7 +14,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,10 +31,6 @@ import com.osler.app.ui.components.StatRow
 import com.osler.app.ui.theme.AppSettings
 import com.osler.app.ui.theme.LocalOsler
 import com.osler.app.ui.theme.fade
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.produceState
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
@@ -51,28 +46,26 @@ fun DoctordleReportScreen(onBack: () -> Unit) {
     var month by remember(today) { mutableStateOf(YearMonth.from(today)) }
     val todayDay = today.toEpochDay()
     val oslerDb = remember { OslerDb(context) }
-    var dbHistory by remember { mutableStateOf<Map<Long, Boolean>>(emptyMap()) }
-    LaunchedEffect(oslerDb) {
-        dbHistory = withContext(Dispatchers.IO) { runCatching { oslerDb.doctordleDailyHistory() }.getOrDefault(emptyMap()) }
+    val dbHistory = rememberDbState(settings.doctordleHistoryJson, settings.doctordleLastAnsweredEpochDay) {
+        oslerDb.importLegacyDoctordleHistory(settings.doctordleHistoryJson)
+        oslerDb.doctordleDailyDays()
     }
     val history = remember(settings.doctordleHistoryJson, dbHistory) {
-        val base = DoctordleDaily.history(settings).toMutableMap()
-        dbHistory.forEach { (day, solved) ->
-            if (!base.containsKey(day)) base[day] = DoctordleDaily.DayRecord(day, solved, 0, "", true)
-        }
+        val base = if (dbHistory != null) {
+            dbHistory.mapValues { (day, rec) -> DoctordleDaily.DayRecord(day, rec.solved, rec.guesses, rec.caseId, true) }
+        } else DoctordleDaily.history(settings)
         base
     }
-    val answeredToday = DoctordleDaily.isAnsweredToday(settings, todayDay)
+    val answeredToday = dbHistory?.containsKey(todayDay) ?: DoctordleDaily.isAnsweredToday(settings, todayDay)
     val monthLabel = "${month.month.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${month.year}"
     val monthDays = (1..month.lengthOfMonth()).map { month.atDay(it) }
     val monthEntries = monthDays.mapNotNull { history[it.toEpochDay()] }
     val attempted = monthEntries.size
     val correct = monthEntries.count { it.known && it.correct }
     val accuracy = if (attempted == 0) 0 else (correct * 100 / attempted)
-    val streak = DoctordleDaily.effectiveStreak(settings, todayDay)
-    val dbStats by produceState<com.osler.app.data.OslerDb.DoctordleStats?>(initialValue = null) {
-        value = withContext(Dispatchers.IO) { runCatching { OslerDb(context).doctordleStats() }.getOrNull() }
-    }
+    val dbStreak = rememberDbState(dbHistory) { oslerDb.doctordleStreak(todayDay) }
+    val streak = dbStreak ?: DoctordleDaily.effectiveStreak(settings, todayDay)
+    val dbStats = rememberDbState(dbHistory) { oslerDb.doctordleStats() }
     val cs = MaterialTheme.colorScheme
     val tones = LocalOsler.current.tones
 
@@ -83,14 +76,15 @@ fun DoctordleReportScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             HairlineCard {
+                val solvedToday = dbHistory?.get(todayDay)?.solved ?: settings.doctordleSolved
                 val resultLabel = when {
                     !answeredToday -> "Not attempted today"
-                    settings.doctordleSolved -> "Today: Correct"
+                    solvedToday -> "Today: Correct"
                     else -> "Today: Incorrect"
                 }
                 val resultColor = when {
                     !answeredToday -> cs.onSurfaceVariant
-                    settings.doctordleSolved -> cs.primary
+                    solvedToday -> cs.primary
                     else -> tones.rose
                 }
                 Text(resultLabel, style = MaterialTheme.typography.titleMedium, color = resultColor)

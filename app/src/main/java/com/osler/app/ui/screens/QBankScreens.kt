@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import com.osler.app.data.PackQuestion
 import com.osler.app.data.ProgressStore
-import com.osler.app.data.StudyInsights
 import com.osler.app.data.StudyStore
 import com.osler.app.data.SettingsStore
 import com.osler.app.data.QuestionLinks
@@ -412,23 +411,23 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                                 com.osler.app.data.AppLog.d("QOTD", "Skipped duplicate QOTD answer record", "day=$today")
                                 return@launch
                             }
-                            val streak = StudyInsights.qotdStreakAfterAnswer(latest, today, right)
                             val next = latest.copy(
                                 qotdDateEpochDay = today,
                                 qotdPack = session.qotdPack,
                                 qotdQuestionId = session.qotdQuestionId,
-                                qotdStreak = streak,
                                 qotdLastAnsweredEpochDay = today,
                                 qotdLastCorrect = right,
-                                qotdHistoryJson = StudyInsights.upsertQotdHistory(latest, today, right, streak),
                             )
                             settingsStore.update(next)
-                            withContext(Dispatchers.IO) {
+                            val streak = withContext(Dispatchers.IO) {
                                 val db = com.osler.app.data.OslerDb(context)
+                                db.importLegacyQotdHistory(latest.qotdHistoryJson)
                                 db.recordQotd(today, session.qotdPack, session.qotdQuestionId, session.chosen ?: -1, right, completed = true)
-                                com.osler.app.data.Achievements.evaluate(db, qotdStreak = next.qotdStreak, totalCorrectAnswers = db.doctordleStats().solved)
+                                val currentStreak = db.qotdStreak(today)
+                                com.osler.app.data.Achievements.evaluate(db, qotdStreak = currentStreak, totalCorrectAnswers = db.doctordleStats().solved)
+                                currentStreak
                             }
-                            com.osler.app.data.AppLog.i("QOTD", "Recorded answer", "correct=$right streak=${next.qotdStreak} day=$today")
+                            com.osler.app.data.AppLog.i("QOTD", "Recorded answer", "correct=$right streak=$streak day=$today")
                         }
                     }
                 }

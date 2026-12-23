@@ -2,9 +2,18 @@
 
 ## [Unreleased — dev]
 
+### Changed
+
+- **QOTD & Doctordle history/streaks now read from the local DB.** Answers are recorded once in
+  `OslerDb` (one daily Doctordle run per local day), with one-time import of legacy settings JSON;
+  Home, QOTD, Doctordle and both monthly reports use the DB for done/attempted state, streaks,
+  no-repeat history and stats. Legacy settings keys remain only as a migration fallback and backup
+  compatibility.
+
 ### Fixed
 
-- **Compose lint:** replaced the DB-backed `produceState` readers in Home/QOTD with a shared `rememberDbState` (`LaunchedEffect`) helper to satisfy `ProduceStateDoesNotAssignValue`; fixed generic state inference in the helper.
+- **Doctordle daily runs are deduplicated per local day**, preventing duplicate history entries from
+  skewing streaks, no-repeat selection and the monthly report.
 
 ## [1.4.4] — 2026-12-20
 
