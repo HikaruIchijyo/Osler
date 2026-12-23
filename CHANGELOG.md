@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- **Compose lint:** replaced the DB-backed `produceState` readers in Home/QOTD with a shared `rememberDbState` (`LaunchedEffect`) helper to satisfy `ProduceStateDoesNotAssignValue`.
+- **Compose lint:** replaced the DB-backed `produceState` readers in Home/QOTD with a shared `rememberDbState` (`LaunchedEffect`) helper to satisfy `ProduceStateDoesNotAssignValue`; fixed generic state inference in the helper.
 
 ## [1.4.4] — 2026-12-20
 

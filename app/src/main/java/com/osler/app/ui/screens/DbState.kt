@@ -2,9 +2,9 @@ package com.osler.app.ui.screens
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -14,9 +14,9 @@ internal fun <T> rememberDbState(
     vararg keys: Any?,
     read: suspend () -> T?,
 ): T? {
-    var result by remember { mutableStateOf<T?>(null) }
+    val result: MutableState<T?> = remember { mutableStateOf<T?>(null) }
     LaunchedEffect(*keys) {
-        result = withContext(Dispatchers.IO) { runCatching { read() }.getOrNull() }
+        result.value = withContext(Dispatchers.IO) { runCatching { read() }.getOrNull() }
     }
-    return result
+    return result.value
 }
