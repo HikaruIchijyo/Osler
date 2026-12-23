@@ -58,14 +58,14 @@ private data class Hit(
     val snippet: String,
     val kind: Kind,
 ) {
-    enum class Kind { Article, Drug, Flashcard }
+    enum class Kind { Article, Drug, Flashcard, Question }
 }
 
 private enum class Scope(val label: String, val kinds: Set<Hit.Kind>?) {
     All("All", null),
+    Questions("Questions", setOf(Hit.Kind.Question, Hit.Kind.Flashcard)),
     Articles("Articles", setOf(Hit.Kind.Article)),
-    Drugs("Drugs", setOf(Hit.Kind.Drug)),
-    Flashcards("Flashcards", setOf(Hit.Kind.Flashcard));
+    Drugs("Drugs", setOf(Hit.Kind.Drug));
 }
 
 // Short enough to feel instant, long enough that typing fast doesn't start a scan per keystroke.
@@ -136,6 +136,37 @@ fun SearchScreen(
         var failed = 0
         try {
             withContext(Dispatchers.IO) {
+                // Unified offline index (fast, ranked, code-only; includes specialty/tag prior).
+                runCatching { com.osler.app.data.ModuleSearchIndexer.ensureIndexed(context) }
+                val seen = HashSet<String>()
+                runCatching {
+                    val db = com.osler.app.data.OslerDb(context)
+                    val indexed = db.searchModuleContent(q, limit = 80)
+                    val titleByFolder = rows.associate { it.pack.folderName to it.pack.title }
+                    for (h in indexed) {
+                        currentCoroutineContext().ensureActive()
+                        if (h.packFolder !in titleByFolder) continue
+                        val kind = when (h.kind) {
+                            "drug" -> Hit.Kind.Drug
+                            "library" -> Hit.Kind.Article
+                            "flashcard" -> Hit.Kind.Flashcard
+                            "question" -> Hit.Kind.Question
+                            else -> continue
+                        }
+                        val key = "${h.packFolder}|${kind.name.lowercase()}|${h.itemId}"
+                        if (!seen.add(key)) continue
+                        out += Hit(
+                            folder = h.packFolder,
+                            packTitle = titleByFolder[h.packFolder] ?: h.packFolder,
+                            id = h.itemId,
+                            title = h.title.ifBlank { "Result ${h.itemId}" },
+                            snippet = h.snippet,
+                            kind = kind,
+                        )
+                    }
+                    withContext(Dispatchers.Main) { results = out.toList() }
+                }.onFailure { AppLog.w("Search", "Unified index search failed", it.message.orEmpty(), it) }
+
                 for (row in rows) {
                     currentCoroutineContext().ensureActive()
                     val packHits: List<Hit> = try {
@@ -149,6 +180,14 @@ fun SearchScreen(
                                             hit.stem.take(180), Hit.Kind.Flashcard,
                                         )
                                     }
+                                row.kind == PackKind.QBank ->
+                                    repo.searchQuestions(row.pack, q, limit = 15).map { hit ->
+                                        Hit(
+                                            row.pack.folderName, row.pack.title, hit.id,
+                                            hit.title.ifBlank { "Question ${hit.id}" },
+                                            hit.stem.take(180), Hit.Kind.Question,
+                                        )
+                                    }
                                 row.kind == PackKind.Library && repo.isLexiDatabase(row.pack) ->
                                     repo.searchDrugs(row.pack, q, limit = 15).map { drug ->
                                         Hit(row.pack.folderName, row.pack.title, drug.id, drug.title, "Drug monograph", Hit.Kind.Drug)
@@ -157,7 +196,7 @@ fun SearchScreen(
                                     repo.searchLibrary(row.pack, q).take(15).map { doc ->
                                         Hit(row.pack.folderName, row.pack.title, doc.id, doc.title, doc.body.take(160), Hit.Kind.Article)
                                     }
-                                else -> emptyList() // QBank intentionally excluded
+                                else -> emptyList()
                             }
                         }
                     } catch (ce: CancellationException) {
@@ -170,9 +209,12 @@ fun SearchScreen(
                         AppLog.w("Search", "Pack search failed", "pack=${row.pack.folderName}: ${t.message}", t)
                         emptyList()
                     }
-                    out += packHits
+                    val fresh = packHits.filter { seen.add("${it.folder}|${it.kind.name.lowercase()}|${it.id}") }
+                    if (fresh.isNotEmpty()) {
+                        out += fresh
+                        withContext(Dispatchers.Main) { results = out.toList() }
+                    }
                     packsDone++
-                    withContext(Dispatchers.Main) { results = out.toList() }
                 }
             }
             ranFor = q
@@ -226,6 +268,7 @@ fun SearchScreen(
             Hit.Kind.Article -> Icons.Rounded.MenuBook to Tone.Blue
             Hit.Kind.Drug -> Icons.Rounded.Medication to Tone.Violet
             Hit.Kind.Flashcard -> Icons.Rounded.Style to Tone.Amber
+            Hit.Kind.Question -> Icons.Rounded.Quiz to Tone.Teal
         }
         Column(Modifier.fillMaxSize()) {
             BackBar(first.packTitle, onBack = { fullSource = "" })
@@ -250,7 +293,7 @@ fun SearchScreen(
                         key = "full-${hit.folder}-${hit.kind}-${hit.id}",
                         onClick = {
                             when (hit.kind) {
-                                Hit.Kind.Flashcard -> onOpenQuestion(hit.folder, hit.id, hit.title)
+                                Hit.Kind.Flashcard, Hit.Kind.Question -> onOpenQuestion(hit.folder, hit.id, hit.title)
                                 Hit.Kind.Article -> onOpenArticle(hit.folder, hit.id)
                                 Hit.Kind.Drug -> onOpenDrug(hit.folder, hit.id)
                             }
@@ -262,7 +305,7 @@ fun SearchScreen(
         return
     }
 
-    TopLevelScreen("Search", subtitle = if (root) "Articles, drugs and flashcards" else null) {
+    TopLevelScreen("Search", subtitle = if (root) "Questions, articles, drugs and cards" else null) {
         item(key = "search-field") {
             OutlinedTextField(
                 value = query,
@@ -270,7 +313,7 @@ fun SearchScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).focusRequester(focusRequester),
                 shape = CircleShape,
-                placeholder = { Text("Articles, drugs, flashcards", style = MaterialTheme.typography.bodyMedium) },
+                placeholder = { Text("Questions, articles, drugs, cards", style = MaterialTheme.typography.bodyMedium) },
                 leadingIcon = { Icon(Icons.Rounded.Search, null, tint = cs.onSurfaceVariant) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
@@ -438,6 +481,7 @@ private fun SourceGroupCard(
         Hit.Kind.Article -> Icons.Rounded.MenuBook to Tone.Blue
         Hit.Kind.Drug -> Icons.Rounded.Medication to Tone.Violet
         Hit.Kind.Flashcard -> Icons.Rounded.Style to Tone.Amber
+        Hit.Kind.Question -> Icons.Rounded.Quiz to Tone.Teal
     }
     val visible = if (showAll) hits else hits.take(PREVIEW_COUNT)
     HairlineCard(padding = 12.dp) {
@@ -459,7 +503,7 @@ private fun SourceGroupCard(
                 visible.forEachIndexed { i, hit ->
                     HitRow(hit = hit, query = query, onClick = {
                         when (hit.kind) {
-                            Hit.Kind.Flashcard -> onOpenQuestion(hit.folder, hit.id, hit.title) // keep target
+                            Hit.Kind.Flashcard, Hit.Kind.Question -> onOpenQuestion(hit.folder, hit.id, hit.title)
                             Hit.Kind.Article -> onOpenArticle(hit.folder, hit.id)
                             Hit.Kind.Drug -> onOpenDrug(hit.folder, hit.id)
                         }

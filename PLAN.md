@@ -239,7 +239,8 @@ local storage; no local SDK/Gradle build.
 ## Updated plan (remaining, after this turn)
 
 ### Phase 1 (remaining)
-- Extend offline FTS beyond Doctordle to installed module/question/reader searchable content (unified index); auto-rebuild/update FTS rows and term stats on module/data install/update/remove; add specialty/tag prior. Keep code-only (no on-device LLM).
+- **[SHIPPED/PARTIAL]** Unified offline module-content search index in `OslerDb` v3 (`module_search` + `index_state` markers/row counts): indexes installed question/flashcard/library/drug titles, snippets, tags and specialty (subject/system/chapter) with token ranking + specialty/tag prior; auto-rebuilds per pack on install/update (import hook + prewarm) and removes on pack delete; Search screen uses it for fast ranked cross-pack results (including QBank questions) with existing per-pack deep search as fallback. Code-only, no on-device LLM.
+- **Remaining:** richer full-body FTS5 where platform supports it (current index is compat-safe token/LIKE ranking), and deeper auto-refresh when module content changes outside import/delete.
 - Doctordle-ai dataset generation/fetch/import remains deferred (user direction: no dataset fetch / no MedGemma for now). Keep builder ready for `ProcessedRecord` JSONL.
 
 ### Phase 2 (remaining)

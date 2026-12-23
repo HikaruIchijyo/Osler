@@ -90,6 +90,7 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
             )
             """.trimIndent()
         )
+        createModuleSearchTables(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -107,6 +108,31 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
             )""".trimIndent())
             v = 2
         }
+        if (v < 3) {
+            createModuleSearchTables(db)
+            v = 3
+        }
+    }
+
+    private fun createModuleSearchTables(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS module_search(
+                pack_folder TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                item_id INTEGER NOT NULL,
+                title TEXT NOT NULL DEFAULT '',
+                body TEXT NOT NULL DEFAULT '',
+                tags TEXT NOT NULL DEFAULT '',
+                specialty TEXT NOT NULL DEFAULT '',
+                norm TEXT NOT NULL DEFAULT '',
+                PRIMARY KEY(pack_folder, kind, item_id)
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_module_search_pack ON module_search(pack_folder)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_module_search_kind ON module_search(kind)")
+        // Token index state is stored in index_state (keyed by pack folder / global).
     }
 
     fun recordDoctordleRun(dayEpoch: Long, caseId: String, mode: String, solved: Boolean, guesses: Int, answeredAt: Long = System.currentTimeMillis()) {
@@ -333,6 +359,168 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
         val guessDistribution: List<Int>, // index 0 unused, 1..6
     )
 
+    data class ModuleSearchRow(
+        val packFolder: String,
+        val kind: String, // question | library | drug
+        val itemId: Int,
+        val title: String,
+        val body: String,
+        val tags: String = "",
+        val specialty: String = "",
+    )
+
+    data class ModuleSearchHit(
+        val packFolder: String,
+        val kind: String,
+        val itemId: Int,
+        val title: String,
+        val snippet: String,
+        val score: Int,
+    )
+
+    /** Replaces the indexed search rows for one pack atomically. */
+    fun replaceModuleSearch(packFolder: String, rows: List<ModuleSearchRow>, marker: String = "") {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("module_search", "pack_folder=?", arrayOf(packFolder))
+            for (r in rows) {
+                val norm = normalizeSearchText(listOf(r.title, r.body, r.tags, r.specialty).joinToString(" "))
+                db.insertWithOnConflict("module_search", null, ContentValues().apply {
+                    put("pack_folder", r.packFolder)
+                    put("kind", r.kind)
+                    put("item_id", r.itemId)
+                    put("title", r.title.take(500))
+                    put("body", r.body.take(1200))
+                    put("tags", r.tags.take(300))
+                    put("specialty", r.specialty.take(300))
+                    put("norm", norm.take(4000))
+                }, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            if (marker.isNotBlank()) setIndexState("module_index::$packFolder", marker)
+            setIndexState("module_index_rows::$packFolder", rows.size.toString())
+            setIndexState("module_index_built_at", System.currentTimeMillis().toString())
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun removeModuleSearch(packFolder: String) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("module_search", "pack_folder=?", arrayOf(packFolder))
+            db.delete("index_state", "key=?", arrayOf("module_index::$packFolder"))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun indexedPackMarker(packFolder: String): String? = getIndexState("module_index::$packFolder")
+
+    fun setIndexState(key: String, value: String) {
+        writableDatabase.insertWithOnConflict("index_state", null, ContentValues().apply {
+            put("key", key); put("value", value)
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun getIndexState(key: String): String? {
+        return readableDatabase.rawQuery("SELECT value FROM index_state WHERE key=? LIMIT 1", arrayOf(key)).use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }
+
+    fun indexedPackCount(): Int = readableDatabase.rawQuery(
+        "SELECT COUNT(DISTINCT pack_folder) FROM module_search", null
+    ).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+
+    fun indexedPackFolders(): List<String> = readableDatabase.rawQuery(
+        "SELECT DISTINCT pack_folder FROM module_search", null
+    ).use { c -> buildList { while (c.moveToNext()) add(c.getString(0).orEmpty()) } }
+
+    /**
+     * Offline ranked search over indexed module content. Uses token LIKE matching + simple
+     * field weights (title/specialty/tags > body) and a specialty/tag prior when query tokens
+     * match those fields. Code-only, no model weights.
+     */
+    fun searchModuleContent(query: String, limit: Int = 60, kinds: Set<String>? = null): List<ModuleSearchHit> {
+        val q = normalizeSearchText(query)
+        val tokens = q.split(' ').filter { it.length >= 2 }.distinct().take(8)
+        if (tokens.isEmpty()) return emptyList()
+        val db = readableDatabase
+        val where = buildString {
+            append("(")
+            append(tokens.joinToString(" AND ") { "norm LIKE ?" })
+            append(")")
+            if (!kinds.isNullOrEmpty()) {
+                append(" AND kind IN (")
+                append(kinds.joinToString(",") { "?" })
+                append(")")
+            }
+        }
+        val args = ArrayList<String>(tokens.size + (kinds?.size ?: 0))
+        tokens.forEach { args += "%$it%" }
+        kinds?.forEach { args += it }
+        val out = ArrayList<ModuleSearchHit>(limit)
+        db.rawQuery(
+            "SELECT pack_folder,kind,item_id,title,body,tags,specialty FROM module_search WHERE $where LIMIT 400",
+            args.toTypedArray()
+        ).use { c ->
+            val scored = ArrayList<ModuleSearchHit>(c.count.coerceAtLeast(0))
+            while (c.moveToNext()) {
+                val pack = c.getString(0).orEmpty()
+                val kind = c.getString(1).orEmpty()
+                val itemId = c.getInt(2)
+                val title = c.getString(3).orEmpty()
+                val body = c.getString(4).orEmpty()
+                val tags = c.getString(5).orEmpty()
+                val specialty = c.getString(6).orEmpty()
+                val titleN = normalizeSearchText(title)
+                val tagsN = normalizeSearchText(tags)
+                val specN = normalizeSearchText(specialty)
+                val bodyN = normalizeSearchText(body)
+                var score = 0
+                for (t in tokens) {
+                    if (titleN.contains(t)) score += 8
+                    if (specN.contains(t)) score += 6 // specialty/tag prior
+                    if (tagsN.contains(t)) score += 5
+                    if (bodyN.contains(t)) score += 2
+                    if (titleN.startsWith(t)) score += 3
+                }
+                if (score <= 0) continue
+                // Prefer exact phrase in title/body slightly.
+                if (tokens.size > 1 && titleN.contains(q)) score += 6
+                if (tokens.size > 1 && bodyN.contains(q)) score += 2
+                val snippet = makeSearchSnippet(body.ifBlank { title }, tokens)
+                scored += ModuleSearchHit(pack, kind, itemId, title, snippet, score)
+            }
+            scored.sortWith(compareByDescending<ModuleSearchHit> { it.score }.thenBy { it.title.lowercase() })
+            for (i in 0 until minOf(limit, scored.size)) out += scored[i]
+        }
+        return out
+    }
+
+    private fun normalizeSearchText(s: String): String =
+        s.lowercase()
+            .replace(Regex("<[^>]+>"), " ")
+            .replace(Regex("[^\\p{L}\\p{Nd}]+"), " ")
+            .trim()
+            .replace(Regex("\\s+"), " ")
+
+    private fun makeSearchSnippet(body: String, tokens: List<String>): String {
+        val clean = body.replace(Regex("<[^>]+>"), " ").replace(Regex("\\s+"), " ").trim()
+        if (clean.isBlank()) return ""
+        val lower = clean.lowercase()
+        val idx = tokens.firstNotNullOfOrNull { t -> lower.indexOf(t).takeIf { it >= 0 } } ?: 0
+        val start = (idx - 40).coerceAtLeast(0)
+        val end = (start + 180).coerceAtMost(clean.length)
+        val prefix = if (start > 0) "…" else ""
+        val suffix = if (end < clean.length) "…" else ""
+        return prefix + clean.substring(start, end).trim() + suffix
+    }
+
     fun exportAll(): org.json.JSONObject {
         val db = readableDatabase
         val root = org.json.JSONObject()
@@ -484,7 +672,7 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
     }
 
     companion object {
-        private const val VERSION = 2
+        private const val VERSION = 3
         private fun dbPath(context: Context): File = File(context.filesDir, "osler.db")
     }
 }

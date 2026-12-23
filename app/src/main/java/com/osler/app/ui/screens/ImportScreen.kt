@@ -179,6 +179,7 @@ fun ImportScreen(
                         PackCatalog.row(context, pack.folderName)?.total
                             ?: PackRepository(context).questionCount(pack)
                     }
+                    withContext(Dispatchers.IO) { runCatching { com.osler.app.data.ModuleSearchIndexer.indexPack(context, pack) } }
                     com.osler.app.data.AppLog.i("Import", "Imported pack", "name=$name id=${pack.id} folder=${pack.folderName} title=${pack.title} type=${pack.type} questions=$counts group=$groupLabelOverride")
                     results += ImportOutcome(
                         name = name,

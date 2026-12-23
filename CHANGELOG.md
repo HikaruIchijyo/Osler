@@ -2,10 +2,19 @@
 
 ## [Unreleased — dev]
 
+### Added
+
+- **Unified module search index (offline, code-only):** `OslerDb` v3 adds a local `module_search`
+  index for installed question/flashcard/library/drug content (titles, snippets, tags, specialty/
+  subject/system/chapter) with token ranking and a specialty/tag prior. The index auto-rebuilds per
+  pack on import/update (and prewarm) and is removed when a pack is deleted; per-pack markers/row
+  counts are stored in `index_state`.
+
 ### Changed
 
-- **README:** project layout and privacy notes now list the local DB (`OslerDb`, versioned
-  `osler.db`) and the encrypted `.zip` backup (`StudyBackup` + `BackupCrypto`).
+- **Search includes QBank questions and ranked cross-pack results:** the Search screen now queries
+  the unified index for fast ranked matches (including QBank questions) and keeps existing per-pack
+  deep search as a fallback/deduped supplement.
 
 ## [1.4.4] — 2026-12-20
 

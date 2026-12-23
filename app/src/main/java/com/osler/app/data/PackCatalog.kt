@@ -117,5 +117,6 @@ object PackCatalog {
     /** Warm the cache in the background so the first QBank open is instant. */
     fun prewarm(context: Context) {
         runCatching { rows(context) }
+        runCatching { ModuleSearchIndexer.ensureIndexed(context) }
     }
 }

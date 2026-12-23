@@ -682,6 +682,7 @@ class PackStore(context: Context) {
         val dirPath = runCatching { dir.canonicalPath }.getOrNull() ?: return
         if (dir.isDirectory && dirPath.startsWith(rootPath + File.separator)) {
             runCatching { dir.deleteRecursively() }
+            runCatching { OslerDb(appContext).removeModuleSearch(safe) }
             AppLog.i("PackStore", "Deleted pack folder", safe)
         }
     }
