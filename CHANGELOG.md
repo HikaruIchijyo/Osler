@@ -2,18 +2,10 @@
 
 ## [Unreleased — dev]
 
-### Changed
-
-- **QOTD & Doctordle history/streaks now read from the local DB.** Answers are recorded once in
-  `OslerDb` (one daily Doctordle run per local day), with one-time import of legacy settings JSON;
-  Home, QOTD, Doctordle and both monthly reports use the DB for done/attempted state, streaks,
-  no-repeat history and stats. Legacy settings keys remain only as a migration fallback and backup
-  compatibility.
-
 ### Fixed
 
-- **Doctordle daily runs are deduplicated per local day**, preventing duplicate history entries from
-  skewing streaks, no-repeat selection and the monthly report.
+- **Build:** restored the missing `setValue` import in `DoctordleReportScreen` after the DB-read
+  refactor (the `month` state delegate needs it).
 
 ## [1.4.4] — 2026-12-20
 
