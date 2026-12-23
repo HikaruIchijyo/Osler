@@ -36,8 +36,13 @@ class LexiCalculatorRepository(private val context: Context) {
     private fun db(): SQLiteDatabase {
         val out = File(app.filesDir, "lexi_calc.sqlite")
         if (!out.exists() || out.length() < 1024) {
+            val tmp = File(app.filesDir, "lexi_calc.sqlite.tmp")
             app.assets.open("lexi_calc.sqlite").use { input ->
-                out.outputStream().use { output -> input.copyTo(output) }
+                tmp.outputStream().use { output -> input.copyTo(output) }
+            }
+            if (!tmp.renameTo(out)) {
+                tmp.copyTo(out, overwrite = true)
+                runCatching { tmp.delete() }
             }
         }
         return SQLiteDatabase.openDatabase(out.path, null, SQLiteDatabase.OPEN_READONLY)

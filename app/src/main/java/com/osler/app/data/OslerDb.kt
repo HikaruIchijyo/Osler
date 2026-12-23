@@ -114,6 +114,11 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
         }
     }
 
+    override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // Never crash on downgrade; keep existing data. Future app versions may re-upgrade.
+        AppLog.w("OslerDb", "DB downgrade requested", "old=$oldVersion new=$newVersion")
+    }
+
     private fun createModuleSearchTables(db: SQLiteDatabase) {
         db.execSQL(
             """

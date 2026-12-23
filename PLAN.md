@@ -200,6 +200,10 @@ local storage; no local SDK/Gradle build.
 - Deliverables: updated `docs/SECURITY_AUDIT.md` (findings table, severity, fix/"unverified"),
   `docs/REFACTOR_REPORT.md`, CI green, "how to verify" list.
 
+
+## Hardening / dedup pass (2026-12-23)
+- **[SHIPPED]** Repo-wide hardening/dedup pass: OslerDb `onDowngrade` guard; PackRepository question-ref lookup parameterized/bounded + small dedup; atomic temp+rename for Doctordle/Lexi bundled DB asset copies; Doctordle suggestion limit clamped.
+- **Remaining (not requested / deferred):** `khurhomrir/doctordle-ai` dataset fetch/import/generation, MedGemma, full DB-sole-source cleanup for every remaining Prefs/JSON key, and broad Compose UI dedup refactors that need local compile verification.
 ## MingMing uposlerUi (imported)
 
 - **[IMPORTED 2026-12-22]** Pulled latest `Grung-khan/MingMing` (`5f99b2c`, `v0.15.3`) into local workspace repo.

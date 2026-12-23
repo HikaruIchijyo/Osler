@@ -95,6 +95,11 @@ class PackRepository(context: Context) {
     /** Lightweight candidate for QOTD selection (no full question body scan). */
     data class QuestionRef(val id: Int, val title: String = "", val stemPreview: String = "")
 
+    private fun refFromRow(id: Int, title: String?, question: String?): QuestionRef {
+        val stem = cleanHtml(question).replace(Regex("\\s+"), " ").trim().take(140)
+        return QuestionRef(id, title.orEmpty(), stem)
+    }
+
     fun questionRefAt(pack: PackInfo, index: Int): QuestionRef? = withDb(pack) { db ->
         val safe = index.coerceAtLeast(0)
         db.rawQuery(
@@ -102,19 +107,20 @@ class PackRepository(context: Context) {
             arrayOf(safe.toString()),
         ).use { c ->
             if (!c.moveToFirst()) return@use null
-            val stem = cleanHtml(c.getString(2)).replace(Regex("\\s+"), " ").trim()
-            QuestionRef(c.getInt(0), c.getString(1).orEmpty(), stem.take(140))
+            refFromRow(c.getInt(0), c.getString(1), c.getString(2))
         }
     }
 
     fun questionRefsByIds(pack: PackInfo, ids: Collection<Int>): List<QuestionRef> = withDb(pack) { db ->
         if (ids.isEmpty()) return@withDb emptyList<QuestionRef>()
-        val out = ArrayList<QuestionRef>(ids.size)
-        val inClause = ids.joinToString(",").ifEmpty { "-1" }
-        db.rawQuery("SELECT id, title, question FROM Questions WHERE id IN ($inClause)", null).use { c ->
+        val safeIds = ids.filter { it > 0 }.distinct().take(2000)
+        if (safeIds.isEmpty()) return@withDb emptyList<QuestionRef>()
+        val out = ArrayList<QuestionRef>(safeIds.size)
+        val placeholders = safeIds.joinToString(",") { "?" }
+        val args = safeIds.map { it.toString() }.toTypedArray()
+        db.rawQuery("SELECT id, title, question FROM Questions WHERE id IN ($placeholders)", args).use { c ->
             while (c.moveToNext()) {
-                val stem = cleanHtml(c.getString(2)).replace(Regex("\\s+"), " ").trim()
-                out += QuestionRef(c.getInt(0), c.getString(1).orEmpty(), stem.take(140))
+                out += refFromRow(c.getInt(0), c.getString(1), c.getString(2))
             }
         }
         out
@@ -185,7 +191,8 @@ class PackRepository(context: Context) {
             systemIds.forEach { args += it.toString() }
         }
         val clause = if (where.isEmpty()) "" else "WHERE " + where.joinToString(" AND ")
-        val cap = if (limit > 0) "LIMIT $limit" else ""
+        val safeLimit = limit.coerceAtLeast(0)
+        val cap = if (safeLimit > 0) "LIMIT $safeLimit" else ""
         val sql = """
             SELECT q.id, q.question, q.explanation, q.corrAns, q.subId, q.sysId, q.title,
                    a.answerId, a.answerText

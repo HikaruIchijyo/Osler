@@ -40,8 +40,14 @@ class DoctordleRepository(private val context: Context) {
             return out
         }
         dir.mkdirs()
+        val tmp = File(dir, "doctordle.db.tmp")
         context.assets.open(ASSET_PATH).use { input ->
-            FileOutputStream(out).use { output -> input.copyTo(output) }
+            FileOutputStream(tmp).use { output -> input.copyTo(output) }
+        }
+        if (!tmp.renameTo(out)) {
+            // Fallback for cross-filesystem oddities: copy over then clean up.
+            tmp.copyTo(out, overwrite = true)
+            runCatching { tmp.delete() }
         }
         runCatching { marker.writeText(ASSET_VERSION) }
         return out
@@ -121,8 +127,9 @@ class DoctordleRepository(private val context: Context) {
      */
     fun suggestionsFts(query: String, limit: Int = 8): List<DiagnosisOption> {
         val q = normalize(query)
+        val safeLimit = limit.coerceIn(1, 50)
         if (q.isEmpty()) return emptyList()
-        val match = ftsMatchQuery(q) ?: return suggestions(query, allDiagnoses(), limit)
+        val match = ftsMatchQuery(q) ?: return suggestions(query, allDiagnoses(), safeLimit)
         return runCatching {
             withDb { db ->
                 db.rawQuery(
@@ -134,9 +141,9 @@ class DoctordleRepository(private val context: Context) {
                     ORDER BY bm25(diagnoses_fts, 1.0, 2.0, 1.5, 1.0)
                     LIMIT ?
                     """.trimIndent(),
-                    arrayOf(match, limit.toString()),
+                    arrayOf(match, safeLimit.toString()),
                 ).use { c ->
-                    val out = ArrayList<DiagnosisOption>(limit)
+                    val out = ArrayList<DiagnosisOption>(safeLimit)
                     while (c.moveToNext()) {
                         out += DiagnosisOption(
                             diagnosisId = c.getString(0),
@@ -148,7 +155,7 @@ class DoctordleRepository(private val context: Context) {
                     out
                 }
             }
-        }.getOrElse { suggestions(query, allDiagnoses(), limit) }
+        }.getOrElse { suggestions(query, allDiagnoses(), safeLimit) }
     }
 
     companion object {
