@@ -17,6 +17,7 @@ Scope: offline-first Android study app (QBank, Doctordle, QOTD, notebook, AI cha
 | User-entered notes/QOTD/AI text | Room-less DB/JSON stores/UI | Untrusted | Length bounds, no HTML/script execution, image-token handling separated from text editing. |
 | Pack/module imports | Pack importers | Untrusted | Existing manifest/hash/size validation; full audit pending. |
 | Gemini API responses | `AiClient`/AI screens | External | HTTPS only, consent/preflight gate, bounded reads/timeouts, no secret logging, response treated as text. |
+| Installed module DB content (QBank/library/drug) | `ModuleSearchIndexer` / `OslerDb.module_search` | Untrusted | Bounded row counts/field lengths, parameterized SQL/LIKE, no HTML execution, marker-based rebuild, removed on pack delete. |
 | WebView/Lexi rendered content | WebView screens | Untrusted-ish | Must block file/content leakage, non-HTTPS navigation, JS interfaces; sanitization audit pending. |
 
 ## Main threats

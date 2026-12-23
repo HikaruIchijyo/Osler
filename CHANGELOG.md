@@ -2,16 +2,11 @@
 
 ## [Unreleased — dev]
 
-### Added
+### Changed
 
-- **Broader local achievements (idempotent):** added QOTD correct-count, Doctordle daily-streak,
-  and same-day “Perfect day” (QOTD correct + Doctordle solved) milestones; evaluation stays local
-  and idempotent.
-
-### Fixed
-
-- **Achievement evaluation signal:** QOTD/Doctordle flows now pass QOTD correct-day count (not
-  Doctordle solved count) to general achievement evaluation.
+- **Security/plan docs updated:** refreshed `THREAT_MODEL.md`, `SECURITY_AUDIT.md`, and
+  `REFACTOR_REPORT.md` for the module-search index and current residual risks; updated `PLAN.md`
+  with shipped/remaining status.
 
 ## [1.4.4] — 2026-12-20
 

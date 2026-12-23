@@ -12,6 +12,10 @@
 - Added `OslerDb` (`osler.db`) as versioned local DB for Doctordle runs, QOTD history, achievements, achievement progress, index state.
 - Added encrypted `.zip` backup/restore including `osler.db` with checksum/size bound and atomic rollback.
 - QOTD report reads history/streak from DB first (settings fallback). Doctordle report merges daily history from DB.
+- Added `OslerDb` v3 `module_search` unified offline index (question/flashcard/library/drug rows, tags/specialty, per-pack marker/row-count in `index_state`); index rebuilds on import/update and removes on pack delete.
+
+### Search / ranking
+- Search screen now includes QBank questions and uses unified DB-ranked results (token + specialty/tag prior) with existing per-pack deep search fallback.
 
 ### Tests added
 - `StudyInsightsTest`: pure streak-from-history cases.

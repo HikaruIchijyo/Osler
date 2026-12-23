@@ -253,7 +253,8 @@ local storage; no local SDK/Gradle build.
 - Dedup/refactor hotspots (question/reader renderers, settings sections, backup store wiring) with no behavior change; keep public behavior stable.
 
 ### Phase 4 (remaining)
-- Final hardening pass: input bounds/validation on imported content, DB transaction/atomic-write audit, backup/restore corruption-path tests, and dependency/security CI gate review. Document any accepted residual risks.
+- **[PARTIAL]** Hardening/docs updated: SQL/FTS search paths reviewed for parameterization (Doctordle FTS `MATCH ?`, module search LIKE with bound args/tokens/limits), backup manifest/checksum/size bounds enforced, module index rows bounded. Security/threat/refactor docs updated with accepted residual risks.
+- **Remaining:** full WebView/render sanitization audit, full network/key/logging audit, atomicity/migration edge-case tests, broader import-path bounds audit, and dependency/security CI gate review on device/runtime where needed. Doctordle-ai dataset fetch/import and MedGemma remain deferred by user direction.
 
 ### Verification / delivery notes
 - This environment has no local Android SDK/Gradle/emulator, so `./gradlew assembleDebug testDebugUnitTest lintDebug` and screenshots cannot be produced here. Verification is via GitHub Actions on push (`build.yml`); confirm green before release.
