@@ -184,7 +184,9 @@ app/src/main/java/com/osler/app/
 │   ├── PackCatalog.kt       installed packs and their question counts
 │   ├── ProgressStore.kt     answered / correct / incorrect + spaced repetition
 │   ├── StudyStore.kt        bookmarks, highlights, notes
-│   ├── StudyBackup.kt       JSON backup and restore
+│   ├── StudyBackup.kt       builds the JSON snapshot and the encrypted .zip container
+│   ├── OslerDb.kt           versioned local SQLite DB (QOTD/Doctordle/achievements state)
+│   ├── BackupCrypto.kt      encrypted backup container (AES-256-GCM, Keystore or passphrase)
 │   ├── QuestionExport.kt    ASCII/letter/slug formatting shared by the exporters
 │   ├── PdfExport.kt         dependency-free PDF 1.4 writer
 │   ├── AnkiExport.kt        Anki plain-text deck writer
@@ -217,8 +219,8 @@ issue is welcome.
   endpoint with your key. No AI settings, key or chat text are included in backups.
 - No analytics, no accounts, no ads, no third-party SDKs that read your study data.
 - Packs and study data live in the app's private storage. Apart from the two network calls above,
-  the only data that leaves the app is what you export or share yourself: a PDF, an Anki deck or a
-  JSON backup.
+  the only data that leaves the app is what you export or share yourself: a PDF, an Anki deck or
+  an encrypted backup (zip with AES-256-GCM).
 
 ## Roadmap
 

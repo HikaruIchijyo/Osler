@@ -4,10 +4,8 @@
 
 ### Changed
 
-- **Hardened encrypted backup container validation** via a pure, unit-tested `BackupManifest`:
-  strict format/version/mode/field checks, canonical base64 and expected key/IV/salt sizes, bounded
-  zip entry count and total bytes, and SHA-256 payload checksum/size verification (legacy v1 backups
-  without checksum fields remain readable).
+- **README:** project layout and privacy notes now list the local DB (`OslerDb`, versioned
+  `osler.db`) and the encrypted `.zip` backup (`StudyBackup` + `BackupCrypto`).
 
 ## [1.4.4] — 2026-12-20
 
