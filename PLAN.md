@@ -130,13 +130,14 @@ local storage; no local SDK/Gradle build.
   are persisted to local DB (and legacy history imported); calendar view is read-only for past days;
   missed-day streak resets to 0 (effective + stored reset); no-repeat question selection is enforced
   using seen QOTD keys until pool exhaustion, with an explicit no-repeat pool reset control and an
-  explicit exhausted-pool notice on the QOTD card when the pool is fully seen.
-  **Remaining:** make DB the sole source of truth for all QOTD history/streak reads.
+  explicit exhausted-pool notice on the QOTD card when the pool is fully seen. QOTD report reads
+  history/streak from DB first (settings fallback). Home QOTD shows done/attempted state only.
+  **Remaining:** make DB the sole source of truth for all QOTD history/streak reads/writes.
 - **Achievements:** **[SHIPPED/PARTIAL]** `achievements` + `achievement_progress` tables in `OslerDb` with
   deterministic thresholds and idempotent unlock evaluation wired for QOTD/Doctordle milestones,
   local-only, no network. Small Achievements view (More → Achievements) shows locked/unlocked state.
   **Remaining:** broader progress sources (perfect day / no-hint / module mastery). No-hint/first-guess
-  Doctordle unlock is wired.
+  Doctordle unlock is wired. Pure streak helper unit tests added.
 - **Encrypted zip backup & restore — complete:** **[SHIPPED/PARTIAL]** `.zip` container with versioned
   manifest + AES-256-GCM encrypted payload. Keystore-backed key by default; optional passphrase mode
   for portability (export + restore). Includes OslerDb (Doctordle runs/QOTD history/achievements/index
