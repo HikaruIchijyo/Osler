@@ -17,6 +17,7 @@ import javax.crypto.spec.SecretKeySpec
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import java.security.MessageDigest
 
 /**
  * Encrypted backup container (.zip). Default: AES-256-GCM data key wrapped by an Android
