@@ -260,3 +260,9 @@ local storage; no local SDK/Gradle build.
 ### Verification / delivery notes
 - This environment has no local Android SDK/Gradle/emulator, so `./gradlew assembleDebug testDebugUnitTest lintDebug` and screenshots cannot be produced here. Verification is via GitHub Actions on push (`build.yml`); confirm green before release.
 - Requested screenshots (Home, Edit home, Doctordle empty/typing solved in Osler UI dark+glass and Osler UI light) need to be captured on an Android SDK/emulator/device.
+
+### Final status (2026-12-23)
+- **Phase 1:** shipped/usable (merged 1734-case verbatim bank, FTS for Doctordle schemas, unified offline module search index with rebuild-on-install/delete + specialty/tag prior, daily/practice/no-repeat). **Deferred by user:** doctordle-ai dataset fetch/import and MedGemma.
+- **Phase 2:** shipped/partial (OslerDb v3 for runs/QOTD/achievements/index/search state, DB-first reads, encrypted backup with manifest/checksum/size bounds, achievements broadened). Remaining: complete removal of legacy Prefs JSON dual-writes after soak (safe migration fallback kept), module-mastery/review-consistency signals beyond current stable ones.
+- **Phase 3:** partial (deduped report components/shared DB-state readers/SearchText helpers, tests added). Remaining: larger renderer/settings/backup-wiring dedup pass.
+- **Phase 4:** partial (parameterized/bounded SQL/search, backup hardening, WebView hardening, docs updated). Remaining: full WebView/render sanitization audit, full network/key/logging audit, atomicity/migration edge-case runtime verification on device.

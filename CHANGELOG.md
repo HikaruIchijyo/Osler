@@ -2,9 +2,9 @@
 
 ## [Unreleased — dev]
 
-### Fixed
+### Changed
 
-- **WebView hardening (Lexi calculator):** disabled geolocation/database/cache in calculator WebView and destroy it on release (network/navigation already blocked).
+- **Hardening/plan status:** capped module-search index writes, added 5-daily-Doctordle achievement milestone, and recorded final phase status in `PLAN.md`.
 
 ## [1.4.4] — 2026-12-20
 

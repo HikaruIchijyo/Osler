@@ -384,7 +384,7 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
         db.beginTransaction()
         try {
             db.delete("module_search", "pack_folder=?", arrayOf(packFolder))
-            for (r in rows) {
+            for (r in rows.take(12000)) {
                 val norm = SearchText.normalize(listOf(r.title, r.body, r.tags, r.specialty).joinToString(" "))
                 db.insertWithOnConflict("module_search", null, ContentValues().apply {
                     put("pack_folder", r.packFolder)
@@ -398,7 +398,7 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
                 }, SQLiteDatabase.CONFLICT_REPLACE)
             }
             if (marker.isNotBlank()) setIndexState("module_index::$packFolder", marker)
-            setIndexState("module_index_rows::$packFolder", rows.size.toString())
+            setIndexState("module_index_rows::$packFolder", minOf(rows.size, 12000).toString())
             setIndexState("module_index_built_at", System.currentTimeMillis().toString())
             db.setTransactionSuccessful()
         } finally {

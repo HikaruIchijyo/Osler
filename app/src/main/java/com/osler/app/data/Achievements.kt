@@ -17,6 +17,7 @@ object Achievements {
         AchievementDef("doctordle_first", "First diagnosis", "Solve a Doctordle case."),
         AchievementDef("doctordle_10", "10 diagnoses", "Solve 10 Doctordle cases."),
         AchievementDef("doctordle_50", "50 diagnoses", "Solve 50 Doctordle cases."),
+        AchievementDef("doctordle_daily_5", "5 daily diagnoses", "Solve 5 daily Doctordle cases."),
         AchievementDef("doctordle_streak_3", "3-day diagnosis streak", "Solve Doctordle on 3 consecutive days."),
         AchievementDef("doctordle_streak_7", "7-day diagnosis streak", "Solve Doctordle on 7 consecutive days."),
         AchievementDef("doctordle_first_guess", "Clinical instinct", "Solve a Doctordle case on the first guess."),
@@ -41,6 +42,7 @@ object Achievements {
         if (stats.solved >= 1) unlock("doctordle_first")
         if (stats.solved >= 10) unlock("doctordle_10")
         if (stats.solved >= 50) unlock("doctordle_50")
+        if (stats.dailySolved >= 5) unlock("doctordle_daily_5")
         val today = java.time.LocalDate.now().toEpochDay()
         val docStreak = oslerDb.doctordleStreak(today)
         if (docStreak >= 3) unlock("doctordle_streak_3")
