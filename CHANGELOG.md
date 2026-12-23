@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- **Hardening/edge cases:** bounded legacy QOTD/Doctordle history JSON imports, quoted PackRepository grouped-count column identifier, and fixed remaining Doctordle achievement-evaluation signal inconsistency (practice/daily paths now use QOTD correct-day count consistently).
+- **Note editor spacing for image notes:** `sanitizeNoteText` no longer trims text when composing an in-progress image-note edit (`trim=false` path), preserving spaces while typing.
 
 ## [1.4.4] — 2026-12-20
 

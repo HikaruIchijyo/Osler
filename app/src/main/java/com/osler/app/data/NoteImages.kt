@@ -90,14 +90,14 @@ fun composeNote(plain: String, images: List<String>, trimText: Boolean = true): 
             append(wrap(url))
         }
     }
-    return sanitizeNoteText(out)
+    return sanitizeNoteText(out, trim = trimText)
 }
 
 /**
  * Defence in depth for user input and restored backups: keep only valid, bounded image tokens,
  * cap how many a note may hold, and cap total length so a malicious backup cannot blow up prefs.
  */
-fun sanitizeNoteText(text: String): String {
+fun sanitizeNoteText(text: String, trim: Boolean = true): String {
     val kept = mutableListOf<String>()
     var images = 0
     noteSegments(text).forEach { segment ->
@@ -109,8 +109,8 @@ fun sanitizeNoteText(text: String): String {
             }
         }
     }
-    val joined = kept.joinToString("").trim()
-    return if (joined.length > NOTE_MAX_CHARS) joined.substring(0, NOTE_MAX_CHARS) else joined
+    val bounded = kept.joinToString("").let { if (it.length > NOTE_MAX_CHARS) it.substring(0, NOTE_MAX_CHARS) else it }
+    return if (trim) bounded.trim() else bounded
 }
 
 /** Outcome of adding a picked image, with a message safe to show in the UI. */
