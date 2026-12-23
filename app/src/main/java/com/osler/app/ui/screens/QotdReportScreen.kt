@@ -55,12 +55,13 @@ fun QotdReportScreen(onBack: () -> Unit) {
             if (repairedJson != null) StudyInsights.qotdHistory(settings.copy(qotdHistoryJson = repairedJson)) else base
         }
     }
-    val answeredToday = StudyInsights.isQotdAnswered(settings, todayDay)
-    val history = remember(storedHistory, answeredToday, settings.qotdLastCorrect, settings.qotdStreak, todayDay) {
-        if (answeredToday && !storedHistory.containsKey(todayDay)) {
+    val answeredTodaySettings = StudyInsights.isQotdAnswered(settings, todayDay)
+    val history = remember(storedHistory, answeredTodaySettings, settings.qotdLastCorrect, settings.qotdStreak, todayDay) {
+        if (answeredTodaySettings && !storedHistory.containsKey(todayDay)) {
             storedHistory + (todayDay to StudyInsights.QotdDay(todayDay, settings.qotdLastCorrect, settings.qotdStreak))
         } else storedHistory
     }
+    val answeredToday = answeredTodaySettings || history.containsKey(todayDay)
     val monthLabel = "${month.month.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${month.year}"
     val monthDays = (1..month.lengthOfMonth()).map { month.atDay(it) }
     val monthEntries = monthDays.mapNotNull { d -> history[d.toEpochDay()] }
@@ -68,7 +69,9 @@ fun QotdReportScreen(onBack: () -> Unit) {
     val correct = monthEntries.count { it.known && it.correct }
     val known = monthEntries.count { it.known }
     val accuracy = if (known == 0) 0 else (correct * 100 / known)
-    val streak = StudyInsights.effectiveStreak(settings, todayDay)
+    val streak = StudyInsights.streakFromHistory(history.keys, todayDay).let { dbStreak ->
+        if (history.isNotEmpty()) dbStreak else StudyInsights.effectiveStreak(settings, todayDay)
+    }
     val cs = MaterialTheme.colorScheme
     val tones = LocalOsler.current.tones
 

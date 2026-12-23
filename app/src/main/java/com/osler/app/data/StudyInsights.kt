@@ -152,6 +152,22 @@ object StudyInsights {
         return if (last == epochDay || last == epochDay - 1) streak else 0
     }
 
+    /** Streak computed from answered-day history (DB-first). Counts consecutive answered days ending today or yesterday. */
+    fun streakFromHistory(answeredDays: Set<Long>, epochDay: Long = todayEpochDay()): Int {
+        var d = when {
+            answeredDays.contains(epochDay) -> epochDay
+            answeredDays.contains(epochDay - 1) -> epochDay - 1
+            else -> return 0
+        }
+        var count = 0
+        while (answeredDays.contains(d)) {
+            count++
+            d--
+            if (count > 4000) break // safety bound
+        }
+        return count
+    }
+
     fun qotdStreakAfterAnswer(settings: AppSettings, epochDay: Long = todayEpochDay(), correct: Boolean): Int {
         val prevDay = settings.qotdLastAnsweredEpochDay
         val prevStreak = settings.qotdStreak.coerceAtLeast(0)
