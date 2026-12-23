@@ -139,8 +139,9 @@ local storage; no local SDK/Gradle build.
 - **Achievements:** **[SHIPPED/PARTIAL]** `achievements` + `achievement_progress` tables in `OslerDb` with
   deterministic thresholds and idempotent unlock evaluation wired for QOTD/Doctordle milestones,
   local-only, no network. Small Achievements view (More → Achievements) shows locked/unlocked state.
-  **Remaining:** broader progress sources (perfect day / no-hint / module mastery). No-hint/first-guess
-  Doctordle unlock is wired. Pure streak helper unit tests added.
+  Broadened with local signals: QOTD correct-count milestone, Doctordle daily streak milestones, and
+  same-day perfect-day (QOTD correct + Doctordle solved) unlock; evaluation is idempotent.
+  **Remaining:** module mastery / review-consistency signals (need stable module-completion definition).
 - **Encrypted zip backup & restore — complete:** **[SHIPPED/PARTIAL]** `.zip` container with versioned
   manifest + AES-256-GCM encrypted payload. Keystore-backed key by default; optional passphrase mode
   for portability (export + restore). Includes OslerDb (Doctordle runs/QOTD history/achievements/index
@@ -245,7 +246,7 @@ local storage; no local SDK/Gradle build.
 
 ### Phase 2 (remaining)
 - Finish DB-as-sole-source migration for remaining durable stores still in SharedPreferences/JSON files (keep versioned migrations, one-time import, rollback on failure). QOTD/Doctordle/achievements now read/write primarily via OslerDb; review remaining legacy settings-history fallback reads after migration soak.
-- Broaden achievements with meaningful local signals (streak milestones, module completion, review consistency) without duplicating existing sources; keep unlocks idempotent.
+- **[SHIPPED/PARTIAL]** Broadened achievements with local signals (QOTD correct-count, Doctordle daily streak, same-day perfect day). **Remaining:** module mastery / review-consistency signals with a stable definition.
 - Backup polish: explicit checksum verification on restore for all payload sections, size bounds, and user-visible failure reasons. Done in this pass (strict manifest validation, zip bounds, payload SHA-256/size verification; legacy v1 accepted).
 
 ### Phase 3 (remaining)

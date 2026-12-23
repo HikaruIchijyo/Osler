@@ -424,7 +424,7 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                                 db.importLegacyQotdHistory(latest.qotdHistoryJson)
                                 db.recordQotd(today, session.qotdPack, session.qotdQuestionId, session.chosen ?: -1, right, completed = true)
                                 val currentStreak = db.qotdStreak(today)
-                                com.osler.app.data.Achievements.evaluate(db, qotdStreak = currentStreak, totalCorrectAnswers = db.doctordleStats().solved)
+                                com.osler.app.data.Achievements.evaluate(db, qotdStreak = currentStreak, totalCorrectAnswers = db.qotdHistoryDays().count { it.value })
                                 currentStreak
                             }
                             com.osler.app.data.AppLog.i("QOTD", "Recorded answer", "correct=$right streak=$streak day=$today")

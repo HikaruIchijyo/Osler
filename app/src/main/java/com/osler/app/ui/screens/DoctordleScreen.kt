@@ -212,7 +212,7 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
                 com.osler.app.data.Achievements.evaluate(
                     oslerDb,
                     qotdStreak = oslerDb.qotdStreak(today),
-                    totalCorrectAnswers = oslerDb.doctordleStats().solved,
+                    totalCorrectAnswers = oslerDb.qotdHistoryDays().count { it.value },
                 )
             }
             store.update(next)
