@@ -49,7 +49,17 @@ fun DoctordleReportScreen(onBack: () -> Unit) {
     val today = remember { LocalDate.now() }
     var month by remember(today) { mutableStateOf(YearMonth.from(today)) }
     val todayDay = today.toEpochDay()
-    val history = remember(settings.doctordleHistoryJson) { DoctordleDaily.history(settings) }
+    val oslerDb = remember { OslerDb(context) }
+    val dbHistory by produceState<Map<Long, Boolean>>(initialValue = emptyMap(), oslerDb) {
+        value = withContext(Dispatchers.IO) { runCatching { oslerDb.doctordleDailyHistory() }.getOrDefault(emptyMap()) }
+    }
+    val history = remember(settings.doctordleHistoryJson, dbHistory) {
+        val base = DoctordleDaily.history(settings).toMutableMap()
+        dbHistory.forEach { (day, solved) ->
+            if (!base.containsKey(day)) base[day] = DoctordleDaily.DayRecord(day, solved, 0, "", true)
+        }
+        base
+    }
     val answeredToday = DoctordleDaily.isAnsweredToday(settings, todayDay)
     val monthLabel = "${month.month.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${month.year}"
     val monthDays = (1..month.lengthOfMonth()).map { month.atDay(it) }

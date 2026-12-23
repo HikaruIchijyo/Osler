@@ -121,6 +121,15 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
         })
     }
 
+    fun doctordleDailyHistory(): Map<Long, Boolean> {
+        val db = readableDatabase
+        return db.rawQuery("SELECT day_epoch, solved FROM doctordle_runs WHERE mode='daily' ORDER BY day_epoch ASC", null).use { c ->
+            val out = linkedMapOf<Long, Boolean>()
+            while (c.moveToNext()) out[c.getLong(0)] = c.getInt(1) == 1
+            out
+        }
+    }
+
     fun doctordleStats(): DoctordleStats {
         val db = readableDatabase
         fun count(sql: String, args: Array<String> = emptyArray()): Int =
