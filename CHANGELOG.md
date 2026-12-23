@@ -2,9 +2,9 @@
 
 ## [Unreleased — dev]
 
-### Changed
+### Fixed
 
-- **Hardening/plan status:** capped module-search index writes, added 5-daily-Doctordle achievement milestone, and recorded final phase status in `PLAN.md`.
+- **Hardening/edge cases:** bounded legacy QOTD/Doctordle history JSON imports, quoted PackRepository grouped-count column identifier, and fixed remaining Doctordle achievement-evaluation signal inconsistency (practice/daily paths now use QOTD correct-day count consistently).
 
 ## [1.4.4] — 2026-12-20
 

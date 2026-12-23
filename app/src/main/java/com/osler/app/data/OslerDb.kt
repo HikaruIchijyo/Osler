@@ -262,7 +262,7 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
 
     /** One-time import from legacy SettingsStore Doctordle JSON history. */
     fun importLegacyDoctordleHistory(json: String) {
-        if (json.isBlank() || json == "{}") return
+        if (json.isBlank() || json == "{}" || json.length > 500_000) return
         val db = writableDatabase
         val existing = db.rawQuery("SELECT COUNT(*) FROM doctordle_runs WHERE mode='daily'", null).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
         if (existing > 0) return
@@ -298,7 +298,7 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
 
     /** One-time-ish import from legacy SettingsStore JSON history. */
     fun importLegacyQotdHistory(json: String) {
-        if (json.isBlank() || json == "{}") return
+        if (json.isBlank() || json == "{}" || json.length > 200_000) return
         val db = writableDatabase
         val existing = db.rawQuery("SELECT COUNT(*) FROM qotd_history", null).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
         if (existing > 0) return

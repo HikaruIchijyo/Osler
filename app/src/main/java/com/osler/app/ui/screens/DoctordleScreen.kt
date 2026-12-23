@@ -278,7 +278,7 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
                         com.osler.app.data.Achievements.evaluate(
                             oslerDb,
                             qotdStreak = oslerDb.qotdStreak(today),
-                            totalCorrectAnswers = oslerDb.doctordleStats().solved,
+                            totalCorrectAnswers = oslerDb.qotdHistoryDays().count { it.value },
                         )
                     }
                     store.update(
@@ -306,6 +306,11 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
                     withContext(Dispatchers.IO) {
                         oslerDb.recordDoctordleRun(today, c.caseId, "practice", true, nextGuesses.size)
                         com.osler.app.data.Achievements.evaluateDoctordleRun(oslerDb, solved = true, guesses = nextGuesses.size)
+                        com.osler.app.data.Achievements.evaluate(
+                            oslerDb,
+                            qotdStreak = oslerDb.qotdStreak(today),
+                            totalCorrectAnswers = oslerDb.qotdHistoryDays().count { it.value },
+                        )
                     }
                 }
             }

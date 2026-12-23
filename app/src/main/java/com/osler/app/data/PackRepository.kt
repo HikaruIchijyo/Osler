@@ -290,8 +290,9 @@ class PackRepository(context: Context) {
 
     private fun groupedCount(db: SQLiteDatabase, column: String): Map<Int, Int> {
         val out = HashMap<Int, Int>()
+        val col = ident(column)
         runCatching {
-            db.rawQuery("SELECT $column, COUNT(*) FROM Questions GROUP BY $column", null).use { c ->
+            db.rawQuery("SELECT $col, COUNT(*) FROM Questions GROUP BY $col", null).use { c ->
                 while (c.moveToNext()) out[c.getInt(0)] = c.getInt(1)
             }
         }
