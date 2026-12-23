@@ -2,9 +2,9 @@
 
 ## [Unreleased — dev]
 
-### Changed
+### Added
 
-- **Search helper refactor + tests:** extracted pure `SearchText` helpers (normalize/tokens/snippet/score) used by module search and added `SearchTextTest`.
+- **More local achievement milestones:** added 100-correct, 14-day QOTD streak, 30-correct-QOTD, and 50-solved-Doctordle milestones (idempotent/local).
 
 ## [1.4.4] — 2026-12-20
 
