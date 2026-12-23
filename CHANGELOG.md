@@ -2,8 +2,8 @@
 
 ## [Unreleased — dev]
 
-### Changed
-- **PLAN cleanup:** removed deferred MedGemma/data-fetch notes from `PLAN.md`; roadmap reflects only active/remaining repo work.
+### Added
+- **Doctordle AI explanation.** After a Doctordle case is solved or the answer is revealed, an **Explain with AI** button opens a bottom sheet that generates a study-focused explanation (why the diagnosis fits clues, discriminators, common mimics) using the existing Gemini setup. It respects consent/key checks, runs off the main thread, and can hand off to AI chat.
 
 ## [1.4.4] — 2026-12-20
 

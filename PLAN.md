@@ -71,6 +71,7 @@ local storage; no local SDK/Gradle build.
 - **[SHIPPED]** AI chat stop control, QOTD no-repeat pool-exhausted notice, and Doctordle "no-hint first guess" achievement (existing achievement source; not duplicated).
 - **[SHIPPED]** Osler UI Home declutter: Resume hero kept, progress one-line strip in hero, “Today” row (QOTD/Doctordle/Ask AI tiles reusing existing state), editable home sections (reorder/show-hide, versioned `homeLayoutJson`, safe default Today/Progress/Continue visible, Categories hidden), Edit home sheet.
 - **[SHIPPED]** Doctordle redesign: streak chip header, Daily/Practice segmented control, clue pips + labelled clue rows, guesses list, pinned bottom input above keyboard with upward suggestions (max 5) and 52dp submit button; game logic/seeding/stats unchanged.
+- **[SHIPPED]** Doctordle AI explanation: finished cases (solved/revealed) show an "Explain with AI" button that generates a bounded, study-only explanation via the existing Gemini client (consent/key gated, off main thread) with "Continue in AI chat" handoff.
 - **[SHIPPED]** Hardening/AI baseline on `dev`: `3891bc4` (`ACCESS_NETWORK_STATE`, AI network
   preflight and internet-permission error), earlier AI consent/draft-only prompt UX, QOTD
   streak/calendar mismatch repair, CI green.

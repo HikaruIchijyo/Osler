@@ -343,6 +343,11 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             DoctordleScreen(
                                 onBack = { nav.popBackStack() },
                                 onReport = { nav.navigate(Routes.DoctordleReport) { launchSingleTop = true } },
+                                onOpenAiSettings = { nav.navigate("settings?tab=ai") },
+                                onOpenAiChat = { prefill ->
+                                    val encoded = java.net.URLEncoder.encode(prefill, "UTF-8")
+                                    nav.navigate("aichat/_?prefill=$encoded") { launchSingleTop = true }
+                                },
                             )
                         } else {
                             com.osler.app.ui.screens.BackBar("Doctordle", { nav.popBackStack() })
