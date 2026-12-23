@@ -43,6 +43,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.osler.app.data.AppLog
@@ -102,7 +104,7 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
     var practiceCase by remember { mutableStateOf<DoctordleCase?>(null) }
     var mode by rememberSaveable { mutableStateOf(DoctordleMode.Daily) }
 
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by remember { mutableStateOf(TextFieldValue("")) }
     var selected by remember { mutableStateOf<DiagnosisOption?>(null) }
 
     LaunchedEffect(Unit) {
@@ -180,11 +182,11 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
     val revealedCount = if (answered) allClues.size else (guesses.size + 1).coerceIn(1, allClues.size.coerceAtLeast(1))
     val visibleClues = allClues.take(revealedCount)
 
-    val suggestions = remember(query, guesses, answered) {
+    val suggestions = remember(query.text, guesses, answered) {
         if (answered) emptyList()
         else {
             val guessedIds = guesses.map { it.id }.toSet()
-            repo.suggestionsFts(query, limit = 8).filter { it.diagnosisId !in guessedIds }
+            repo.suggestionsFts(query.text, limit = 8).filter { it.diagnosisId !in guessedIds }
         }
     }
 
@@ -236,7 +238,7 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
                     doctordlePracticeSeenJson = if (resetPool) "[]" else current.doctordlePracticeSeenJson,
                 )
             )
-            query = ""
+            query = TextFieldValue("")
             selected = null
         }
     }
@@ -249,7 +251,7 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
         val correct = DoctordleRepository.isCorrectGuess(pick, c)
         val option = diagnoses.firstOrNull { it.diagnosisId == pick.diagnosisId } ?: pick
         val nextGuesses = guesses + DoctordleDaily.Guess(option.diagnosisId, option.name, correct)
-        query = ""
+        query = TextFieldValue("")
         selected = null
         if (isDaily) {
             val next = settings.copy(
@@ -355,8 +357,8 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
                 item {
                     HairlineCard {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PillButton(text = "Daily", onClick = { mode = DoctordleMode.Daily; query = ""; selected = null }, filled = isDaily, modifier = Modifier.weight(1f))
-                            PillButton(text = "Practice", onClick = { mode = DoctordleMode.Practice; query = ""; selected = null }, filled = !isDaily, modifier = Modifier.weight(1f))
+                            PillButton(text = "Daily", onClick = { mode = DoctordleMode.Daily; query = TextFieldValue(""); selected = null }, filled = isDaily, modifier = Modifier.weight(1f))
+                            PillButton(text = "Practice", onClick = { mode = DoctordleMode.Practice; query = TextFieldValue(""); selected = null }, filled = !isDaily, modifier = Modifier.weight(1f))
                         }
                         Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             IconChip(Icons.Rounded.Lightbulb, Tone.Amber, size = 40.dp, radius = 13.dp)
@@ -462,14 +464,14 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
         if (!loading && case != null && !answered && !exhausted) {
             // Pinned input above keyboard (never hidden)
             Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (query.isNotBlank() && suggestions.isNotEmpty() && selected == null) {
+                if (query.text.isNotBlank() && suggestions.isNotEmpty() && selected == null) {
                     HairlineCard(padding = 8.dp) {
                         suggestions.take(5).forEach { option ->
                             val name = option.name
-                            val q = query.trim()
+                            val q = query.text.trim()
                             val matchLen = if (q.isNotEmpty() && name.startsWith(q, ignoreCase = true)) q.length else 0
                             androidx.compose.foundation.layout.Row(
-                                Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { selected = option; query = option.name }.padding(horizontal = 8.dp, vertical = 10.dp),
+                                Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { selected = option; query = TextFieldValue(option.name, selection = TextRange(option.name.length)) }.padding(horizontal = 8.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (matchLen > 0) {
@@ -490,7 +492,7 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
                             }
                         }
                     }
-                } else if (query.isNotBlank()) {
+                } else if (query.text.isNotBlank()) {
                     Text("No matching diagnosis. Try a different spelling.", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -502,7 +504,7 @@ fun DoctordleScreen(onBack: () -> Unit, onReport: () -> Unit = {}) {
                         shape = CircleShape,
                         placeholder = { Text("Type a diagnosis…", style = MaterialTheme.typography.bodyMedium) },
                         leadingIcon = { Icon(Icons.Rounded.Search, null, tint = cs.onSurfaceVariant) },
-                        trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = ""; selected = null }, modifier = Modifier.size(44.dp)) { Icon(Icons.Rounded.Close, "Clear guess", tint = cs.onSurfaceVariant) } },
+                        trailingIcon = { if (query.text.isNotEmpty()) IconButton(onClick = { query = TextFieldValue(""); selected = null }, modifier = Modifier.size(44.dp)) { Icon(Icons.Rounded.Close, "Clear guess", tint = cs.onSurfaceVariant) } },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { submitGuess() }),
                         colors = OutlinedTextFieldDefaults.colors(

@@ -274,7 +274,7 @@ private fun TodayRow(
         Text("Today", Modifier.padding(bottom = 10.dp), style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TodayTile("Question of the day", qotdState, Icons.Rounded.Quiz, tints.bg(0), tints.fg(0), Modifier.weight(1f)) {
-                if (qotdAnswered) onQotdReport() else onOpenQotd()
+                onOpenQotd()
             }
             TodayTile("Doctordle", doctordleState, Icons.Rounded.Lightbulb, tints.bg(2), tints.fg(2), Modifier.weight(1f), onDoctordle)
             TodayTile("Ask AI", "Explain, quiz me", Icons.Rounded.AutoAwesome, tints.bg(4), tints.fg(4), Modifier.weight(1f), onAi)
