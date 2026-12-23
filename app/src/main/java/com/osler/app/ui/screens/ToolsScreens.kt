@@ -208,6 +208,10 @@ private fun LexiCalculatorBody(docId: Int, onBack: () -> Unit) {
                             settings.displayZoomControls = false
                             settings.loadWithOverviewMode = true
                             settings.useWideViewPort = true
+                            settings.setGeolocationEnabled(false)
+                            @Suppress("DEPRECATION")
+                            settings.databaseEnabled = false
+                            settings.cacheMode = WebSettings.LOAD_NO_CACHE
                             // Calculator HTML is local and fully self-contained. Block all
                             // navigation and any network fetch so embedded JS cannot phone home
                             // or load remote resources.
@@ -226,6 +230,11 @@ private fun LexiCalculatorBody(docId: Int, onBack: () -> Unit) {
                     },
                     update = { webView ->
                         webView.loadDataWithBaseURL("https://lexicomp.local/", d.pageHtml, "text/html", "utf-8", null)
+                    },
+                    onRelease = { webView ->
+                        webView.stopLoading()
+                        webView.removeAllViews()
+                        webView.destroy()
                     },
                     modifier = Modifier.fillMaxSize(),
                 )

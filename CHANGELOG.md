@@ -2,9 +2,9 @@
 
 ## [Unreleased — dev]
 
-### Added
+### Fixed
 
-- **More local achievement milestones:** added 100-correct, 14-day QOTD streak, 30-correct-QOTD, and 50-solved-Doctordle milestones (idempotent/local).
+- **WebView hardening (Lexi calculator):** disabled geolocation/database/cache in calculator WebView and destroy it on release (network/navigation already blocked).
 
 ## [1.4.4] — 2026-12-20
 

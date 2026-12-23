@@ -254,7 +254,7 @@ local storage; no local SDK/Gradle build.
 - **Remaining:** broader renderer/settings/backup-wiring dedup pass and more pure-helper extraction/tests where safe (no behavior change).
 
 ### Phase 4 (remaining)
-- **[PARTIAL]** Hardening/docs updated: SQL/FTS search paths reviewed for parameterization (Doctordle FTS `MATCH ?`, module search LIKE with bound args/tokens/limits), backup manifest/checksum/size bounds enforced, module index rows bounded. Security/threat/refactor docs updated with accepted residual risks.
+- **[PARTIAL]** Hardening/docs updated: SQL/FTS search paths reviewed for parameterization (Doctordle FTS `MATCH ?`, module search LIKE with bound args/tokens/limits), backup manifest/checksum/size bounds enforced, module index rows bounded, Lexi calculator WebView hardened (no geolocation/db/cache, destroy on release, navigation/network blocked). Security/threat/refactor docs updated with accepted residual risks.
 - **Remaining:** full WebView/render sanitization audit, full network/key/logging audit, atomicity/migration edge-case tests, broader import-path bounds audit, and dependency/security CI gate review on device/runtime where needed. Doctordle-ai dataset fetch/import and MedGemma remain deferred by user direction.
 
 ### Verification / delivery notes
