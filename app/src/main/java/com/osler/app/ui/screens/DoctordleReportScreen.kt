@@ -32,6 +32,7 @@ import com.osler.app.ui.components.StatRow
 import com.osler.app.ui.theme.AppSettings
 import com.osler.app.ui.theme.LocalOsler
 import com.osler.app.ui.theme.fade
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -50,8 +51,9 @@ fun DoctordleReportScreen(onBack: () -> Unit) {
     var month by remember(today) { mutableStateOf(YearMonth.from(today)) }
     val todayDay = today.toEpochDay()
     val oslerDb = remember { OslerDb(context) }
-    val dbHistory by produceState<Map<Long, Boolean>>(initialValue = emptyMap(), oslerDb) {
-        value = withContext(Dispatchers.IO) { runCatching { oslerDb.doctordleDailyHistory() }.getOrDefault(emptyMap()) }
+    var dbHistory by remember { mutableStateOf<Map<Long, Boolean>>(emptyMap()) }
+    LaunchedEffect(oslerDb) {
+        dbHistory = withContext(Dispatchers.IO) { runCatching { oslerDb.doctordleDailyHistory() }.getOrDefault(emptyMap()) }
     }
     val history = remember(settings.doctordleHistoryJson, dbHistory) {
         val base = DoctordleDaily.history(settings).toMutableMap()
