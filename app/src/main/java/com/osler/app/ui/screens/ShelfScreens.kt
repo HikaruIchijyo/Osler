@@ -259,7 +259,9 @@ private fun TodayRow(
     val tints = LocalOsler.current.tints
     val today = com.osler.app.data.StudyInsights.todayEpochDay()
     val qotdAnswered = com.osler.app.data.StudyInsights.isQotdAnswered(settings, today)
-    val qotdState = if (!settings.qotdEnabled) "Off in Settings" else if (qotdAnswered) "Answered · streak ${com.osler.app.data.StudyInsights.effectiveStreak(settings, today)}" else "Unanswered"
+    val qotdState = if (!settings.qotdEnabled) "Off in Settings" else if (qotdAnswered) {
+        if (settings.qotdLastCorrect) "Done · Correct" else "Done · Incorrect"
+    } else "Not attempted"
     val doctordleGuesses = com.osler.app.data.DoctordleDaily.parseGuesses(settings.doctordleGuessesJson).size
     val doctordleAnswered = settings.doctordleDateEpochDay == today && (settings.doctordleSolved || doctordleGuesses >= 6)
     val doctordleState = when {

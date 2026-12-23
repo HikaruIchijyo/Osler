@@ -177,19 +177,13 @@ fun QotdCard(
             if (StudyInsights.isQotdAnswered(settings, today)) {
                 val resultLabel = if (settings.qotdLastCorrect) "Correct" else "Incorrect"
                 val resultColor = if (settings.qotdLastCorrect) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                HairlineCard(onClick = onReport) {
+                HairlineCard {
                     Text("Question of the Day", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                     Text(
-                        "Answered today · $resultLabel",
+                        "Done today · $resultLabel",
                         Modifier.padding(top = 2.dp),
                         style = MaterialTheme.typography.bodyMedium,
                         color = resultColor,
-                    )
-                    Text(
-                        "Streak ${StudyInsights.effectiveStreak(settings, StudyInsights.todayEpochDay())} · Tap to see monthly streak and analysis.",
-                        Modifier.padding(top = 6.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 return
