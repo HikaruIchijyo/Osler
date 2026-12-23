@@ -2,10 +2,12 @@
 
 ## [Unreleased — dev]
 
-### Fixed
+### Changed
 
-- **Build:** restored the missing `setValue` import in `DoctordleReportScreen` after the DB-read
-  refactor (the `month` state delegate needs it).
+- **Hardened encrypted backup container validation** via a pure, unit-tested `BackupManifest`:
+  strict format/version/mode/field checks, canonical base64 and expected key/IV/salt sizes, bounded
+  zip entry count and total bytes, and SHA-256 payload checksum/size verification (legacy v1 backups
+  without checksum fields remain readable).
 
 ## [1.4.4] — 2026-12-20
 

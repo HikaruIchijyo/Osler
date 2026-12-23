@@ -146,8 +146,11 @@ local storage; no local SDK/Gradle build.
   for portability (export + restore). Includes OslerDb (Doctordle runs/QOTD history/achievements/index
   state), QOTD/Doctordle settings, module study data/progress, settings, AI chats/memory/prompts and
   installed-module metadata/references, with no plaintext secrets. Restore validates format/version and
-  applies atomically with snapshot+rollback. **Remaining:** manifest checksums/size bounds polish and
-  optional large-module-file inclusion with explicit warning.
+  applies atomically with snapshot+rollback. Encrypted container manifest is now validated strictly
+  (format/version/mode/fields, canonical base64, IV/salt/wrapped-key sizes), zip entries are bounded
+  (max 8 entries, total cap), and the payload is verified against its SHA-256/size (legacy v1
+  without those fields is still accepted). **Remaining:** optional large-module-file inclusion with
+  explicit warning.
 - **Metadata discipline (from `MedOsArchive` `b3e280d`):** provenance/origin identity and
   stable source-derived family grouping, stable immutable `id` separate from cosmetic
   `folderName`/`title`, explicit manifest `schema`/`manifestVersion` and `type`/`capabilities`,
@@ -242,7 +245,7 @@ local storage; no local SDK/Gradle build.
 ### Phase 2 (remaining)
 - Finish DB-as-sole-source migration for remaining durable stores still in SharedPreferences/JSON files (keep versioned migrations, one-time import, rollback on failure). QOTD/Doctordle/achievements now read/write primarily via OslerDb; review remaining legacy settings-history fallback reads after migration soak.
 - Broaden achievements with meaningful local signals (streak milestones, module completion, review consistency) without duplicating existing sources; keep unlocks idempotent.
-- Backup polish: explicit checksum verification on restore for all payload sections, size bounds, and user-visible failure reasons (keep encrypted format, no keys/consent).
+- Backup polish: explicit checksum verification on restore for all payload sections, size bounds, and user-visible failure reasons. Done in this pass (strict manifest validation, zip bounds, payload SHA-256/size verification; legacy v1 accepted).
 
 ### Phase 3 (remaining)
 - Dedup/refactor hotspots (question/reader renderers, settings sections, backup store wiring) with no behavior change; keep public behavior stable.

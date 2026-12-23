@@ -17,7 +17,6 @@ import javax.crypto.spec.SecretKeySpec
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
-import java.security.MessageDigest
 
 /**
  * Encrypted backup container (.zip). Default: AES-256-GCM data key wrapped by an Android
@@ -29,8 +28,9 @@ object BackupCrypto {
     private const val PAYLOAD = "payload.enc"
     private const val ANDROID_KEY_ALIAS = "osler_backup_wrap_v1"
     private const val GCM_TAG_BITS = 128
-    private const val PBKDF2_ITERATIONS = 120_000
+    private const val PBKDF2_ITERATIONS = BackupManifest.DEFAULT_PBKDF2_ITERATIONS
     private const val KEY_BYTES = 32
+    private const val MAX_ZIP_ENTRIES = 8
 
     data class BackupBlob(val bytes: ByteArray, val fileName: String)
 
@@ -43,11 +43,11 @@ object BackupCrypto {
         val encrypted = cipher.doFinal(plain)
 
         val manifest = JSONObject()
-        manifest.put("format", "osler-backup-encrypted")
-        manifest.put("version", 1)
+        manifest.put("format", BackupManifest.FORMAT)
+        manifest.put("version", BackupManifest.VERSION)
         manifest.put("alg", "AES-256-GCM")
         manifest.put("iv", b64(iv))
-        manifest.put("payloadSha256", sha256Hex(encrypted))
+        manifest.put("payloadSha256", BackupManifest.sha256Hex(encrypted))
         manifest.put("payloadBytes", encrypted.size)
 
         if (passphrase != null && passphrase.isNotEmpty()) {
@@ -92,34 +92,26 @@ object BackupCrypto {
         val entries = readZip(bytes)
         val manifestBytes = entries[MANIFEST] ?: throw IllegalArgumentException("Backup is missing manifest")
         val payload = entries[PAYLOAD] ?: throw IllegalArgumentException("Backup is missing payload")
-        val manifest = JSONObject(String(manifestBytes, Charsets.UTF_8))
-        require(manifest.optString("format") == "osler-backup-encrypted") { "Not an Osler encrypted backup" }
-        require(manifest.optInt("version") == 1) { "Unsupported backup version" }
+        val manifest = BackupManifest.parse(String(manifestBytes, Charsets.UTF_8))
 
-        val dataKey = when (manifest.optString("mode")) {
+        val dataKey = when (manifest.mode) {
             "passphrase" -> {
                 val pw = passphrase?.takeIf { it.isNotEmpty() } ?: throw IllegalArgumentException("Passphrase required")
-                val salt = b64d(manifest.getString("salt"))
-                val iterations = manifest.optInt("iterations", PBKDF2_ITERATIONS).coerceIn(50_000, 1_000_000)
-                val derived = pbkdf2(pw, salt, iterations)
-                val wrapIv = b64d(manifest.getString("wrapIv"))
-                val wrappedKey = b64d(manifest.getString("wrappedKey"))
+                val salt = b64d(manifest.salt, BackupManifest.SALT_BYTES)
+                val derived = pbkdf2(pw, salt, manifest.iterations)
+                val wrapIv = b64d(manifest.wrapIv, BackupManifest.IV_BYTES)
+                val wrappedKey = b64d(manifest.wrappedKey, BackupManifest.WRAPPED_KEY_BYTES)
                 unwrap(derived, wrapIv, wrappedKey, "Wrong passphrase or damaged backup")
             }
             "keystore" -> {
-                val wrapIv = b64d(manifest.getString("wrapIv"))
-                val wrappedKey = b64d(manifest.getString("wrappedKey"))
+                val wrapIv = b64d(manifest.wrapIv, BackupManifest.IV_BYTES)
+                val wrappedKey = b64d(manifest.wrappedKey, BackupManifest.WRAPPED_KEY_BYTES)
                 unwrapKeyStore(wrapIv, wrappedKey)
             }
             else -> throw IllegalArgumentException("Unsupported backup mode")
         }
-        val expectedSha = manifest.optString("payloadSha256", "")
-        val expectedBytes = manifest.optInt("payloadBytes", -1)
-        if (expectedBytes >= 0 && payload.size != expectedBytes) throw IllegalArgumentException("Backup payload size mismatch")
-        if (expectedSha.isNotBlank() && !sha256Hex(payload).equals(expectedSha, ignoreCase = true)) {
-            throw IllegalArgumentException("Backup payload checksum mismatch")
-        }
-        val iv = b64d(manifest.getString("iv"))
+        BackupManifest.verifyPayload(payload, manifest.payloadSha256, manifest.payloadBytes)
+        val iv = b64d(manifest.iv, BackupManifest.IV_BYTES)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(dataKey, "AES"), GCMParameterSpec(GCM_TAG_BITS, iv))
         val plain = runCatching { cipher.doFinal(payload) }.getOrElse {
@@ -134,15 +126,19 @@ object BackupCrypto {
         return runCatching {
             val entries = readZip(bytes)
             val m = entries[MANIFEST] ?: return@runCatching false
-            JSONObject(String(m, Charsets.UTF_8)).optString("format") == "osler-backup-encrypted"
+            BackupManifest.isValid(String(m, Charsets.UTF_8))
         }.getOrDefault(false)
     }
 
     private fun readZip(bytes: ByteArray): Map<String, ByteArray> {
         val out = linkedMapOf<String, ByteArray>()
+        var entriesSeen = 0
+        var totalRead = 0L
         ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
             var e = zip.nextEntry
             while (e != null) {
+                entriesSeen++
+                require(entriesSeen <= MAX_ZIP_ENTRIES) { "Backup contains too many files" }
                 if (!e.isDirectory) {
                     val bos = ByteArrayOutputStream()
                     val buf = ByteArray(8192)
@@ -151,7 +147,10 @@ object BackupCrypto {
                         val n = zip.read(buf)
                         if (n <= 0) break
                         total += n
-                        if (total > StudyBackup.BACKUP_MAX_BYTES) throw IllegalArgumentException("Backup is too large")
+                        totalRead += n
+                        require(total <= StudyBackup.BACKUP_MAX_BYTES && totalRead <= StudyBackup.BACKUP_MAX_BYTES) {
+                            "Backup is too large"
+                        }
                         bos.write(buf, 0, n)
                     }
                     out[e.name] = bos.toByteArray()
@@ -198,9 +197,9 @@ object BackupCrypto {
 
     private fun randomBytes(n: Int): ByteArray = ByteArray(n).also { SecureRandom().nextBytes(it) }
     private fun b64(bytes: ByteArray): String = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-    private fun b64d(s: String): ByteArray = android.util.Base64.decode(s, android.util.Base64.DEFAULT)
-    private fun sha256Hex(bytes: ByteArray): String {
-        val md = MessageDigest.getInstance("SHA-256").digest(bytes)
-        return md.joinToString("") { "%02x".format(it) }
+    private fun b64d(s: String, expectedBytes: Int): ByteArray {
+        val out = android.util.Base64.decode(s, android.util.Base64.DEFAULT)
+        require(out.size == expectedBytes && b64(out) == s) { "Invalid backup manifest" }
+        return out
     }
 }

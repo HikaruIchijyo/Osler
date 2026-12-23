@@ -13,7 +13,7 @@ Scope: offline-first Android study app (QBank, Doctordle, QOTD, notebook, AI cha
 |---|---|---|---|
 | Bundled `doctordle.db` asset | `DoctordleRepository` SQLite reads | Bundled, but treat as untrusted at parse boundary | Read-only, parameterized SQL, bounded fields, FTS MATCH parameterized, graceful malformed-data handling. |
 | Doctordle JSON/JSONL (build-time) | `tools/doctordle/build_db.py` | Untrusted source data | Required-field validation, ID/signature dedup, length caps, HTML/script rejection, UTF-8, deterministic build manifest. |
-| User backup file | `BackupCrypto`/`StudyBackup` | Untrusted | Size bound, format/version check, AES-256-GCM auth tag, checksum verification, atomic restore + rollback, bounded JSON fields/keys/counts. |
+| User backup file | `BackupCrypto`/`BackupManifest`/`StudyBackup` | Untrusted | Zip entry/size bounds, strict manifest field/size/base64 validation, AES-256-GCM auth tag, SHA-256 payload checksum/size verification, atomic restore + rollback, bounded JSON fields/keys/counts. |
 | User-entered notes/QOTD/AI text | Room-less DB/JSON stores/UI | Untrusted | Length bounds, no HTML/script execution, image-token handling separated from text editing. |
 | Pack/module imports | Pack importers | Untrusted | Existing manifest/hash/size validation; full audit pending. |
 | Gemini API responses | `AiClient`/AI screens | External | HTTPS only, consent/preflight gate, bounded reads/timeouts, no secret logging, response treated as text. |

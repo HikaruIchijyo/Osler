@@ -12,7 +12,7 @@ Status: partial hardening pass (ongoing). No local Android runtime/emulator in t
 
 | Area | Finding | Severity | Status |
 |---|---|---|---|
-| Backup export/restore | Backup must be encrypted by default and bounded. | High | Mitigated: AES-256-GCM `.zip` backup default; passphrase option; size bound (`BACKUP_MAX_BYTES`) enforced; checksum verified on restore; restore uses snapshot + rollback. |
+| Backup export/restore | Backup must be encrypted by default and bounded. | High | Mitigated: AES-256-GCM `.zip` backup default; passphrase option; zip entry/size bounds and strict `BackupManifest` format/field/base64 validation; `payloadSha256`/`payloadBytes` verified on restore (legacy v1 without them still accepted); restore uses snapshot + rollback. |
 | Backup contents | Secrets/consent should not leak. | High | Mitigated: AI key stored in Keystore-backed store (not AppSettings); debug logging/device-local flags kept device-local; backup contains study/AI chat/settings metadata as designed. |
 | Untrusted import/content | Bundled/imported content must be bounded/validated. | High | Partial: Doctordle builder validates required fields/ids/UTF-8/HTML-script payloads/length caps and rebuilds FTS; runtime still needs full bounds audit for all import paths. |
 | SQL/FTS | User/content input must not be string-interpolated into SQL. | High | Partial: FTS queries use parameterized `MATCH ?`; room for a focused review of all raw SQL. |
