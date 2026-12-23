@@ -176,18 +176,20 @@ fun QotdCard(
             val qotd = finalState.qotd
             val oslerDb = remember { com.osler.app.data.OslerDb(context) }
             val dbAnsweredToday by produceState<Boolean?>(initialValue = null, settings.qotdHistoryJson, settings.qotdLastAnsweredEpochDay) {
-                value = withContext(Dispatchers.IO) {
+                val result = withContext(Dispatchers.IO) {
                     runCatching {
                         oslerDb.importLegacyQotdHistory(settings.qotdHistoryJson)
                         oslerDb.qotdHistoryDays().containsKey(today)
                     }.getOrNull()
                 }
+                value = result
             }
             val answeredToday = dbAnsweredToday ?: StudyInsights.isQotdAnswered(settings, today)
             val dbLastCorrect by produceState<Boolean?>(initialValue = null, dbAnsweredToday) {
-                value = if (dbAnsweredToday == true) withContext(Dispatchers.IO) {
+                val result = if (dbAnsweredToday == true) withContext(Dispatchers.IO) {
                     runCatching { oslerDb.latestQotd()?.takeIf { it.first == today }?.second }.getOrNull()
                 } else null
+                value = result
             }
             val lastCorrect = dbLastCorrect ?: settings.qotdLastCorrect
             if (answeredToday) {

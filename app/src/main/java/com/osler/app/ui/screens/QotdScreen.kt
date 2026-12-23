@@ -27,7 +27,7 @@ fun QotdScreen(onBack: () -> Unit, onStart: (QotdLaunch) -> Unit, onReport: () -
     val today = StudyInsights.todayEpochDay()
     val oslerDb = remember { com.osler.app.data.OslerDb(context) }
     val dbState by androidx.compose.runtime.produceState<Pair<Boolean, Pair<Long, Boolean>?>?>(initialValue = null, settings.qotdHistoryJson, settings.qotdLastAnsweredEpochDay) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {
                 oslerDb.importLegacyQotdHistory(settings.qotdHistoryJson)
                 val history = oslerDb.qotdHistoryDays()
@@ -35,13 +35,15 @@ fun QotdScreen(onBack: () -> Unit, onStart: (QotdLaunch) -> Unit, onReport: () -
                 (history.containsKey(today)) to latest
             }.getOrNull()
         }
+        value = result
     }
     val answeredToday = dbState?.first ?: StudyInsights.isQotdAnswered(settings, today)
     val lastCorrect = dbState?.second?.takeIf { it.first == today }?.second ?: settings.qotdLastCorrect
     val dbStreak by androidx.compose.runtime.produceState(initialValue = -1, dbState) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { oslerDb.qotdStreak(today) }.getOrDefault(0)
         }
+        value = result
     }
     val streak = if (dbState != null && dbStreak >= 0) dbStreak else StudyInsights.effectiveStreak(settings, today)
     androidx.compose.runtime.LaunchedEffect(Unit) { com.osler.app.data.AppLog.d("QOTD", "Screen opened", "answeredToday=$answeredToday") }

@@ -2,10 +2,9 @@
 
 ## [Unreleased — dev]
 
-### Changed
+### Fixed
 
-- **QOTD/Doctordle state source:** Home, QOTD screen, and QOTD card now prefer DB-backed answered/streak state (with settings fallback) to reduce drift during the DB migration.
-- **Backup integrity:** encrypted `.zip` backups now carry a payload SHA-256 checksum and size in the manifest and verify them on restore.
+- **Compose lint:** assign `produceState` values explicitly in QOTD state readers to satisfy lint.
 
 ## [1.4.4] — 2026-12-20
 
