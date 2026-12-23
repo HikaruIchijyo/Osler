@@ -2,11 +2,9 @@
 
 ## [Unreleased — dev]
 
-### Changed
+### Fixed
 
-- **Security/plan docs updated:** refreshed `THREAT_MODEL.md`, `SECURITY_AUDIT.md`, and
-  `REFACTOR_REPORT.md` for the module-search index and current residual risks; updated `PLAN.md`
-  with shipped/remaining status.
+- **Search compile fix:** removed stale `Scope.Flashcards` reference after unifying search scope to Questions/Articles/Drugs.
 
 ## [1.4.4] — 2026-12-20
 

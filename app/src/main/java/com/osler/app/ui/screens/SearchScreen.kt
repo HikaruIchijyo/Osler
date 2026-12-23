@@ -389,7 +389,7 @@ fun SearchScreen(
                         onRun = { query = it },
                         onRemove = { historyStore.remove(it); historyVersion++ },
                         onClear = { historyStore.clear(); historyVersion++ },
-                        onScope = { label -> scope = when (label) { "Articles" -> Scope.Articles.name; "Drugs" -> Scope.Drugs.name; "Flashcards" -> Scope.Flashcards.name; else -> Scope.All.name } },
+                        onScope = { label -> scope = when (label) { "Articles" -> Scope.Articles.name; "Drugs" -> Scope.Drugs.name; "Questions" -> Scope.Questions.name; "Flashcards" -> Scope.Questions.name; else -> Scope.All.name } },
                     )
                 }
             }
@@ -398,7 +398,7 @@ fun SearchScreen(
                 HairlineCard {
                     Text("No matches for \"$ranFor\"", style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
                     Text(
-                        "Try a different term, or check spelling. Search looks through articles, drugs, and flashcards in your installed packs.",
+                        "Try a different term, or check spelling. Search looks through questions, articles, drugs, and cards in your installed packs.",
                         Modifier.padding(top = 6.dp),
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurfaceVariant,
@@ -454,7 +454,7 @@ private fun EmptyQueryState(
         }
         SectionLabel("Search in")
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Articles", "Drugs", "Flashcards").forEach { label ->
+            listOf("Questions", "Articles", "Drugs").forEach { label ->
                 FilterPill(label, selected = false) { onScope(label) }
             }
         }
