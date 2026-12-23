@@ -44,17 +44,18 @@ fun QotdReportScreen(onBack: () -> Unit) {
     val today = remember { LocalDate.now() }
     var month by remember(today) { mutableStateOf(YearMonth.from(today)) }
     val todayDay = today.toEpochDay()
+    val oslerDb = remember { com.osler.app.data.OslerDb(context) }
     val storedHistory = remember(settings.qotdHistoryJson, todayDay) {
-        val base = StudyInsights.qotdHistory(settings)
-        val repairedJson = StudyInsights.repairQotdHistory(settings, todayDay)
-        if (repairedJson != null) StudyInsights.qotdHistory(settings.copy(qotdHistoryJson = repairedJson)) else base
+        runCatching {
+            oslerDb.importLegacyQotdHistory(settings.qotdHistoryJson)
+            oslerDb.qotdHistoryDays().mapValues { (day, correct) -> StudyInsights.QotdDay(day, correct, 0) }
+        }.getOrElse {
+            val base = StudyInsights.qotdHistory(settings)
+            val repairedJson = StudyInsights.repairQotdHistory(settings, todayDay)
+            if (repairedJson != null) StudyInsights.qotdHistory(settings.copy(qotdHistoryJson = repairedJson)) else base
+        }
     }
     val answeredToday = StudyInsights.isQotdAnswered(settings, todayDay)
-    // Persist repaired history once so calendar/stats stay consistent everywhere.
-    androidx.compose.runtime.LaunchedEffect(settings.qotdHistoryJson, settings.qotdStreak, settings.qotdLastAnsweredEpochDay, todayDay) {
-        val repairedJson = StudyInsights.repairQotdHistory(settings, todayDay)
-        if (repairedJson != null) store.update(settings.copy(qotdHistoryJson = repairedJson))
-    }
     val history = remember(storedHistory, answeredToday, settings.qotdLastCorrect, settings.qotdStreak, todayDay) {
         if (answeredToday && !storedHistory.containsKey(todayDay)) {
             storedHistory + (todayDay to StudyInsights.QotdDay(todayDay, settings.qotdLastCorrect, settings.qotdStreak))

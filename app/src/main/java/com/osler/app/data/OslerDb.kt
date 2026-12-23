@@ -171,6 +171,16 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
         }
     }
 
+    /** QOTD history from DB as dayEpoch -> correct. */
+    fun qotdHistoryDays(): Map<Long, Boolean> {
+        val db = readableDatabase
+        return db.rawQuery("SELECT day_epoch, correct FROM qotd_history WHERE completed=1 ORDER BY day_epoch ASC", null).use { c ->
+            val out = linkedMapOf<Long, Boolean>()
+            while (c.moveToNext()) out[c.getLong(0)] = c.getInt(1) == 1
+            out
+        }
+    }
+
     /** One-time-ish import from legacy SettingsStore JSON history. */
     fun importLegacyQotdHistory(json: String) {
         if (json.isBlank() || json == "{}") return
