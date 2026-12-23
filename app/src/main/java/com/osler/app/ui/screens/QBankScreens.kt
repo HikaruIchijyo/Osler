@@ -48,8 +48,9 @@ import com.osler.app.data.QuestionLinks
 import com.osler.app.data.PackRepository
 import com.osler.app.data.PackStore
 import com.osler.app.data.Tone
-import com.osler.app.data.noteEdited
+import com.osler.app.data.composeNote
 import com.osler.app.data.noteEditorText
+import com.osler.app.data.noteImages
 import com.osler.app.ui.components.*
 import com.osler.app.ui.theme.LocalOsler
 
@@ -168,6 +169,9 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
     }
     var note by remember(session.folder, studyKey) {
         mutableStateOf(if (studyKey.isBlank()) "" else study.note(session.folder, studyKey))
+    }
+    var plainNote by remember(session.folder, studyKey) {
+        mutableStateOf(noteEditorText(if (studyKey.isBlank()) "" else study.note(session.folder, studyKey)))
     }
     var editingNote by remember(session.folder, studyKey) { mutableStateOf(false) }
     var confirmDeleteNote by remember(session.folder, studyKey) { mutableStateOf(false) }
@@ -327,26 +331,29 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                             }
                             TextButton(onClick = {
                                 note = if (studyKey.isNotBlank()) study.note(session.folder, studyKey) else ""
+                                plainNote = noteEditorText(note)
                                 editingNote = false
                             }) { Text("Cancel") }
                             TextButton(onClick = {
                                 if (studyKey.isNotBlank()) {
-                                    study.setNote(session.folder, studyKey, note)
+                                    val full = composeNote(plainNote, noteImages(note), trimText = false)
+                                    note = full
+                                    study.setNote(session.folder, studyKey, full)
                                     AppLog.i("QBank", "Note saved", "folder=${session.folder} question=${question.id}")
-                                    toast.show(if (note.isBlank()) "Note cleared." else "Note saved.")
+                                    toast.show(if (full.isBlank()) "Note cleared." else "Note saved.")
                                 }
                                 editingNote = false
                             }) { Text("Save") }
                         }
                         OutlinedTextField(
-                            value = noteEditorText(note),
-                            onValueChange = { note = noteEdited(it, note) },
+                            value = plainNote,
+                            onValueChange = { plainNote = it },
                             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                             minLines = 3,
                             placeholder = { Text("Why you missed it, a pearl to remember…", style = MaterialTheme.typography.bodyMedium) },
                             shape = RoundedCornerShape(14.dp),
                         )
-                        NoteImageControls(note, { note = it }, Modifier.padding(top = 8.dp))
+                        NoteImageControls(composeNote(plainNote, noteImages(note), trimText = false), { note = it }, Modifier.padding(top = 8.dp))
                         Text(
                             "Tap Save to keep this note on this device.",
                             Modifier.padding(top = 6.dp),
@@ -439,6 +446,7 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                 TextButton({
                     study.setNote(session.folder, studyKey, "")
                     note = ""
+                    plainNote = ""
                     editingNote = false
                     confirmDeleteNote = false
                     AppLog.i("QBank", "Note deleted", "folder=${session.folder} question=${question.id}")

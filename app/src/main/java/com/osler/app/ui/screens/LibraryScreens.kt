@@ -45,8 +45,9 @@ import com.osler.app.data.PackStore
 import com.osler.app.data.SettingsStore
 import com.osler.app.data.StudyStore
 import com.osler.app.data.Tone
-import com.osler.app.data.noteEdited
+import com.osler.app.data.composeNote
 import com.osler.app.data.noteEditorText
+import com.osler.app.data.noteImages
 import com.osler.app.ui.components.*
 import com.osler.app.ui.theme.LocalOsler
 import com.osler.app.ui.theme.fade
@@ -438,9 +439,11 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit, onAskAi: () -> 
     val key = "doc:$docId"
     var bookmarked by remember(folder, docId) { mutableStateOf(study.isBookmarked(folder, key)) }
     var note by remember(folder, docId) { mutableStateOf(study.note(folder, key)) }
+    var plainNote by remember(folder, docId) { mutableStateOf(noteEditorText(study.note(folder, key))) }
     var editing by remember(folder, docId) { mutableStateOf(false) }
     var confirmDeleteNote by remember(folder, docId) { mutableStateOf(false) }
     var noteBeforeEdit by remember(folder, docId) { mutableStateOf("") }
+    var plainBeforeEdit by remember(folder, docId) { mutableStateOf("") }
     var marks by remember(folder, docId) { mutableStateOf(study.highlights(folder, key)) }
     var marking by remember(folder, docId) { mutableStateOf(false) }
     val setMarks: (Set<com.osler.app.data.HighlightMark>) -> Unit = { next ->
@@ -604,20 +607,26 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit, onAskAi: () -> 
                             }
                             TextButton(onClick = {
                                 note = noteBeforeEdit
+                                plainNote = plainBeforeEdit
                                 study.setNote(folder, key, noteBeforeEdit)
                                 editing = false
                             }) { Text("Cancel") }
-                            TextButton(onClick = { study.setNote(folder, key, note); editing = false }) { Text("Save") }
+                            TextButton(onClick = {
+                                val full = composeNote(plainNote, noteImages(note), trimText = false)
+                                note = full
+                                study.setNote(folder, key, full)
+                                editing = false
+                            }) { Text("Save") }
                         }
                         OutlinedTextField(
-                            value = noteEditorText(note),
-                            onValueChange = { note = noteEdited(it, note) },
+                            value = plainNote,
+                            onValueChange = { plainNote = it },
                             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                             minLines = 4,
                             placeholder = { Text("Write what matters to you…", style = MaterialTheme.typography.bodyMedium) },
                             shape = RoundedCornerShape(14.dp),
                         )
-                        NoteImageControls(note, { note = it }, Modifier.padding(top = 8.dp))
+                        NoteImageControls(composeNote(plainNote, noteImages(note), trimText = false), { note = it }, Modifier.padding(top = 8.dp))
                         Text(
                             "Tap Save to keep this note on this device.",
                             Modifier.padding(top = 6.dp),
@@ -625,7 +634,7 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit, onAskAi: () -> 
                         )
                     }
                 } else {
-                    HairlineCard(Modifier.padding(top = 8.dp), onClick = { noteBeforeEdit = note; editing = true }) {
+                    HairlineCard(Modifier.padding(top = 8.dp), onClick = { noteBeforeEdit = note; plainBeforeEdit = plainNote; editing = true }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.EditNote, null, Modifier.size(18.dp), tint = cs.primary)
                             Text(
@@ -664,6 +673,7 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit, onAskAi: () -> 
                 TextButton({
                     study.setNote(folder, key, "")
                     note = ""
+                    plainNote = ""
                     editing = false
                     confirmDeleteNote = false
                     AppLog.i("Library", "Note deleted", "folder=$folder doc=$docId")

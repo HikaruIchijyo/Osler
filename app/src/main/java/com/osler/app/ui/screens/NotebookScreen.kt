@@ -18,8 +18,9 @@ import com.osler.app.data.PackCatalog
 import com.osler.app.data.PackRepository
 import com.osler.app.data.StudyStore
 import com.osler.app.data.Tone
-import com.osler.app.data.noteEdited
+import com.osler.app.data.composeNote
 import com.osler.app.data.noteEditorText
+import com.osler.app.data.noteImages
 import com.osler.app.ui.components.*
 import com.osler.app.ui.components.OslerIcons as Icons
 import com.osler.app.ui.theme.LocalOsler
@@ -115,12 +116,14 @@ fun NotebookScreen(
     var menuFor by remember { mutableStateOf<NoteEntry?>(null) }
     var editFor by remember { mutableStateOf<NoteEntry?>(null) }
     var draft by remember { mutableStateOf("") }
+    var plainDraft by remember { mutableStateOf("") }
     var confirmDiscard by remember { mutableStateOf(false) }
     var deleteFor by remember { mutableStateOf<NoteEntry?>(null) }
     val rose = LocalOsler.current.tones.rose
 
+    fun currentDraft(): String = composeNote(plainDraft, noteImages(draft), trimText = false)
     val closeEditor: () -> Unit = {
-        if (editFor != null && draft.trim() != editFor?.text?.trim()) confirmDiscard = true else editFor = null
+        if (editFor != null && currentDraft().trim() != editFor?.text?.trim()) confirmDiscard = true else editFor = null
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -221,7 +224,7 @@ fun NotebookScreen(
                 NoteDisplay(entry.text, style = MaterialTheme.typography.bodyMedium, maxLines = 6)
             },
             confirmButton = {
-                TextButton({ menuFor = null; draft = entry.text; editFor = entry }) { Text("Edit") }
+                TextButton({ menuFor = null; draft = entry.text; plainDraft = noteEditorText(entry.text); editFor = entry }) { Text("Edit") }
             },
             dismissButton = {
                 Row {
@@ -240,19 +243,19 @@ fun NotebookScreen(
             text = {
                 Column {
                     OutlinedTextField(
-                        value = noteEditorText(draft),
-                        onValueChange = { draft = noteEdited(it, draft) },
+                        value = plainDraft,
+                        onValueChange = { plainDraft = it },
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 5,
                         placeholder = { Text("Write what matters to you…", style = MaterialTheme.typography.bodyMedium) },
                         shape = RoundedCornerShape(14.dp),
                     )
-                    NoteImageControls(draft, { draft = it }, Modifier.padding(top = 8.dp))
+                    NoteImageControls(composeNote(plainDraft, noteImages(draft), trimText = false), { draft = it }, Modifier.padding(top = 8.dp))
                 }
             },
             confirmButton = {
                 TextButton({
-                    study.setNote(entry.row.pack.folderName, entry.key, draft)
+                    study.setNote(entry.row.pack.folderName, entry.key, currentDraft())
                     editFor = null
                     version++
                 }) { Text("Save") }
@@ -267,7 +270,7 @@ fun NotebookScreen(
             title = { Text("Discard changes?") },
             text = { Text("This note has unsaved text. Leaving now drops it.") },
             confirmButton = {
-                TextButton({ confirmDiscard = false; editFor = null; draft = "" }) {
+                TextButton({ confirmDiscard = false; editFor = null; draft = ""; plainDraft = "" }) {
                     Text("Discard", color = rose)
                 }
             },
