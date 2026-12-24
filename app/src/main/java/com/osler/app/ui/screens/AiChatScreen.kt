@@ -243,12 +243,16 @@ fun AiChatScreen(
                     lastFailedQuestion = question
                 }
             } catch (_: kotlinx.coroutines.CancellationException) {
-                val stopped = ChatLine(java.util.UUID.randomUUID().toString(), false, "Stopped.")
-                lines = lines + stopped
-                networkError = "Request stopped."
+                if (currentJob === coroutineContext[kotlinx.coroutines.Job]) {
+                    val stopped = ChatLine(java.util.UUID.randomUUID().toString(), false, "Stopped.")
+                    lines = lines + stopped
+                    networkError = "Request stopped."
+                }
             } finally {
-                sending = false
-                currentJob = null
+                if (currentJob === coroutineContext[kotlinx.coroutines.Job]) {
+                    sending = false
+                    currentJob = null
+                }
             }
         }
     }

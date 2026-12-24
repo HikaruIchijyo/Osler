@@ -30,11 +30,11 @@ object AiClient {
     const val DEFAULT_MODEL = "gemini-2.5-flash"
     const val MAX_PERSONA_CHARS = 1_200
 
-    // Query-param key matches the official REST format (and the working web client).
+    // Key is sent only in the x-goog-api-key header (never in URL/logs).
     private const val GENERATE_ENDPOINT =
-        "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s"
+        "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent"
     private const val MODELS_ENDPOINT =
-        "https://generativelanguage.googleapis.com/v1beta/models?key=%s"
+        "https://generativelanguage.googleapis.com/v1beta/models"
     private const val CONNECT_TIMEOUT_MS = 15_000
     private const val READ_TIMEOUT_MS = 30_000
     private const val MAX_RESPONSE_BYTES = 256 * 1024
@@ -127,7 +127,7 @@ object AiClient {
      */
     fun fetchModels(apiKey: String): Result<List<String>> {
         if (apiKey.isBlank()) return Result.Err("Add your Gemini API key in Settings › AI first.")
-        val url = String.format(Locale.ROOT, MODELS_ENDPOINT, java.net.URLEncoder.encode(apiKey, "UTF-8"))
+        val url = String.format(Locale.ROOT, MODELS_ENDPOINT)
         repeat(2) { attempt ->
             var conn: HttpURLConnection? = null
             val r = try {
@@ -189,7 +189,7 @@ object AiClient {
         if (apiKey.isBlank()) return Result.Err("Add your Gemini API key in Settings › AI first.")
 
         val payload = buildPayload(context, q, history, persona)
-        val url = String.format(Locale.ROOT, GENERATE_ENDPOINT, model, java.net.URLEncoder.encode(apiKey, "UTF-8"))
+        val url = String.format(Locale.ROOT, GENERATE_ENDPOINT, model)
         repeat(2) { attempt ->
             var conn: HttpURLConnection? = null
             val r = try {
@@ -217,7 +217,7 @@ object AiClient {
     private fun open(url: String, apiKey: String, method: String): HttpURLConnection =
         (URL(url).openConnection() as HttpsURLConnection).apply {
             requestMethod = method
-            // Send key both as header and (in URL) query param for max compatibility.
+            // Send key only as header to avoid URL/log leakage.
             setRequestProperty("x-goog-api-key", apiKey)
             setRequestProperty("Accept", "application/json")
             setRequestProperty("User-Agent", "Osler-Android")

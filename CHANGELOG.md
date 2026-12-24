@@ -3,9 +3,8 @@
 ## [Unreleased — dev]
 
 ### Fixed
-- **Doctordle daily rollover.** Doctordle now uses the current local day (not a stale remembered value), so a new day loads the new daily case instead of staying on yesterday's case.
-- **QOTD navigation/state.** After finishing QOTD, the report no longer leaves the old “How it works” QOTD screen behind on back. QOTD now waits for DB/settings state before showing the start flow, preventing the loading/answered race that could show the how-it-works screen or allow a re-attempt.
-- **Doctordle AI explanation sheet.** Explanation preview is short, renders Markdown/HTML safely, has no disclaimer text, and shows **Continue in AI chat** clearly.
+- **AI request hardening.** Gemini API key is sent only via `x-goog-api-key` header (no key query parameter in URL). AI chat cancel no longer appends a stale "Stopped." message from a superseded request.
+- **Doctordle state safety.** Daily/practice guess, reveal, and completion writes now apply against the latest settings snapshot to avoid stale overwrites. Doctordle AI-explain quota cooldown aligned with chat cooldown (60s).
 
 ## [1.4.4] — 2026-12-20
 
