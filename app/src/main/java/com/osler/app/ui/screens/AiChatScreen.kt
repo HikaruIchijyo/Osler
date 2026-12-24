@@ -40,6 +40,33 @@ import kotlinx.coroutines.withContext
 import android.util.Base64
 
 private data class ChatLine(val id: String, val mine: Boolean, val text: String, val at: Long = System.currentTimeMillis())
+private data class ChatSource(val title: String, val folder: String, val kind: String, val itemId: Int)
+
+private fun parseSources(text: String): Pair<String, List<ChatSource>> {
+    val marker = "```osler-sources"
+    val start = text.indexOf(marker)
+    if (start < 0) return text to emptyList()
+    val end = text.indexOf("```", start + marker.length)
+    if (end < 0) return text to emptyList()
+    val json = text.substring(start + marker.length, end).trim()
+    val clean = (text.substring(0, start) + text.substring(end + 3)).trim()
+    val out = runCatching {
+        val arr = org.json.JSONArray(json)
+        buildList {
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val itemId = o.optInt("itemId", -1)
+                val folder = o.optString("folder").trim()
+                val kind = o.optString("kind").trim().lowercase()
+                val title = o.optString("title").trim().ifBlank { kind.ifBlank { "Source" } }
+                if (itemId > 0 && folder.isNotBlank() && kind in setOf("library","drug","question","flashcard")) {
+                    add(ChatSource(title.take(80), folder.take(120), kind, itemId))
+                }
+            }
+        }.take(5)
+    }.getOrDefault(emptyList())
+    return clean to out
+}
 
 /** How long a key stays skipped after a quota error. */
 private const val QUOTA_COOLDOWN_MS = AiClient.QUOTA_COOLDOWN_MS
@@ -127,12 +154,17 @@ fun AiChatScreen(
             val loaded = withContext(Dispatchers.IO) {
                 runCatching {
                     val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching null
-                    val capped = if (bytes.size > 1_200_000) bytes.copyOf(1_200_000) else bytes
+                    if (bytes.size > 4_000_000) return@runCatching "too_large"
+                    val capped = if (bytes.size > 1_500_000) bytes.copyOf(1_500_000) else bytes
                     val mime = context.contentResolver.getType(uri)?.takeIf { it.startsWith("image/") } ?: "image/jpeg"
                     AiClient.InlineImage(mime, Base64.encodeToString(capped, Base64.NO_WRAP))
                 }.getOrNull()
             }
-            if (loaded != null) pendingImage = loaded else networkError = "Could not load image."
+            when (loaded) {
+                is AiClient.InlineImage -> pendingImage = loaded
+                "too_large" -> networkError = "Image is too large (max 4 MB)."
+                else -> networkError = "Could not load image."
+            }
         }
     }
     LaunchedEffect(prefill, qid, docId, moduleTitle, loaded) {
@@ -197,9 +229,10 @@ fun AiChatScreen(
     }
 
     fun ask() {
-        val question = input.trim().ifBlank { draftQuestion?.trim().orEmpty() }
-        if (question.isBlank() || sending || !settings.aiConsent || !keyStore.hasKey()) return
         val imageToSend = pendingImage
+        val question = input.trim().ifBlank { draftQuestion?.trim().orEmpty() }
+            .ifBlank { if (imageToSend != null) "What do you see in this image? Explain the key medical points." else "" }
+        if (question.isBlank() || sending || !settings.aiConsent || !keyStore.hasKey()) return
         val preflight = preflightNetwork()
         if (preflight != null) {
             networkError = preflight
@@ -229,7 +262,13 @@ fun AiChatScreen(
                 val (allKeys, hasSaved) = withContext(Dispatchers.IO) {
                     keyStore.loadKeys() to keyStore.hasKey()
                 }
-                val promptText = AiPrompts.activeText(settings) + if (settings.aiConcise) "\n\n- Keep the answer concise." else ""
+                val promptText = buildString {
+                    append(AiPrompts.activeText(settings))
+                    if (settings.aiConcise) append("\n\n- Keep the answer concise.")
+                    if (settings.aiShowSources && sourceHits.isNotEmpty()) {
+                        append("\n\nWhen you use local related sources, end with a fenced block named osler-sources containing a JSON array of objects with keys title, kind, folder, itemId. Only use ids/folders from LOCAL RELATED SOURCES. Omit the block if no local source was used.")
+                    }
+                }
                 var model = if (AiClient.isValidModel(settings.aiModel)) settings.aiModel else AiClient.DEFAULT_MODEL
                 // Auto economical selection: when default/blank/invalid, prefer cheap capable flash-lite/flash.
                 if (settings.aiModel.isBlank() || settings.aiModel == AiClient.DEFAULT_MODEL || !AiClient.isValidModel(settings.aiModel)) {
@@ -397,18 +436,19 @@ fun AiChatScreen(
             }
             items(lines, key = { it.id }) { line ->
                 val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+                val (displayText, citedSources) = if (line.mine) line.text to emptyList() else parseSources(line.text)
                 HairlineCard {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) { SectionLabel(if (line.mine) "You" else "Osler AI") }
                         Text(
                             "Copy",
-                            Modifier.clickable { clipboard.setText(androidx.compose.ui.text.AnnotatedString(line.text)) }.padding(horizontal = 8.dp, vertical = 4.dp),
+                            Modifier.clickable { clipboard.setText(androidx.compose.ui.text.AnnotatedString(displayText)) }.padding(horizontal = 8.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.primary,
                         )
                     }
-                    SafeRichText(line.text, Modifier.padding(top = 6.dp))
-                    if (!line.mine && settings.aiShowSources && (moduleTitle.isNotBlank() || sourceHits.isNotEmpty())) {
+                    SafeRichText(displayText, Modifier.padding(top = 6.dp))
+                    if (!line.mine && settings.aiShowSources && (moduleTitle.isNotBlank() || citedSources.isNotEmpty() || sourceHits.isNotEmpty())) {
                         SectionLabel("Sources")
                         if (moduleTitle.isNotBlank()) {
                             Text(
@@ -418,12 +458,13 @@ fun AiChatScreen(
                                 color = cs.onSurfaceVariant,
                             )
                         }
-                        if (sourceHits.isNotEmpty()) {
+                        val chips = if (citedSources.isNotEmpty()) citedSources else sourceHits.take(4).map { ChatSource(it.title, it.packFolder, it.kind, it.itemId) }
+                        if (chips.isNotEmpty()) {
                             Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                sourceHits.take(4).forEach { hit ->
+                                chips.take(5).forEach { hit ->
                                     PillButton(
                                         hit.title.take(28).ifBlank { hit.kind },
-                                        { onOpenSource(hit.packFolder, hit.kind, hit.itemId) },
+                                        { onOpenSource(hit.folder, hit.kind, hit.itemId) },
                                         height = 34.dp,
                                         filled = false,
                                     )
@@ -470,7 +511,7 @@ fun AiChatScreen(
             if (sending) {
                 PillButton("Stop", { currentJob?.cancel() }, height = 52.dp, filled = false)
             } else {
-                PillButton("Ask", { ask() }, height = 52.dp, enabled = input.isNotBlank() || draftQuestion != null)
+                PillButton("Ask", { ask() }, height = 52.dp, enabled = input.isNotBlank() || draftQuestion != null || pendingImage != null)
             }
         }
     }

@@ -284,7 +284,7 @@ object AiClient {
         } catch (_: Throwable) { "" }
         val serverMsg = try {
             val err = JSONObject(body).optJSONObject("error")
-            err?.optString("message")?.take(180)?.trim().orEmpty()
+            redact(err?.optString("message")?.take(180)?.trim().orEmpty())
         } catch (_: Throwable) { "" }
         val hint = serverMsg.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
         val msg = when (code) {

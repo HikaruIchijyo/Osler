@@ -3,12 +3,13 @@
 ## [Unreleased — dev]
 
 ### Added
-- **AI local sources.** AI chat now pulls local related hits for the selected module/question and shows clickable source chips; related source metadata is included in AI context when enabled.
-- **AI chat upgrades.** Suggestion chips, optional image attachment (sent only on Ask), and concise-answer mode.
-- **AI settings.** New chat-feature toggles (suggestions, local sources, image attachments, concise answers) in AI settings.
+- **AI local sources/citations.** AI chat loads local related hits, includes them in grounded context, and shows clickable source chips. Model can emit an `osler-sources` JSON block (parsed/hidden) for explicit citations.
+- **AI chat upgrades.** Suggestion chips, optional image attachment with size cap (sent only on Ask), image+question Ask, and concise-answer mode.
+- **AI settings.** Chat-feature toggles (suggestions, local sources, image attachments, concise answers) in AI settings.
 
 ### Fixed
-- **AI settings navigation.** Opening AI settings directly from AI chat now returns to chat on back instead of landing on the main Settings page.
+- **AI settings navigation.** Opening AI settings directly from AI chat returns to chat on back.
+- **Hardening.** Gemini API key stays header-only; server error text redacted; image size capped.
 
 ## [1.4.4] — 2026-12-20
 
