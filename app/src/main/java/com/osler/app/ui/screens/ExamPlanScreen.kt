@@ -242,7 +242,7 @@ fun ExamPlanScreen(
                                         target = plan.targetQuestions.takeIf { it > 0 }?.toString() ?: ""; template = plan.template.ifBlank { "custom" }
                                         selectedBanks = plan.bankFolders.split(',').map { it.trim() }.filter { it.isNotBlank() }.toSet()
                                         editing = true
-                                        scope.launch { runCatching { store.update(settings.copy(examName = plan.name, examDateEpochDay = plan.dateEpochDay, examQuestionsTarget = plan.targetQuestions, examBankFolders = plan.bankFolders, examTemplate = plan.template, activeExamPlanId = plan.id)) } }
+                                        scope.launch { runCatching { store.update { it.copy(examName = plan.name, examDateEpochDay = plan.dateEpochDay, examQuestionsTarget = plan.targetQuestions, examBankFolders = plan.bankFolders, examTemplate = plan.template, activeExamPlanId = plan.id) } } }
                                         toast.show("Opened ${plan.name.ifBlank { "exam plan" }}.")
                                     }.padding(vertical = 8.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -451,20 +451,23 @@ fun ExamPlanScreen(
                     val id = editingPlanId.ifBlank { "plan_${System.currentTimeMillis()}" }
                     val entry = ExamPlanEntry(id = id, name = name.trim(), dateEpochDay = d, targetQuestions = target.toIntOrNull()?.coerceAtLeast(0) ?: 0, bankFolders = selectedBanks.joinToString(","), template = template)
                     val nextPlans = (savedPlans.filterNot { it.id == id } + entry).sortedByDescending { it.dateEpochDay }
-                    val next = settings.copy(
-                        examName = entry.name,
-                        examDateEpochDay = entry.dateEpochDay,
-                        examQuestionsTarget = entry.targetQuestions,
-                        examBankFolders = entry.bankFolders,
-                        examTemplate = entry.template,
-                        examPlansJson = encodeExamPlans(nextPlans),
-                        activeExamPlanId = id,
-                    )
                     saving = true
                     scope.launch {
-                        runCatching { store.update(next) }
+                        runCatching {
+                            store.update { current ->
+                                current.copy(
+                                    examName = entry.name,
+                                    examDateEpochDay = entry.dateEpochDay,
+                                    examQuestionsTarget = entry.targetQuestions,
+                                    examBankFolders = entry.bankFolders,
+                                    examTemplate = entry.template,
+                                    examPlansJson = encodeExamPlans(nextPlans),
+                                    activeExamPlanId = id,
+                                )
+                            }
+                        }
                             .onSuccess {
-                                AppLog.i("ExamPlan", "Saved exam plan", "id=$id name=${next.examName} date=${next.examDateEpochDay} target=${next.examQuestionsTarget} banks=${selectedBanks.size}/${allBanks.size} template=$template plans=${nextPlans.size}")
+                                AppLog.i("ExamPlan", "Saved exam plan", "id=$id name=${entry.name} date=${entry.dateEpochDay} target=${entry.targetQuestions} banks=${selectedBanks.size}/${allBanks.size} template=$template plans=${nextPlans.size}")
                                 savedMsg = "Exam plan saved."
                                 toast.show("Exam plan saved.")
                                 editingPlanId = id
@@ -491,11 +494,13 @@ fun ExamPlanScreen(
                     saving = true
                     scope.launch {
                         runCatching {
-                            store.update(settings.copy(
-                                examName = active?.name ?: "", examDateEpochDay = active?.dateEpochDay ?: -1L,
-                                examQuestionsTarget = active?.targetQuestions ?: 0, examBankFolders = active?.bankFolders ?: "",
-                                examTemplate = active?.template ?: "", examPlansJson = encodeExamPlans(remaining), activeExamPlanId = active?.id ?: "",
-                            ))
+                            store.update { current ->
+                                current.copy(
+                                    examName = active?.name ?: "", examDateEpochDay = active?.dateEpochDay ?: -1L,
+                                    examQuestionsTarget = active?.targetQuestions ?: 0, examBankFolders = active?.bankFolders ?: "",
+                                    examTemplate = active?.template ?: "", examPlansJson = encodeExamPlans(remaining), activeExamPlanId = active?.id ?: "",
+                                )
+                            }
                         }
                             .onSuccess {
                                 AppLog.i("ExamPlan", "Cleared exam plan", "remaining=${remaining.size}")

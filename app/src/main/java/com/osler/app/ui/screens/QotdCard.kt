@@ -210,18 +210,15 @@ fun QotdCard(
 
             val start: () -> Unit = {
                 scope.launch {
-                    val latest = store.settings.first()
                     val currentDay = StudyInsights.todayEpochDay()
-                    val alreadySavedToday = latest.qotdDateEpochDay == currentDay &&
-                        latest.qotdPack == qotd.folder &&
-                        latest.qotdQuestionId == qotd.questionId
-                    if (!alreadySavedToday) {
-                        store.update(
-                            latest.copy(
-                                qotdDateEpochDay = currentDay,
-                                qotdPack = qotd.folder,
-                                qotdQuestionId = qotd.questionId,
-                            )
+                    store.update { latest ->
+                        val alreadySavedToday = latest.qotdDateEpochDay == currentDay &&
+                            latest.qotdPack == qotd.folder &&
+                            latest.qotdQuestionId == qotd.questionId
+                        if (alreadySavedToday) latest else latest.copy(
+                            qotdDateEpochDay = currentDay,
+                            qotdPack = qotd.folder,
+                            qotdQuestionId = qotd.questionId,
                         )
                     }
                     onStart(QotdLaunch(qotd.folder, qotd.questionId, currentDay))

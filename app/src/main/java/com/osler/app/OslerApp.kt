@@ -45,8 +45,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val update: kotlinx.coroutines.flow.StateFlow<UpdateUiState> = _update
 
     fun update(f: (AppSettings) -> AppSettings) {
-        val next = f(settings.value)
-        viewModelScope.launch { store.update(next) }
+        viewModelScope.launch { store.update { f(it) } }
     }
 
     /**
@@ -63,7 +62,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             _update.value = UpdateUiState(available = info, checking = false, checked = manual || info != null)
             // A manual check clears an earlier "Later", so the finding is not hidden straight away.
-            if (manual) store.update(settings.value.copy(updateSnoozeUntil = 0L))
+            if (manual) store.update { it.copy(updateSnoozeUntil = 0L) }
         }
     }
 
@@ -71,7 +70,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun snoozeUpdate() {
         _update.value = _update.value.copy(available = null)
         viewModelScope.launch {
-            store.update(settings.value.copy(updateSnoozeUntil = System.currentTimeMillis() + 8 * 60 * 60 * 1000L))
+            store.update { it.copy(updateSnoozeUntil = System.currentTimeMillis() + 8 * 60 * 60 * 1000L) }
         }
     }
 }

@@ -3,7 +3,7 @@
 ## [Unreleased — dev]
 
 ### Fixed
-- **Deeper refactor/hardening.** Added atomic `SettingsStore.update {}` read-modify-write API and migrated Doctordle daily/practice writes to it to prevent stale settings overwrites.
+- **Deeper refactor/hardening.** Added atomic `SettingsStore.update {}` read-modify-write API and migrated settings writes (Doctordle, QOTD, exam plan, app/update flows) to it to prevent stale overwrites.
 - **AI dedup.** Centralized Gemini key-fallback/cooldown handling in `AiClient.generateWithFallback(...)` and reused it in AI chat and Doctordle explain.
 - **Text selection.** Common screens and QOTD content allow long-press text selection/copy (shared scaffolds); search full-source detail view also selectable.
 

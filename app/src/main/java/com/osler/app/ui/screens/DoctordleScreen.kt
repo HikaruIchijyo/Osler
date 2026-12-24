@@ -175,23 +175,27 @@ fun DoctordleScreen(
                 val dayFix = current.doctordleDateEpochDay != today || current.doctordleCaseId != loaded.dayCase.caseId
                 val practiceFix = loaded.practiceCase != null && current.doctordlePracticeCaseId != loaded.practiceCase.caseId
                 if (dayFix || practiceFix) {
-                    var next = current
-                    if (dayFix) {
-                        val alreadyDoneToday = oslerDb.doctordleToday(today) != null
-                        next = next.copy(
-                            doctordleDateEpochDay = today,
-                            doctordleCaseId = loaded.dayCase.caseId,
-                            doctordleGuessesJson = if (alreadyDoneToday) current.doctordleGuessesJson else "[]",
-                            doctordleSolved = if (alreadyDoneToday) current.doctordleSolved else false,
-                        )
+                    val alreadyDoneToday = oslerDb.doctordleToday(today) != null
+                    store.update { fresh ->
+                        var next = fresh
+                        if (fresh.doctordleDateEpochDay != today || fresh.doctordleCaseId != loaded.dayCase!!.caseId) {
+                            next = next.copy(
+                                doctordleDateEpochDay = today,
+                                doctordleCaseId = loaded.dayCase.caseId,
+                                doctordleGuessesJson = if (alreadyDoneToday) fresh.doctordleGuessesJson else "[]",
+                                doctordleSolved = if (alreadyDoneToday) fresh.doctordleSolved else false,
+                            )
+                        }
+                        if (loaded.practiceCase != null && fresh.doctordlePracticeCaseId != loaded.practiceCase.caseId) {
+                            next = next.copy(
+                                doctordlePracticeCaseId = loaded.practiceCase.caseId,
+                                doctordlePracticeGuessesJson = "[]",
+                                doctordlePracticeSolved = false,
+                                doctordlePracticeAnswered = false,
+                            )
+                        }
+                        next
                     }
-                    if (practiceFix) next = next.copy(
-                        doctordlePracticeCaseId = loaded.practiceCase!!.caseId,
-                        doctordlePracticeGuessesJson = "[]",
-                        doctordlePracticeSolved = false,
-                        doctordlePracticeAnswered = false,
-                    )
-                    store.update(next)
                 }
             }
             AppLog.d("Doctordle", "Cases loaded", "day=$today case=${loaded.dayCase?.caseId.orEmpty()} practice=${loaded.practiceCase?.caseId.orEmpty()} cases=${loaded.count} diagnoses=${loaded.opts.size}")
@@ -345,20 +349,20 @@ fun DoctordleScreen(
             if (picked == null) {
                 practiceCase = null
                 if (resetPool) {
-                    store.update(current.copy(doctordlePracticeCaseId = "", doctordlePracticeGuessesJson = "[]", doctordlePracticeSolved = false, doctordlePracticeAnswered = false, doctordlePracticeSeenJson = "[]"))
+                    store.update { it.copy(doctordlePracticeCaseId = "", doctordlePracticeGuessesJson = "[]", doctordlePracticeSolved = false, doctordlePracticeAnswered = false, doctordlePracticeSeenJson = "[]") }
                 }
                 return@launch
             }
             practiceCase = picked
-            store.update(
-                current.copy(
+            store.update { fresh ->
+                fresh.copy(
                     doctordlePracticeCaseId = picked.caseId,
                     doctordlePracticeGuessesJson = "[]",
                     doctordlePracticeSolved = false,
                     doctordlePracticeAnswered = false,
-                    doctordlePracticeSeenJson = if (resetPool) "[]" else current.doctordlePracticeSeenJson,
+                    doctordlePracticeSeenJson = if (resetPool) "[]" else fresh.doctordlePracticeSeenJson,
                 )
-            )
+            }
             query = TextFieldValue("")
             selected = null
         }
