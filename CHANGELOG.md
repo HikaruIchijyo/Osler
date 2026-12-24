@@ -3,7 +3,7 @@
 ## [Unreleased — dev]
 
 ### Fixed
-- **AI chat.** Draft question is shown in chat (not prefilled into the input box) and is sent automatically when you tap Ask with an empty input. Stop/cancel remains available while a request is in progress.
+- **Text selection.** Common screens and QOTD content now allow long-press text selection/copy (SelectionContainer in shared screen scaffolds).
 
 ## [1.4.4] — 2026-12-20
 

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.text.selection.SelectionContainer
 import com.osler.app.ui.components.OslerIcons as Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.MaterialTheme
@@ -33,28 +34,30 @@ fun TopLevelScreen(title: String, subtitle: String? = null, eyebrow: String? = n
         hasDock -> Modifier.statusBarsPadding()
         else -> Modifier.statusBarsPadding().navigationBarsPadding()
     }
-    LazyColumn(
-        Modifier.fillMaxSize().then(edge),
-        contentPadding = PaddingValues(
-            start = 24.dp,
-            end = 24.dp,
-            top = (if (dockAtTop) dockInset else 0.dp) + 24.dp,
-            bottom = (if (dockAtTop) 0.dp else dockInset) + 24.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (top != null) item { top() }
-        item {
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Top) {
-                Column {
-                    if (eyebrow != null) Text(eyebrow.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(title, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
-                    if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    SelectionContainer {
+        LazyColumn(
+            Modifier.fillMaxSize().then(edge),
+            contentPadding = PaddingValues(
+                start = 24.dp,
+                end = 24.dp,
+                top = (if (dockAtTop) dockInset else 0.dp) + 24.dp,
+                bottom = (if (dockAtTop) 0.dp else dockInset) + 24.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (top != null) item { top() }
+            item {
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Top) {
+                    Column {
+                        if (eyebrow != null) Text(eyebrow.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(title, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
+                        if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    trailing()
                 }
-                trailing()
             }
+            content()
         }
-        content()
     }
 }
 
@@ -77,14 +80,18 @@ fun BackBar(title: String, onBack: () -> Unit, trailing: @Composable () -> Unit 
     if (com.osler.app.ui.theme.LocalOsler.current.oslerUi) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             RoundIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            SelectionContainer(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
             trailing()
         }
         return
     }
     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         RoundIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack, outlined = false)
-        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        SelectionContainer(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        }
         Box44 { trailing() }
     }
 }
