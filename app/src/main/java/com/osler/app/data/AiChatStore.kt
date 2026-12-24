@@ -13,6 +13,7 @@ data class AiChatMessage(
     val role: String, // user | assistant
     val text: String,
     val at: Long = System.currentTimeMillis(),
+    val sourcesJson: String = "",
 )
 
 data class AiChatThread(
@@ -90,7 +91,7 @@ class AiChatStore(context: Context) {
         }
         if (thread == null) null else {
             val messages = db.rawQuery(
-                "SELECT id,role,text,at FROM messages WHERE thread_id=? ORDER BY seq ASC",
+                "SELECT id,role,text,at,sources_json FROM messages WHERE thread_id=? ORDER BY seq ASC",
                 arrayOf(thread.id),
             ).use { c ->
                 buildList {
@@ -101,6 +102,7 @@ class AiChatStore(context: Context) {
                                 role = c.getString(1),
                                 text = c.getString(2).orEmpty(),
                                 at = c.getLong(3),
+                                sourcesJson = runCatching { c.getString(4) }.getOrNull().orEmpty(),
                             )
                         )
                     }
@@ -196,12 +198,12 @@ class AiChatStore(context: Context) {
         }
         threads.map { t ->
             val messages = db.rawQuery(
-                "SELECT id,role,text,at FROM messages WHERE thread_id=? ORDER BY seq ASC LIMIT $MAX_MESSAGES",
+                "SELECT id,role,text,at,sources_json FROM messages WHERE thread_id=? ORDER BY seq ASC LIMIT $MAX_MESSAGES",
                 arrayOf(t.id),
             ).use { c ->
                 buildList {
                     while (c.moveToNext()) {
-                        add(AiChatMessage(c.getString(0), c.getString(1), c.getString(2).orEmpty(), c.getLong(3)))
+                        add(AiChatMessage(c.getString(0), c.getString(1), c.getString(2).orEmpty(), c.getLong(3), runCatching { c.getString(4) }.getOrNull().orEmpty()))
                     }
                 }
             }
@@ -265,6 +267,7 @@ class AiChatStore(context: Context) {
                     put("text", m.text)
                     put("at", m.at)
                     put("seq", seq)
+                    put("sources_json", m.sourcesJson.take(MAX_SOURCES_JSON))
                 },
                 SQLiteDatabase.CONFLICT_REPLACE,
             )
@@ -289,9 +292,21 @@ class AiChatStore(context: Context) {
                     db.execSQL(
                         "CREATE TABLE IF NOT EXISTS messages (" +
                             "id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, role TEXT NOT NULL, " +
-                            "text TEXT NOT NULL, at INTEGER NOT NULL, seq INTEGER NOT NULL)",
+                            "text TEXT NOT NULL, at INTEGER NOT NULL, seq INTEGER NOT NULL, " +
+                            "sources_json TEXT NOT NULL DEFAULT '')",
                     )
                     db.execSQL("CREATE INDEX IF NOT EXISTS idx_messages_thread ON messages(thread_id, seq)")
+                    db.execSQL("PRAGMA user_version = $DB_VERSION")
+                    db.setTransactionSuccessful()
+                } finally {
+                    db.endTransaction()
+                }
+            } else if (version < DB_VERSION) {
+                db.beginTransaction()
+                try {
+                    if (version < 2) {
+                        runCatching { db.execSQL("ALTER TABLE messages ADD COLUMN sources_json TEXT NOT NULL DEFAULT ''") }
+                    }
                     db.execSQL("PRAGMA user_version = $DB_VERSION")
                     db.setTransactionSuccessful()
                 } finally {
@@ -399,11 +414,12 @@ class AiChatStore(context: Context) {
     }
 
     companion object {
-        const val DB_VERSION = 1
+        const val DB_VERSION = 2
         const val MAX_THREADS = 100
         const val MAX_MESSAGES = 120
         const val MAX_TEXT = 8000
         private const val MAX_TITLE = 80
         private const val MAX_META = 120
+        private const val MAX_SOURCES_JSON = 4000
     }
 }

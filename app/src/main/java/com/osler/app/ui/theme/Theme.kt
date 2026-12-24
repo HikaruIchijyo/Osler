@@ -110,6 +110,8 @@ data class AppSettings(
     val aiAllowImages: Boolean = false,
     /** Prefer concise answers. */
     val aiConcise: Boolean = false,
+    /** Show online citation links (PubMed/PMC IDs) when present in AI answers. No auto-browsing. */
+    val aiOnlineSources: Boolean = false,
     /** Home section order/visibility JSON (versioned). Empty = default layout. */
     val homeLayoutJson: String = "",
 )

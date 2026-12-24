@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -39,8 +40,21 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import android.util.Base64
 
-private data class ChatLine(val id: String, val mine: Boolean, val text: String, val at: Long = System.currentTimeMillis())
-private data class ChatSource(val title: String, val folder: String, val kind: String, val itemId: Int)
+private data class ChatLine(
+    val id: String,
+    val mine: Boolean,
+    val text: String,
+    val at: Long = System.currentTimeMillis(),
+    val sources: List<ChatSource> = emptyList(),
+    val hasImage: Boolean = false,
+)
+private data class ChatSource(
+    val title: String,
+    val folder: String = "",
+    val kind: String = "",
+    val itemId: Int = -1,
+    val url: String = "",
+)
 
 private fun parseSources(text: String): Pair<String, List<ChatSource>> {
     val marker = "```osler-sources"
@@ -66,6 +80,62 @@ private fun parseSources(text: String): Pair<String, List<ChatSource>> {
         }.take(5)
     }.getOrDefault(emptyList())
     return clean to out
+}
+
+private val PMID_RE = Regex("""(?i)(?:\bpmid\s*[:#]?\s*|pubmed\.ncbi\.nlm\.nih\.gov/)(\d{4,10})""")
+private val PMCID_RE = Regex("""(?i)(?:\bpmc\s*[:#]?\s*|pmcid\s*[:#]?\s*|ncbi\.nlm\.nih\.gov/pmc/articles/)(PMC?\d{3,10})""")
+
+private fun parsePubMedCitations(text: String): List<ChatSource> {
+    val out = linkedMapOf<String, ChatSource>()
+    PMCID_RE.findAll(text).forEach { m ->
+        val raw = m.groupValues[1].uppercase()
+        val id = if (raw.startsWith("PMC")) raw else "PMC$raw"
+        val url = "https://pmc.ncbi.nlm.nih.gov/articles/$id/"
+        out[url] = ChatSource(title = id, kind = "pmc", url = url)
+    }
+    PMID_RE.findAll(text).forEach { m ->
+        val id = m.groupValues[1]
+        val url = "https://pubmed.ncbi.nlm.nih.gov/$id/"
+        out[url] = ChatSource(title = "PMID $id", kind = "pmid", url = url)
+    }
+    return out.values.take(5).toList()
+}
+
+private fun sourcesToJson(sources: List<ChatSource>): String {
+    if (sources.isEmpty()) return ""
+    return runCatching {
+        val arr = org.json.JSONArray()
+        sources.take(8).forEach { s ->
+            arr.put(org.json.JSONObject().apply {
+                put("title", s.title)
+                put("folder", s.folder)
+                put("kind", s.kind)
+                put("itemId", s.itemId)
+                put("url", s.url)
+            })
+        }
+        arr.toString()
+    }.getOrDefault("")
+}
+
+private fun sourcesFromJson(json: String): List<ChatSource> {
+    if (json.isBlank()) return emptyList()
+    return runCatching {
+        val arr = org.json.JSONArray(json)
+        buildList {
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val url = o.optString("url").trim()
+                val itemId = o.optInt("itemId", -1)
+                val folder = o.optString("folder").trim()
+                val kind = o.optString("kind").trim().lowercase()
+                val title = o.optString("title").trim().ifBlank { kind.ifBlank { "Source" } }
+                val okLocal = itemId > 0 && folder.isNotBlank() && kind in setOf("library","drug","question","flashcard")
+                val okUrl = url.startsWith("https://pubmed.ncbi.nlm.nih.gov/") || url.startsWith("https://pmc.ncbi.nlm.nih.gov/articles/")
+                if (okLocal || okUrl) add(ChatSource(title.take(80), folder.take(120), kind, itemId, if (okUrl) url else ""))
+            }
+        }.take(8)
+    }.getOrDefault(emptyList())
 }
 
 /** How long a key stays skipped after a quota error. */
@@ -141,13 +211,19 @@ fun AiChatScreen(
             if (selectedFolder.isBlank() && t.folder.isNotBlank()) selectedFolder = t.folder
             if (moduleTitle.isBlank() && t.moduleTitle.isNotBlank()) moduleTitle = t.moduleTitle
         }
-        lines = t?.messages?.map { ChatLine(it.id, it.role == "user", it.text, it.at) }.orEmpty()
+        lines = t?.messages?.map { m ->
+            val stored = sourcesFromJson(m.sourcesJson)
+            val (clean, parsed) = if (m.role == "assistant") parseSources(m.text) else m.text to emptyList()
+            val display = if (m.role == "assistant") clean else m.text
+            ChatLine(m.id, m.role == "user", display, m.at, (stored + parsed).distinctBy { it.url.ifBlank { "${it.folder}/${it.kind}/${it.itemId}" } })
+        }.orEmpty()
         loaded = true
     }
 
     var input by remember { mutableStateOf("") }
     var draftQuestion by remember(prefill, qid, docId, moduleTitle) { mutableStateOf<String?>(null) }
     var pendingImage by remember { mutableStateOf<AiClient.InlineImage?>(null) }
+    var pendingImageBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
@@ -157,11 +233,15 @@ fun AiChatScreen(
                     if (bytes.size > 4_000_000) return@runCatching "too_large"
                     val capped = if (bytes.size > 1_500_000) bytes.copyOf(1_500_000) else bytes
                     val mime = context.contentResolver.getType(uri)?.takeIf { it.startsWith("image/") } ?: "image/jpeg"
-                    AiClient.InlineImage(mime, Base64.encodeToString(capped, Base64.NO_WRAP))
+                    val bmp = runCatching { android.graphics.BitmapFactory.decodeByteArray(capped, 0, capped.size) }.getOrNull()
+                    AiClient.InlineImage(mime, Base64.encodeToString(capped, Base64.NO_WRAP)) to bmp
                 }.getOrNull()
             }
             when (loaded) {
-                is AiClient.InlineImage -> pendingImage = loaded
+                is Pair<*, *> -> {
+                    pendingImage = loaded.first as? AiClient.InlineImage
+                    pendingImageBitmap = loaded.second as? android.graphics.Bitmap
+                }
                 "too_large" -> networkError = "Image is too large (max 4 MB)."
                 else -> networkError = "Could not load image."
             }
@@ -242,6 +322,7 @@ fun AiChatScreen(
         input = ""
         draftQuestion = null
         pendingImage = null
+        pendingImageBitmap = null
         networkError = null
         lastFailedQuestion = null
         val baseLines = if (isRetry && lines.lastOrNull()?.mine == false) lines.dropLast(1) else lines
@@ -255,7 +336,7 @@ fun AiChatScreen(
             try {
                 val id = withContext(Dispatchers.IO) {
                     val tid = ensureThread(question)
-                    if (existingUser == null) chatStore.appendMessage(tid, AiChatMessage(id = userLine.id, role = "user", text = question, at = userLine.at))
+                    if (existingUser == null) chatStore.appendMessage(tid, AiChatMessage(id = userLine.id, role = "user", text = if (imageToSend != null) "[Image attached] $question" else question, at = userLine.at))
                     chatStore.touchMeta(tid, folder = selectedFolder, moduleTitle = moduleTitle)
                     tid
                 }
@@ -267,6 +348,9 @@ fun AiChatScreen(
                     if (settings.aiConcise) append("\n\n- Keep the answer concise.")
                     if (settings.aiShowSources && sourceHits.isNotEmpty()) {
                         append("\n\nWhen you use local related sources, end with a fenced block named osler-sources containing a JSON array of objects with keys title, kind, folder, itemId. Only use ids/folders from LOCAL RELATED SOURCES. Omit the block if no local source was used.")
+                    }
+                    if (settings.aiOnlineSources) {
+                        append("\n\nIf you mention published evidence, cite it as PMID:12345678 or PMCID:PMC1234567 (only when confident). Do not invent IDs or URLs.")
                     }
                 }
                 var model = if (AiClient.isValidModel(settings.aiModel)) settings.aiModel else AiClient.DEFAULT_MODEL
@@ -428,15 +512,29 @@ fun AiChatScreen(
                 item(key = "image") {
                     HairlineCard {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Image attached (sent with next Ask)", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                            Text("Remove", Modifier.clickable { pendingImage = null }.padding(8.dp), style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
+                                val bmp = pendingImageBitmap
+                                if (bmp != null) {
+                                    androidx.compose.foundation.Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = "Attached image",
+                                        modifier = Modifier.size(56.dp).padding(2.dp),
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                    )
+                                }
+                                Text("Image attached (sent with next Ask)", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                            }
+                            Text("Remove", Modifier.clickable { pendingImage = null; pendingImageBitmap = null }.padding(8.dp), style = MaterialTheme.typography.labelMedium, color = cs.primary)
                         }
                     }
                 }
             }
             items(lines, key = { it.id }) { line ->
                 val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-                val (displayText, citedSources) = if (line.mine) line.text to emptyList() else parseSources(line.text)
+                val (cleanText, parsedSources) = if (line.mine) line.text to emptyList() else parseSources(line.text)
+                val displayText = cleanText
+                val citedSources = (line.sources + parsedSources).distinctBy { it.url.ifBlank { "${it.folder}/${it.kind}/${it.itemId}" } }
+                val pubmed = if (!line.mine && settings.aiOnlineSources) parsePubMedCitations(displayText) else emptyList()
                 HairlineCard {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) { SectionLabel(if (line.mine) "You" else "Osler AI") }
@@ -448,9 +546,15 @@ fun AiChatScreen(
                         )
                     }
                     SafeRichText(displayText, Modifier.padding(top = 6.dp))
-                    if (!line.mine && settings.aiShowSources && (moduleTitle.isNotBlank() || citedSources.isNotEmpty() || sourceHits.isNotEmpty())) {
+                    val localChips = when {
+                        citedSources.isNotEmpty() -> citedSources.filter { it.url.isBlank() }
+                        settings.aiShowSources && sourceHits.isNotEmpty() -> sourceHits.take(4).map { ChatSource(it.title, it.packFolder, it.kind, it.itemId) }
+                        else -> emptyList()
+                    }
+                    val extChips = (citedSources.filter { it.url.isNotBlank() } + pubmed).distinctBy { it.url }
+                    if (!line.mine && (settings.aiShowSources || extChips.isNotEmpty()) && (moduleTitle.isNotBlank() || localChips.isNotEmpty() || extChips.isNotEmpty())) {
                         SectionLabel("Sources")
-                        if (moduleTitle.isNotBlank()) {
+                        if (settings.aiShowSources && moduleTitle.isNotBlank()) {
                             Text(
                                 "Context: $moduleTitle",
                                 Modifier.padding(top = 4.dp),
@@ -458,13 +562,24 @@ fun AiChatScreen(
                                 color = cs.onSurfaceVariant,
                             )
                         }
-                        val chips = if (citedSources.isNotEmpty()) citedSources else sourceHits.take(4).map { ChatSource(it.title, it.packFolder, it.kind, it.itemId) }
-                        if (chips.isNotEmpty()) {
+                        if (localChips.isNotEmpty()) {
                             Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                chips.take(5).forEach { hit ->
+                                localChips.take(5).forEach { hit ->
                                     PillButton(
                                         hit.title.take(28).ifBlank { hit.kind },
                                         { onOpenSource(hit.folder, hit.kind, hit.itemId) },
+                                        height = 34.dp,
+                                        filled = false,
+                                    )
+                                }
+                            }
+                        }
+                        if (extChips.isNotEmpty()) {
+                            Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                extChips.take(5).forEach { hit ->
+                                    PillButton(
+                                        hit.title.take(28).ifBlank { "Source" },
+                                        { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(hit.url))) } },
                                         height = 34.dp,
                                         filled = false,
                                     )

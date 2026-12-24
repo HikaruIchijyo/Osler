@@ -766,6 +766,8 @@ fun SettingsScreen(
                         SwitchRow("Suggestion chips", s.aiSuggestions) { onChange(s.copy(aiSuggestions = it)) }
                         SwitchRow("Show local sources", s.aiShowSources) { onChange(s.copy(aiShowSources = it)) }
                         SwitchRow("Allow image attachments", s.aiAllowImages) { onChange(s.copy(aiAllowImages = it)) }
+                        SwitchRow("Online PubMed/PMC citations", s.aiOnlineSources) { onChange(s.copy(aiOnlineSources = it)) }
+                        Text("Shows clickable PubMed/PMC links when the AI includes PMID/PMCID IDs. No automatic browsing.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         SwitchRow("Prefer concise answers", s.aiConcise) { onChange(s.copy(aiConcise = it)) }
                         Text(
                             "Images are sent to Gemini only when you tap Ask. Local sources are opened inside Osler.",

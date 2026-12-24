@@ -82,6 +82,7 @@ class SettingsStore(context: Context) {
         val aiSuggestions = booleanPreferencesKey("ai_suggestions")
         val aiAllowImages = booleanPreferencesKey("ai_allow_images")
         val aiConcise = booleanPreferencesKey("ai_concise")
+        val aiOnlineSources = booleanPreferencesKey("ai_online_sources")
     }
 
     val settings: Flow<AppSettings> = app.settingsDataStore.data
@@ -144,6 +145,7 @@ class SettingsStore(context: Context) {
                 aiSuggestions = p[Keys.aiSuggestions] ?: true,
                 aiAllowImages = p[Keys.aiAllowImages] ?: false,
                 aiConcise = p[Keys.aiConcise] ?: false,
+                aiOnlineSources = p[Keys.aiOnlineSources] ?: false,
             )
         }
 
@@ -213,6 +215,7 @@ class SettingsStore(context: Context) {
             p[Keys.aiSuggestions] = settings.aiSuggestions
             p[Keys.aiAllowImages] = settings.aiAllowImages
             p[Keys.aiConcise] = settings.aiConcise
+            p[Keys.aiOnlineSources] = settings.aiOnlineSources
         }
     }
 }

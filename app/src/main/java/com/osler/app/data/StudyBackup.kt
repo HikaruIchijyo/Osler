@@ -107,6 +107,7 @@ object StudyBackup {
             put("aiSuggestions", settings.aiSuggestions)
             put("aiAllowImages", settings.aiAllowImages)
             put("aiConcise", settings.aiConcise)
+            put("aiOnlineSources", settings.aiOnlineSources)
             // debugLogging is intentionally device-local: a shared backup must not re-enable
             // verbose logcat output on another phone.
         })
@@ -260,6 +261,7 @@ object StudyBackup {
             aiSuggestions = s.optBoolean("aiSuggestions", current.aiSuggestions),
             aiAllowImages = s.optBoolean("aiAllowImages", current.aiAllowImages),
             aiConcise = s.optBoolean("aiConcise", current.aiConcise),
+            aiOnlineSources = s.optBoolean("aiOnlineSources", current.aiOnlineSources),
         )
     }
 
