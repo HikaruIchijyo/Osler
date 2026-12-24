@@ -489,7 +489,7 @@ fun AiChatScreen(
                     HairlineCard {
                         SectionLabel("Draft question (not sent)")
                         SafeRichText(draft, Modifier.padding(top = 6.dp))
-                        Text("Tap Ask to send this draft, or type your own question below.", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                        Text("This draft will be included with your first Ask (add your own question below if you want).", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     }
                 }
             }
@@ -604,23 +604,22 @@ fun AiChatScreen(
                 }
             }
         }
-        Row(
+        Column(
             Modifier.fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 10.dp)
                 .imePadding()
                 .padding(bottom = LocalDockInset.current),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it.take(AiContext.MAX_QUESTION_CHARS) },
-                modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 singleLine = false,
-                maxLines = 5,
+                maxLines = 4,
                 enabled = !sending,
                 shape = MaterialTheme.shapes.large,
-                placeholder = { Text("Ask a question (sent only when you tap Ask)", style = MaterialTheme.typography.bodyMedium) },
+                placeholder = { Text(if (draftQuestion != null) "Add a question (draft will be included)" else "Ask a question", style = MaterialTheme.typography.bodyMedium) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default, keyboardType = KeyboardType.Text),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = cs.primary,
@@ -629,13 +628,16 @@ fun AiChatScreen(
                     unfocusedContainerColor = cs.surfaceContainerLow,
                 ),
             )
-            if (!sending && settings.aiAllowImages) {
-                PillButton(if (pendingImage == null) "Image" else "Img+", { imagePicker.launch("image/*") }, height = 52.dp, filled = false)
-            }
-            if (sending) {
-                PillButton("Stop", { currentJob?.cancel() }, height = 52.dp, filled = false)
-            } else {
-                PillButton("Ask", { ask() }, height = 52.dp, enabled = input.isNotBlank() || draftQuestion != null || pendingImage != null)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!sending && settings.aiAllowImages) {
+                    PillButton(if (pendingImage == null) "Image" else "Image +", { imagePicker.launch("image/*") }, height = 44.dp, filled = false)
+                }
+                Spacer(Modifier.weight(1f))
+                if (sending) {
+                    PillButton("Stop", { currentJob?.cancel() }, height = 44.dp, filled = false)
+                } else {
+                    PillButton("Ask", { ask() }, height = 44.dp, enabled = input.isNotBlank() || draftQuestion != null || pendingImage != null)
+                }
             }
         }
     }
