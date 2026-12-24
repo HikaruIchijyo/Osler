@@ -9,6 +9,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
@@ -16,7 +17,8 @@ import androidx.compose.ui.unit.dp
 internal fun SafeRichText(text: String, modifier: Modifier = Modifier) {
     // Minimal safe Markdown/HTML rendering: strip dangerous tags/links/scripts, render basic blocks.
     val cleaned = remember(text) { sanitizeRichText(text) }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    SelectionContainer {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         cleaned.forEach { block ->
             when (block.type) {
                 BlockType.HEADING -> Text(block.text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
@@ -29,6 +31,7 @@ internal fun SafeRichText(text: String, modifier: Modifier = Modifier) {
                 }
                 else -> Text(block.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
             }
+        }
         }
     }
 }

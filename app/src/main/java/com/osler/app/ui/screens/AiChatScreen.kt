@@ -8,6 +8,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -118,6 +119,7 @@ fun AiChatScreen(
     }
     var sending by remember { mutableStateOf(false) }
     var networkError by remember { mutableStateOf<String?>(null) }
+    var lastFailedQuestion by remember { mutableStateOf<String?>(null) }
     var currentJob by remember { mutableStateOf<Job?>(null) }
     val listState = rememberLazyListState()
     val cs = MaterialTheme.colorScheme
@@ -164,6 +166,7 @@ fun AiChatScreen(
         }
         input = ""
         networkError = null
+        lastFailedQuestion = null
         val history = lines.map { line -> AiClient.Turn(if (line.mine) "user" else "assistant", line.text) }
         val userLine = ChatLine(java.util.UUID.randomUUID().toString(), true, question)
         lines = lines + userLine
@@ -232,7 +235,10 @@ fun AiChatScreen(
                     chatStore.appendMessage(id, AiChatMessage(id = aiLine.id, role = "assistant", text = answer, at = aiLine.at))
                     chatStore.touchMeta(id, folder = selectedFolder, moduleTitle = moduleTitle)
                 }
-                if (reply == null) networkError = error
+                if (reply == null) {
+                    networkError = error
+                    lastFailedQuestion = question
+                }
             } catch (_: kotlinx.coroutines.CancellationException) {
                 val stopped = ChatLine(java.util.UUID.randomUUID().toString(), false, "Stopped.")
                 lines = lines + stopped
@@ -279,6 +285,15 @@ fun AiChatScreen(
                         Text(networkError.orEmpty(), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (lastFailedQuestion != null && !sending) {
+                                PillButton("Retry", {
+                                    val q = lastFailedQuestion ?: return@PillButton
+                                    input = q
+                                    lastFailedQuestion = null
+                                    networkError = null
+                                    ask()
+                                }, height = 40.dp)
+                            }
                             PillButton("App network settings", {
                                 runCatching {
                                     context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
@@ -302,8 +317,17 @@ fun AiChatScreen(
                 }
             }
             items(lines, key = { it.id }) { line ->
+                val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
                 HairlineCard {
-                    SectionLabel(if (line.mine) "You" else "Osler AI")
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { SectionLabel(if (line.mine) "You" else "Osler AI") }
+                        Text(
+                            "Copy",
+                            Modifier.clickable { clipboard.setText(androidx.compose.ui.text.AnnotatedString(line.text)) }.padding(horizontal = 8.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.primary,
+                        )
+                    }
                     SafeRichText(line.text, Modifier.padding(top = 6.dp))
                 }
             }

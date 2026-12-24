@@ -315,7 +315,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                         val docId = entry.arguments?.getString("docId")?.toIntOrNull() ?: 0
                         ReaderScreen(folder, docId, { nav.popBackStack() }) {
                             if (settings.aiConsent) {
-                                nav.navigate("aichat/$folder?docId=$docId&prefill=${java.net.URLEncoder.encode("Summarize this article and explain the key clinical points.", "UTF-8")}")
+                                nav.navigate("aichat/$folder?docId=$docId&prefill=${android.net.Uri.encode("Summarize this article and explain the key clinical points.")}")
                             }
                         }
                     }
@@ -345,7 +345,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                                 onReport = { nav.navigate(Routes.DoctordleReport) { launchSingleTop = true } },
                                 onOpenAiSettings = { nav.navigate("settings?tab=ai") },
                                 onOpenAiChat = { prefill ->
-                                    val encoded = java.net.URLEncoder.encode(prefill, "UTF-8")
+                                    val encoded = android.net.Uri.encode(prefill)
                                     nav.navigate("aichat/_?prefill=$encoded") { launchSingleTop = true }
                                 },
                             )
@@ -508,7 +508,7 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                                 }
                             },
                             onOpenQuestion = { folder, id, title -> startReview(folder, listOf(id), title) },
-                            onAskAi = { id -> if (settings.aiConsent) nav.navigate("aichat/${quiz.folder}?qid=$id&prefill=${java.net.URLEncoder.encode("Explain this question and why the correct answer is right.", "UTF-8")}") },
+                            onAskAi = { id -> if (settings.aiConsent) nav.navigate("aichat/${quiz.folder}?qid=$id&prefill=${android.net.Uri.encode("Explain this question and why the correct answer is right.")}") },
                         )
                     }
                     composable(Routes.AiHome) {

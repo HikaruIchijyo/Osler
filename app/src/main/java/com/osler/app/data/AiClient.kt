@@ -159,9 +159,9 @@ object AiClient {
             } finally {
                 conn?.disconnect()
             }
-            val retryable = r is Result.Err && r.code in setOf(CODE_OFFLINE, CODE_TIMEOUT, CODE_NETWORK)
+            val retryable = r is Result.Err && r.code in setOf(CODE_OFFLINE, CODE_TIMEOUT, CODE_NETWORK, 503, 429)
             if (!retryable || attempt == 1) return r
-            try { Thread.sleep(700) } catch (_: InterruptedException) { return r }
+            try { Thread.sleep(if (r.code == 429) 1200 else 700) } catch (_: InterruptedException) { return r }
         }
         return Result.Err("Couldn't reach Gemini. Check your connection and try again.", CODE_NETWORK)
     }
@@ -203,9 +203,9 @@ object AiClient {
             } finally {
                 conn?.disconnect()
             }
-            val retryable = r is Result.Err && r.code in setOf(CODE_OFFLINE, CODE_TIMEOUT, CODE_NETWORK)
+            val retryable = r is Result.Err && r.code in setOf(CODE_OFFLINE, CODE_TIMEOUT, CODE_NETWORK, 503, 429)
             if (!retryable || attempt == 1) return r
-            try { Thread.sleep(700) } catch (_: InterruptedException) { return r }
+            try { Thread.sleep(if (r.code == 429) 1200 else 700) } catch (_: InterruptedException) { return r }
         }
         return Result.Err("Couldn't reach Gemini. Check your connection and try again.", CODE_NETWORK)
     }

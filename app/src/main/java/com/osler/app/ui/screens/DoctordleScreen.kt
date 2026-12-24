@@ -176,7 +176,12 @@ fun DoctordleScreen(
                 val practiceFix = loaded.practiceCase != null && current.doctordlePracticeCaseId != loaded.practiceCase.caseId
                 if (dayFix || practiceFix) {
                     var next = current
-                    if (dayFix) next = next.copy(doctordleDateEpochDay = today, doctordleCaseId = loaded.dayCase.caseId)
+                    if (dayFix) next = next.copy(
+                        doctordleDateEpochDay = today,
+                        doctordleCaseId = loaded.dayCase.caseId,
+                        doctordleGuessesJson = "[]",
+                        doctordleSolved = false,
+                    )
                     if (practiceFix) next = next.copy(
                         doctordlePracticeCaseId = loaded.practiceCase!!.caseId,
                         doctordlePracticeGuessesJson = "[]",
