@@ -140,41 +140,56 @@ fun SearchScreen(
             withContext(Dispatchers.IO) {
                 val seen = HashSet<String>()
                 // Unified offline index (fast, ranked, code-only; includes specialty/tag prior).
+                var indexedOk = false
                 runCatching {
-                    withTimeout(10_000L) {
-                        com.osler.app.data.ModuleSearchIndexer.ensureIndexed(context)
+                    withTimeout(12_000L) {
                         val db = com.osler.app.data.OslerDb(context)
-                        val indexed = db.searchModuleContent(q, limit = 80)
                         val titleByFolder = rows.associate { it.pack.folderName to it.pack.title }
-                        for (h in indexed) {
-                            currentCoroutineContext().ensureActive()
-                            if (h.packFolder !in titleByFolder) continue
-                            val kind = when (h.kind) {
-                                "drug" -> Hit.Kind.Drug
-                                "library" -> Hit.Kind.Article
-                                "flashcard" -> Hit.Kind.Flashcard
-                                "question" -> Hit.Kind.Question
-                                else -> continue
+                        fun addIndexed(indexed: List<com.osler.app.data.OslerDb.ModuleSearchHit>) {
+                            for (h in indexed) {
+                                if (h.packFolder !in titleByFolder) continue
+                                val kind = when (h.kind) {
+                                    "drug" -> Hit.Kind.Drug
+                                    "library" -> Hit.Kind.Article
+                                    "flashcard" -> Hit.Kind.Flashcard
+                                    "question" -> Hit.Kind.Question
+                                    else -> continue
+                                }
+                                val key = "${h.packFolder}|${kind.name.lowercase()}|${h.itemId}"
+                                if (!seen.add(key)) continue
+                                out += Hit(
+                                    folder = h.packFolder,
+                                    packTitle = titleByFolder[h.packFolder] ?: h.packFolder,
+                                    id = h.itemId,
+                                    title = h.title.ifBlank { "Result ${h.itemId}" },
+                                    snippet = h.snippet,
+                                    kind = kind,
+                                )
                             }
-                            val key = "${h.packFolder}|${kind.name.lowercase()}|${h.itemId}"
-                            if (!seen.add(key)) continue
-                            out += Hit(
-                                folder = h.packFolder,
-                                packTitle = titleByFolder[h.packFolder] ?: h.packFolder,
-                                id = h.itemId,
-                                title = h.title.ifBlank { "Result ${h.itemId}" },
-                                snippet = h.snippet,
-                                kind = kind,
-                            )
                         }
-                        withContext(Dispatchers.Main) { results = out.toList() }
+                        // Fast path: query existing index first.
+                        addIndexed(db.searchModuleContent(q, limit = 80))
+                        if (out.isNotEmpty()) {
+                            indexedOk = true
+                            withContext(Dispatchers.Main) { results = out.toList() }
+                        } else {
+                            // Build missing indexes only when fast path found nothing.
+                            com.osler.app.data.ModuleSearchIndexer.ensureIndexed(context)
+                            addIndexed(db.searchModuleContent(q, limit = 80))
+                            indexedOk = true
+                            if (out.isNotEmpty()) withContext(Dispatchers.Main) { results = out.toList() }
+                        }
                     }
                 }.onFailure { t ->
                     if (t !is CancellationException) AppLog.w("Search", "Unified index search failed", t.message.orEmpty(), t)
                     else if (!currentCoroutineContext().isActive) throw t
                 }
 
-                for (row in rows) {
+                // Skip expensive per-pack deep scan when index already answered; it makes search feel stuck.
+                val needFallback = !indexedOk || out.size < 8
+                val fallbackDeadline = SystemClock.elapsedRealtime() + 8_000L
+                if (needFallback) for (row in rows) {
+                    if (SystemClock.elapsedRealtime() > fallbackDeadline || out.size >= 40) break
                     currentCoroutineContext().ensureActive()
                     val packHits: List<Hit> = try {
                         withTimeout(PACK_TIMEOUT_MS) {
