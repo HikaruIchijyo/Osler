@@ -513,8 +513,10 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onBack = { nav.popBackStack() },
                             onFinish = {
                                 when {
-                                    // QOTD: return to the origin screen; the quiz already shows the answered question.
-                                    quiz.qotd -> nav.popBackStack()
+                                    quiz.qotd -> nav.navigate(Routes.QotdReport) {
+                                        popUpTo(Routes.Quiz) { inclusive = true }
+                                        launchSingleTop = true
+                                    }
                                     quiz.questions.size <= 1 ->
                                         nav.popBackStack(Routes.Quiz, inclusive = true)
                                     else ->

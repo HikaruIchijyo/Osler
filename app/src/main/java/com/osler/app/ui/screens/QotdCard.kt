@@ -232,15 +232,8 @@ fun QotdCard(
             }
             // When auto-starting (QOTD screen), skip the intermediate details card.
             if (autoStart) {
-                HairlineCard {
-                    Text("Question of the Day", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                    Text(
-                        "Opening today’s question…",
-                        Modifier.padding(top = 2.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                // Keep this visually quiet while navigation swaps to the quiz screen.
+                Spacer(Modifier.fillMaxWidth().height(1.dp))
                 return
             }
             HairlineCard(onClick = start) {

@@ -72,6 +72,18 @@ fun QotdScreen(onBack: () -> Unit, onStart: (QotdLaunch) -> Unit, onReport: () -
     }
     val loading = resolving || (answeredToday && done == null)
 
+    // Auto-start path: keep UI minimal to avoid a visible "extra screen" blink.
+    if (autoStart && !answeredToday) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
+        }
+        // Still mount QotdCard so it can resolve and auto-start.
+        Box(Modifier.size(0.dp)) {
+            QotdCard(onStart = onStart, onReport = onReport, autoStart = true)
+        }
+        return
+    }
+
     Column(Modifier.fillMaxSize()) {
         BackBar("Question of the day", onBack)
         SelectionContainer {

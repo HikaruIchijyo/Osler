@@ -142,7 +142,7 @@ fun SearchScreen(
                 // Unified offline index (fast, ranked, code-only; includes specialty/tag prior).
                 var indexedOk = false
                 runCatching {
-                    withTimeout(12_000L) {
+                    withTimeout(10_000L) {
                         val db = com.osler.app.data.OslerDb(context)
                         val titleByFolder = rows.associate { it.pack.folderName to it.pack.title }
                         fun addIndexed(indexed: List<com.osler.app.data.OslerDb.ModuleSearchHit>) {
@@ -166,29 +166,33 @@ fun SearchScreen(
                                 )
                             }
                         }
-                        // Ensure installed packs are indexed (cheap no-op when markers match).
-                        runCatching { com.osler.app.data.ModuleSearchIndexer.ensureIndexed(context) }
-                            .onFailure { t -> if (t !is CancellationException) AppLog.w("Search", "Index ensure failed", t.message.orEmpty(), t) }
+                        // Fast path: query existing index first (no rebuild on every keystroke).
                         addIndexed(db.searchModuleContent(q, limit = 80))
-                        indexedOk = true
-                        if (out.isNotEmpty()) withContext(Dispatchers.Main) { results = out.toList() }
+                        if (out.isNotEmpty()) {
+                            indexedOk = true
+                            withContext(Dispatchers.Main) { results = out.toList() }
+                        } else {
+                            // Only build missing indexes when the fast path found nothing.
+                            com.osler.app.data.ModuleSearchIndexer.ensureIndexed(context)
+                            addIndexed(db.searchModuleContent(q, limit = 80))
+                            indexedOk = true
+                            if (out.isNotEmpty()) withContext(Dispatchers.Main) { results = out.toList() }
+                        }
                     }
                 }.onFailure { t ->
                     if (t !is CancellationException) AppLog.w("Search", "Unified index search failed", t.message.orEmpty(), t)
                     else if (!currentCoroutineContext().isActive) throw t
                 }
 
-                // Deep fallback: fills gaps (e.g. non-indexed library/drug content) but is bounded.
-                // Always run a limited pass so qbank-only index results don't hide drugs/articles.
+                // Bounded deep fallback only for missing kinds / empty index results.
                 val kindsCovered = out.map { it.kind }.toSet()
-                val needsMoreKinds = Hit.Kind.entries.any { k -> k !in kindsCovered }
-                val needFallback = !indexedOk || out.size < 8 || needsMoreKinds
-                val fallbackDeadline = SystemClock.elapsedRealtime() + if (out.isEmpty()) 10_000L else 4_000L
-                val maxFallbackHits = if (out.isEmpty()) 40 else 20
+                val hasDrugOrLibrary = rows.any { it.kind == PackKind.Library }
+                val missingLibraryKind = hasDrugOrLibrary && Hit.Kind.Drug !in kindsCovered && Hit.Kind.Article !in kindsCovered
+                val needFallback = !indexedOk || out.isEmpty() || missingLibraryKind
+                val fallbackDeadline = SystemClock.elapsedRealtime() + if (out.isEmpty()) 8_000L else 2_500L
                 if (needFallback) for (row in rows) {
                     if (SystemClock.elapsedRealtime() > fallbackDeadline || out.size >= 60) break
                     currentCoroutineContext().ensureActive()
-                    // Skip deep scan for a pack kind we already have enough of (keeps search responsive).
                     val rowKind = when {
                         row.kind == PackKind.QBank -> Hit.Kind.Question
                         row.kind == PackKind.Flashcards -> Hit.Kind.Flashcard
@@ -196,8 +200,9 @@ fun SearchScreen(
                         row.kind == PackKind.Library -> Hit.Kind.Article
                         else -> null
                     }
+                    // Don't rescan kinds we already have enough of.
                     val kindCount = if (rowKind == null) 0 else out.count { it.kind == rowKind }
-                    if (rowKind != null && rowKind in kindsCovered && kindCount >= 5 && out.size >= maxFallbackHits) continue
+                    if (rowKind != null && rowKind in kindsCovered && kindCount >= 5) continue
                     val packHits: List<Hit> = try {
                         withTimeout(PACK_TIMEOUT_MS) {
                             when {
