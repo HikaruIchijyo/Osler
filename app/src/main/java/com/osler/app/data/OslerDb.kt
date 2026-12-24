@@ -185,11 +185,11 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
         db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='module_search_fts' LIMIT 1", null).use { it.moveToFirst() }
     }.getOrDefault(false)
 
-    private fun ftsMatchQuery(tokens: List<String>): String {
+        private fun ftsMatchQuery(tokens: List<String>): String {
         // Prefix tokens for instant-feel search; quote each token to avoid FTS syntax errors.
         return tokens.mapNotNull { t ->
-            val clean = t.replace(""", "").replace("'", "").trim()
-            if (clean.length < 2) null else ""$clean"*"
+            val clean = t.replace("\"", "").replace("'", "").trim()
+            if (clean.length < 2) null else "\"$clean\"*"
         }.joinToString(" AND ")
     }
 
