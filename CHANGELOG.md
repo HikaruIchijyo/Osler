@@ -3,8 +3,8 @@
 ## [Unreleased — dev]
 
 ### Fixed
-- **AI request hardening.** Gemini API key is sent only via `x-goog-api-key` header (no key query parameter in URL). AI chat cancel no longer appends a stale "Stopped." message from a superseded request.
-- **Doctordle state safety.** Daily/practice guess, reveal, and completion writes now apply against the latest settings snapshot to avoid stale overwrites. Doctordle AI-explain quota cooldown aligned with chat cooldown (60s).
+- **Search.** Search no longer hangs on loading: unified index/DB lookup is time-bounded and search state is cleared reliably. Recent-search taps place the cursor at the end of the query.
+- **QOTD done view.** Completed QOTD shows a read-only question/result view (correct/your answer labels and explanation) instead of a confusing mixed screen.
 
 ## [1.4.4] — 2026-12-20
 

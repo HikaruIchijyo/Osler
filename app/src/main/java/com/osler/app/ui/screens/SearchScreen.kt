@@ -28,6 +28,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.osler.app.data.AppLog
@@ -97,7 +99,7 @@ fun SearchScreen(
     val historyStore = remember(context) { SearchHistoryStore(context) }
     val focusRequester = remember { FocusRequester() }
 
-    var query by rememberSaveable { mutableStateOf(initialQuery) }
+    var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(initialQuery, TextRange(initialQuery.length))) }
     var rows by remember { mutableStateOf<List<CatalogRow>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
     var results by remember { mutableStateOf<List<Hit>>(emptyList()) }
@@ -119,8 +121,8 @@ fun SearchScreen(
             .onFailure { AppLog.e("Search", "Catalog load failed", it.message.orEmpty(), it) }
     }
 
-    LaunchedEffect(query, rows) {
-        val q = query.trim()
+    LaunchedEffect(query.text, rows) {
+        val q = query.text.trim()
         if (q.length < 2) {
             results = emptyList()
             ranFor = ""
@@ -136,36 +138,41 @@ fun SearchScreen(
         var failed = 0
         try {
             withContext(Dispatchers.IO) {
-                // Unified offline index (fast, ranked, code-only; includes specialty/tag prior).
-                runCatching { com.osler.app.data.ModuleSearchIndexer.ensureIndexed(context) }
                 val seen = HashSet<String>()
+                // Unified offline index (fast, ranked, code-only; includes specialty/tag prior).
                 runCatching {
-                    val db = com.osler.app.data.OslerDb(context)
-                    val indexed = db.searchModuleContent(q, limit = 80)
-                    val titleByFolder = rows.associate { it.pack.folderName to it.pack.title }
-                    for (h in indexed) {
-                        currentCoroutineContext().ensureActive()
-                        if (h.packFolder !in titleByFolder) continue
-                        val kind = when (h.kind) {
-                            "drug" -> Hit.Kind.Drug
-                            "library" -> Hit.Kind.Article
-                            "flashcard" -> Hit.Kind.Flashcard
-                            "question" -> Hit.Kind.Question
-                            else -> continue
+                    withTimeout(10_000L) {
+                        com.osler.app.data.ModuleSearchIndexer.ensureIndexed(context)
+                        val db = com.osler.app.data.OslerDb(context)
+                        val indexed = db.searchModuleContent(q, limit = 80)
+                        val titleByFolder = rows.associate { it.pack.folderName to it.pack.title }
+                        for (h in indexed) {
+                            currentCoroutineContext().ensureActive()
+                            if (h.packFolder !in titleByFolder) continue
+                            val kind = when (h.kind) {
+                                "drug" -> Hit.Kind.Drug
+                                "library" -> Hit.Kind.Article
+                                "flashcard" -> Hit.Kind.Flashcard
+                                "question" -> Hit.Kind.Question
+                                else -> continue
+                            }
+                            val key = "${h.packFolder}|${kind.name.lowercase()}|${h.itemId}"
+                            if (!seen.add(key)) continue
+                            out += Hit(
+                                folder = h.packFolder,
+                                packTitle = titleByFolder[h.packFolder] ?: h.packFolder,
+                                id = h.itemId,
+                                title = h.title.ifBlank { "Result ${h.itemId}" },
+                                snippet = h.snippet,
+                                kind = kind,
+                            )
                         }
-                        val key = "${h.packFolder}|${kind.name.lowercase()}|${h.itemId}"
-                        if (!seen.add(key)) continue
-                        out += Hit(
-                            folder = h.packFolder,
-                            packTitle = titleByFolder[h.packFolder] ?: h.packFolder,
-                            id = h.itemId,
-                            title = h.title.ifBlank { "Result ${h.itemId}" },
-                            snippet = h.snippet,
-                            kind = kind,
-                        )
+                        withContext(Dispatchers.Main) { results = out.toList() }
                     }
-                    withContext(Dispatchers.Main) { results = out.toList() }
-                }.onFailure { AppLog.w("Search", "Unified index search failed", it.message.orEmpty(), it) }
+                }.onFailure { t ->
+                    if (t !is CancellationException) AppLog.w("Search", "Unified index search failed", t.message.orEmpty(), t)
+                    else if (!currentCoroutineContext().isActive) throw t
+                }
 
                 for (row in rows) {
                     currentCoroutineContext().ensureActive()
@@ -230,7 +237,7 @@ fun SearchScreen(
             toast.show("Search failed")
             ranFor = q
         } finally {
-            if (currentCoroutineContext().isActive) searching = false
+            if (query.text.trim() == q) searching = false
         }
     }
 
@@ -282,7 +289,7 @@ fun SearchScreen(
                         IconChip(icon, tone, size = 40.dp, radius = 13.dp)
                         Column(Modifier.padding(start = 12.dp)) {
                             Text("${fullGroup.value.size} results", style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
-                            Text("Matches for \"$query\"", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                            Text("Matches for \"${query.text}\"", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                         }
                     }
                 }
@@ -316,14 +323,14 @@ fun SearchScreen(
                 placeholder = { Text("Questions, articles, drugs, cards", style = MaterialTheme.typography.bodyMedium) },
                 leadingIcon = { Icon(Icons.Rounded.Search, null, tint = cs.onSurfaceVariant) },
                 trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = "" }, modifier = Modifier.size(44.dp)) {
+                    if (query.text.isNotEmpty()) {
+                        IconButton(onClick = { query = TextFieldValue("") }, modifier = Modifier.size(44.dp)) {
                             Icon(Icons.Rounded.Close, "Clear search", tint = cs.onSurfaceVariant)
                         }
                     }
                 },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { ranFor = query.trim() }),
+                keyboardActions = KeyboardActions(onSearch = { ranFor = query.text.trim() }),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = cs.primary,
                     unfocusedBorderColor = cs.outlineVariant,
@@ -368,7 +375,7 @@ fun SearchScreen(
                         SourceGroupCard(
                             folder = folder,
                             hits = hits,
-                            query = ranFor.ifBlank { query.trim() },
+                            query = ranFor.ifBlank { query.text.trim() },
                             expanded = isExpanded,
                             showAll = folder in showAll,
                             onToggle = { expandedRaw = (if (isExpanded) expanded - folder else expanded + folder).joinToString("|") },
@@ -382,11 +389,11 @@ fun SearchScreen(
                 if (searching) item(key = "refreshing") { LoadingCard("Refreshing…") }
             }
 
-            query.trim().length < 2 -> {
+            query.text.trim().length < 2 -> {
                 item(key = "empty-state") {
                     EmptyQueryState(
                         history = history,
-                        onRun = { query = it },
+                        onRun = { query = TextFieldValue(it, TextRange(it.length)) },
                         onRemove = { historyStore.remove(it); historyVersion++ },
                         onClear = { historyStore.clear(); historyVersion++ },
                         onScope = { label -> scope = when (label) { "Articles" -> Scope.Articles.name; "Drugs" -> Scope.Drugs.name; "Questions" -> Scope.Questions.name; "Flashcards" -> Scope.Questions.name; else -> Scope.All.name } },
@@ -546,7 +553,7 @@ private fun HitRow(hit: Hit, query: String, onClick: () -> Unit, key: String) {
 }
 
 private fun highlight(text: String, query: String, bg: androidx.compose.ui.graphics.Color): AnnotatedString {
-    val q = query.trim()
+    val q = query.text.trim()
     if (q.length < 2) return AnnotatedString(text)
     return buildAnnotatedString {
         append(text)

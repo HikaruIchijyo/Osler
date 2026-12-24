@@ -137,13 +137,19 @@ private fun QotdDoneCard(done: QotdDoneState?, onReport: () -> Unit) {
             val isChosen = index == done.chosen
             val bg = when {
                 isCorrect -> cs.primary.copy(alpha = 0.12f)
-                isChosen -> rose.copy(alpha = 0.10f)
+                isChosen && !isCorrect -> rose.copy(alpha = 0.10f)
                 else -> cs.surfaceContainerLow
             }
             val border = when {
                 isCorrect -> cs.primary.copy(alpha = 0.45f)
-                isChosen -> rose.copy(alpha = 0.45f)
+                isChosen && !isCorrect -> rose.copy(alpha = 0.45f)
                 else -> cs.outlineVariant
+            }
+            val label = when {
+                isCorrect && isChosen -> "Correct answer · Your answer"
+                isCorrect -> "Correct answer"
+                isChosen -> "Your answer"
+                else -> null
             }
             Surface(
                 color = bg,
@@ -151,23 +157,33 @@ private fun QotdDoneCard(done: QotdDoneState?, onReport: () -> Unit) {
                 border = androidx.compose.foundation.BorderStroke(1.dp, border),
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             ) {
-                Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.Top) {
-                    Text(
-                        "${('A' + index)}.",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = when {
-                            isCorrect -> cs.primary
-                            isChosen -> rose
-                            else -> cs.onSurfaceVariant
-                        },
-                        modifier = Modifier.width(28.dp),
-                    )
-                    OslerSelectableText(
-                        option,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    if (label != null) {
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isCorrect) cs.primary else rose,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                    }
+                    Row(verticalAlignment = Alignment.Top) {
+                        Text(
+                            "${('A' + index)}.",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = when {
+                                isCorrect -> cs.primary
+                                isChosen -> rose
+                                else -> cs.onSurfaceVariant
+                            },
+                            modifier = Modifier.width(28.dp),
+                        )
+                        OslerSelectableText(
+                            option,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         }
