@@ -2,10 +2,12 @@
 
 ## [Unreleased — dev]
 
+### Added
+- **AI chat upgrades.** Suggestion chips, local source label on grounded AI replies, optional image attachment (sent only on Ask), and concise-answer mode.
+- **AI settings.** New chat-feature toggles (suggestions, local sources, image attachments, concise answers) in AI settings.
+
 ### Fixed
-- **Deeper refactor/hardening.** Added atomic `SettingsStore.update {}` read-modify-write API and migrated settings writes (Doctordle, QOTD, exam plan, app/update flows) to it to prevent stale overwrites.
-- **AI dedup.** Centralized Gemini key-fallback/cooldown handling in `AiClient.generateWithFallback(...)` and reused it in AI chat and Doctordle explain.
-- **Text selection.** Common screens and QOTD content allow long-press text selection/copy (shared scaffolds); search full-source detail view also selectable.
+- **AI settings navigation.** Opening AI settings directly from AI chat now returns to chat on back instead of landing on the main Settings page.
 
 ## [1.4.4] — 2026-12-20
 

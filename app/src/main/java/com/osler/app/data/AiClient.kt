@@ -64,6 +64,7 @@ object AiClient {
     }
 
     data class Turn(val role: String, val text: String)
+    data class InlineImage(val mimeType: String, val base64Data: String)
 
     fun isValidModel(model: String): Boolean = MODEL_ID.matches(model)
 
@@ -79,6 +80,7 @@ object AiClient {
         history: List<Turn>,
         question: String,
         persona: String? = null,
+        images: List<InlineImage> = emptyList(),
         isExhausted: (String) -> Boolean,
         markExhausted: (String, Long) -> Unit,
         clearExhausted: (String) -> Unit,
@@ -92,7 +94,7 @@ object AiClient {
         }
         var lastErr: Result.Err? = null
         for ((kid, key) in usable) {
-            when (val result = generate(key, model, context, history, question, persona)) {
+            when (val result = generate(key, model, context, history, question, persona, images)) {
                 is Result.Ok -> {
                     clearExhausted(kid)
                     return result
@@ -226,13 +228,14 @@ object AiClient {
         history: List<Turn>,
         question: String,
         persona: String? = null,
+        images: List<InlineImage> = emptyList(),
     ): Result<String> {
         if (!isValidModel(model)) return Result.Err("That AI model isn't available.")
         val q = AiContext.clip(question, AiContext.MAX_QUESTION_CHARS)
         if (q.isBlank()) return Result.Err("Type a question first.")
         if (apiKey.isBlank()) return Result.Err("Add your Gemini API key in Settings › AI first.")
 
-        val payload = buildPayload(context, q, history, persona)
+        val payload = buildPayload(context, q, history, persona, images)
         val url = String.format(Locale.ROOT, GENERATE_ENDPOINT, model)
         repeat(2) { attempt ->
             var conn: HttpURLConnection? = null
@@ -334,7 +337,7 @@ object AiClient {
         return String(out.toByteArray(), StandardCharsets.UTF_8)
     }
 
-    private fun buildPayload(context: String, question: String, history: List<Turn>, persona: String?): String {
+    private fun buildPayload(context: String, question: String, history: List<Turn>, persona: String?, images: List<InlineImage> = emptyList()): String {
         val contents = JSONArray()
         val trimmed = history.takeLast(MAX_HISTORY_TURNS).dropWhile { it.role == "assistant" }.toMutableList()
         if (trimmed.lastOrNull()?.role == "user") trimmed.removeAt(trimmed.lastIndex)
@@ -355,11 +358,17 @@ object AiClient {
                     .put("parts", JSONArray().put(JSONObject().put("text", turn.text))),
             )
         }
-        contents.put(
-            JSONObject()
-                .put("role", "user")
-                .put("parts", JSONArray().put(JSONObject().put("text", "<<<QUESTION>>>\n$question\n<<<END>>>"))),
-        )
+        val userParts = JSONArray().put(JSONObject().put("text", "<<<QUESTION>>>\n$question\n<<<END>>>"))
+        images.take(2).forEach { img ->
+            val mime = img.mimeType.takeIf { it.startsWith("image/") } ?: "image/jpeg"
+            userParts.put(
+                JSONObject().put(
+                    "inline_data",
+                    JSONObject().put("mime_type", mime).put("data", img.base64Data),
+                )
+            )
+        }
+        contents.put(JSONObject().put("role", "user").put("parts", userParts))
         return JSONObject()
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt(context, persona)))))
             .put("contents", contents)

@@ -762,6 +762,20 @@ fun SettingsScreen(
                     }
 
                     HairlineCard {
+                        SectionLabel("Chat features")
+                        SwitchRow("Suggestion chips", s.aiSuggestions) { onChange(s.copy(aiSuggestions = it)) }
+                        SwitchRow("Show local sources", s.aiShowSources) { onChange(s.copy(aiShowSources = it)) }
+                        SwitchRow("Allow image attachments", s.aiAllowImages) { onChange(s.copy(aiAllowImages = it)) }
+                        SwitchRow("Prefer concise answers", s.aiConcise) { onChange(s.copy(aiConcise = it)) }
+                        Text(
+                            "Images are sent to Gemini only when you tap Ask. Local sources are opened inside Osler.",
+                            Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    HairlineCard {
                         SectionLabel("Instructions / prompts")
                         Text(
                             "Tap a prompt to view, edit, or select it. The built-in safety rules always apply.",
@@ -1161,13 +1175,16 @@ fun SettingsScreen(
         },
     )
     val current = cats.firstOrNull { it.title == page }
-    BackHandler(enabled = current != null) { page = null }
+    val openedDirect = !initialCategory.isNullOrBlank()
+    BackHandler(enabled = current != null) {
+        if (openedDirect && page == initialCategory && onBack != null) onBack() else page = null
+    }
     val body: LazyListScope.() -> Unit = {
         cats.forEach { c -> item { NavRow(c.icon, c.tone, c.title, c.summary, { page = c.title }) } }
     }
     if (current != null) {
         Column(Modifier.fillMaxSize()) {
-            BackBar(current.title, { page = null })
+            BackBar(current.title, { if (openedDirect && page == initialCategory && onBack != null) onBack() else page = null })
             LazyColumn(
                 Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = LocalDockInset.current + 24.dp),

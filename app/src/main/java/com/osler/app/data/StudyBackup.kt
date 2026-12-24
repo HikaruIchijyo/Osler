@@ -103,6 +103,10 @@ object StudyBackup {
             put("aiModel", settings.aiModel.take(120))
             put("aiPromptsJson", settings.aiPromptsJson.take(MAX_AI_PROMPTS))
             put("aiActivePromptId", settings.aiActivePromptId.take(64))
+            put("aiShowSources", settings.aiShowSources)
+            put("aiSuggestions", settings.aiSuggestions)
+            put("aiAllowImages", settings.aiAllowImages)
+            put("aiConcise", settings.aiConcise)
             // debugLogging is intentionally device-local: a shared backup must not re-enable
             // verbose logcat output on another phone.
         })
@@ -252,6 +256,10 @@ object StudyBackup {
                 clean.takeIf { it.isNotEmpty() }?.let { JSONArray(it).toString() } ?: current.aiPromptsJson
             }.getOrDefault(current.aiPromptsJson),
             aiActivePromptId = s.optString("aiActivePromptId", "default").take(64).ifBlank { "default" },
+            aiShowSources = s.optBoolean("aiShowSources", current.aiShowSources),
+            aiSuggestions = s.optBoolean("aiSuggestions", current.aiSuggestions),
+            aiAllowImages = s.optBoolean("aiAllowImages", current.aiAllowImages),
+            aiConcise = s.optBoolean("aiConcise", current.aiConcise),
         )
     }
 

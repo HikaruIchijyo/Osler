@@ -23,6 +23,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.osler.app.data.*
 import com.osler.app.ui.components.*
@@ -33,6 +35,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import android.util.Base64
 
 private data class ChatLine(val id: String, val mine: Boolean, val text: String, val at: Long = System.currentTimeMillis())
 
@@ -96,6 +99,21 @@ fun AiChatScreen(
 
     var input by remember { mutableStateOf("") }
     var draftQuestion by remember(prefill, qid, docId, moduleTitle) { mutableStateOf<String?>(null) }
+    var pendingImage by remember { mutableStateOf<AiClient.InlineImage?>(null) }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching null
+                    val capped = if (bytes.size > 1_200_000) bytes.copyOf(1_200_000) else bytes
+                    val mime = context.contentResolver.getType(uri)?.takeIf { it.startsWith("image/") } ?: "image/jpeg"
+                    AiClient.InlineImage(mime, Base64.encodeToString(capped, Base64.NO_WRAP))
+                }.getOrNull()
+            }
+            if (loaded != null) pendingImage = loaded else networkError = "Could not load image."
+        }
+    }
     LaunchedEffect(prefill, qid, docId, moduleTitle, loaded) {
         if (!loaded) return@LaunchedEffect
         if (lines.isNotEmpty()) { draftQuestion = null; return@LaunchedEffect }
@@ -160,6 +178,7 @@ fun AiChatScreen(
     fun ask() {
         val question = input.trim().ifBlank { draftQuestion?.trim().orEmpty() }
         if (question.isBlank() || sending || !settings.aiConsent || !keyStore.hasKey()) return
+        val imageToSend = pendingImage
         val preflight = preflightNetwork()
         if (preflight != null) {
             networkError = preflight
@@ -168,6 +187,7 @@ fun AiChatScreen(
         val isRetry = question == lastFailedQuestion
         input = ""
         draftQuestion = null
+        pendingImage = null
         networkError = null
         lastFailedQuestion = null
         val baseLines = if (isRetry && lines.lastOrNull()?.mine == false) lines.dropLast(1) else lines
@@ -188,7 +208,7 @@ fun AiChatScreen(
                 val (allKeys, hasSaved) = withContext(Dispatchers.IO) {
                     keyStore.loadKeys() to keyStore.hasKey()
                 }
-                val promptText = AiPrompts.activeText(settings)
+                val promptText = AiPrompts.activeText(settings) + if (settings.aiConcise) "\n\n- Keep the answer concise." else ""
                 var model = if (AiClient.isValidModel(settings.aiModel)) settings.aiModel else AiClient.DEFAULT_MODEL
                 // Auto economical selection: when default/blank/invalid, prefer cheap capable flash-lite/flash.
                 if (settings.aiModel.isBlank() || settings.aiModel == AiClient.DEFAULT_MODEL || !AiClient.isValidModel(settings.aiModel)) {
@@ -208,6 +228,7 @@ fun AiChatScreen(
                         history = history,
                         question = question,
                         persona = promptText,
+                        images = listOfNotNull(imageToSend),
                         isExhausted = { keyStore.isExhausted(it) },
                         markExhausted = { id, until -> keyStore.markExhausted(id, until) },
                         clearExhausted = { keyStore.clearExhausted(it) },
@@ -308,6 +329,40 @@ fun AiChatScreen(
                     }
                 }
             }
+            if (lines.isEmpty() && !sending && settings.aiSuggestions) {
+                item(key = "suggestions") {
+                    HairlineCard {
+                        SectionLabel("Suggestions")
+                        val suggestions = buildList {
+                            if (moduleTitle.isNotBlank()) {
+                                add("Summarize this module")
+                                add("Give key points")
+                                add("Quiz me on this topic")
+                                add("Find related topics")
+                            } else {
+                                add("Explain a concept")
+                                add("Give key points")
+                                add("Quiz me")
+                            }
+                        }
+                        Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            suggestions.forEach { sText ->
+                                PillButton(sText, { input = sText }, height = 40.dp, filled = false)
+                            }
+                        }
+                    }
+                }
+            }
+            if (pendingImage != null) {
+                item(key = "image") {
+                    HairlineCard {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Image attached (sent with next Ask)", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                            Text("Remove", Modifier.clickable { pendingImage = null }.padding(8.dp), style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                        }
+                    }
+                }
+            }
             items(lines, key = { it.id }) { line ->
                 val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
                 HairlineCard {
@@ -321,6 +376,14 @@ fun AiChatScreen(
                         )
                     }
                     SafeRichText(line.text, Modifier.padding(top = 6.dp))
+                    if (!line.mine && settings.aiShowSources && moduleTitle.isNotBlank()) {
+                        Text(
+                            "Source: $moduleTitle (local context)",
+                            Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
                 }
             }
             if (sending) {
@@ -354,6 +417,9 @@ fun AiChatScreen(
                     unfocusedContainerColor = cs.surfaceContainerLow,
                 ),
             )
+            if (!sending && settings.aiAllowImages) {
+                PillButton(if (pendingImage == null) "Image" else "Img+", { imagePicker.launch("image/*") }, height = 52.dp, filled = false)
+            }
             if (sending) {
                 PillButton("Stop", { currentJob?.cancel() }, height = 52.dp, filled = false)
             } else {

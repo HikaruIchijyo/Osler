@@ -78,6 +78,10 @@ class SettingsStore(context: Context) {
         val aiSystemPrompt = stringPreferencesKey("ai_system_prompt")
         val aiPromptsJson = stringPreferencesKey("ai_prompts_json")
         val aiActivePromptId = stringPreferencesKey("ai_active_prompt_id")
+        val aiShowSources = booleanPreferencesKey("ai_show_sources")
+        val aiSuggestions = booleanPreferencesKey("ai_suggestions")
+        val aiAllowImages = booleanPreferencesKey("ai_allow_images")
+        val aiConcise = booleanPreferencesKey("ai_concise")
     }
 
     val settings: Flow<AppSettings> = app.settingsDataStore.data
@@ -136,6 +140,10 @@ class SettingsStore(context: Context) {
                 aiSystemPrompt = p[Keys.aiSystemPrompt] ?: "",
                 aiPromptsJson = p[Keys.aiPromptsJson] ?: "[]",
                 aiActivePromptId = p[Keys.aiActivePromptId] ?: "default",
+                aiShowSources = p[Keys.aiShowSources] ?: true,
+                aiSuggestions = p[Keys.aiSuggestions] ?: true,
+                aiAllowImages = p[Keys.aiAllowImages] ?: false,
+                aiConcise = p[Keys.aiConcise] ?: false,
             )
         }
 
@@ -201,6 +209,10 @@ class SettingsStore(context: Context) {
             p[Keys.aiSystemPrompt] = settings.aiSystemPrompt
             p[Keys.aiPromptsJson] = settings.aiPromptsJson
             p[Keys.aiActivePromptId] = settings.aiActivePromptId
+            p[Keys.aiShowSources] = settings.aiShowSources
+            p[Keys.aiSuggestions] = settings.aiSuggestions
+            p[Keys.aiAllowImages] = settings.aiAllowImages
+            p[Keys.aiConcise] = settings.aiConcise
         }
     }
 }

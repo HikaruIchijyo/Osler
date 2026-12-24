@@ -102,6 +102,14 @@ data class AppSettings(
     val aiPromptsJson: String = "[]",
     /** Active prompt id from [aiPromptsJson]. */
     val aiActivePromptId: String = "default",
+    /** Show local source/citation chips under AI answers when available. */
+    val aiShowSources: Boolean = true,
+    /** Show suggestion/mode chips in AI chat. */
+    val aiSuggestions: Boolean = true,
+    /** Allow attaching images to AI chat (sent only when you tap Ask). */
+    val aiAllowImages: Boolean = false,
+    /** Prefer concise answers. */
+    val aiConcise: Boolean = false,
     /** Home section order/visibility JSON (versioned). Empty = default layout. */
     val homeLayoutJson: String = "",
 )
