@@ -33,6 +33,7 @@ private sealed class QotdUiState {
 
 private object QotdCardCache {
     var epochDay: Long = Long.MIN_VALUE
+    var key: String = ""
     var state: QotdUiState? = null
 }
 
@@ -52,7 +53,8 @@ fun QotdCard(
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableIntStateOf(0) }
     val today = StudyInsights.todayEpochDay()
-    val cached = QotdCardCache.state?.takeIf { QotdCardCache.epochDay == today }
+    val cacheKey = listOf(settings.qotdEnabled, settings.qotdPack, settings.qotdQuestionId, settings.examBankFolders, settings.qotdSeenResetEpochDay).joinToString("|")
+    val cached = QotdCardCache.state?.takeIf { QotdCardCache.epochDay == today && QotdCardCache.key == cacheKey }
 
     val state by produceState<QotdUiState>(
         initialValue = cached ?: QotdUiState.Loading,
@@ -115,6 +117,7 @@ fun QotdCard(
             }
         )
         QotdCardCache.epochDay = today
+        QotdCardCache.key = cacheKey
         QotdCardCache.state = resolved
         value = resolved
     }

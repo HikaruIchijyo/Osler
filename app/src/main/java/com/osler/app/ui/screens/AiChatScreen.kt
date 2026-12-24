@@ -164,19 +164,22 @@ fun AiChatScreen(
             networkError = preflight
             return
         }
+        val isRetry = question == lastFailedQuestion
         input = ""
         networkError = null
         lastFailedQuestion = null
-        val history = lines.map { line -> AiClient.Turn(if (line.mine) "user" else "assistant", line.text) }
-        val userLine = ChatLine(java.util.UUID.randomUUID().toString(), true, question)
-        lines = lines + userLine
+        val baseLines = if (isRetry && lines.lastOrNull()?.mine == false) lines.dropLast(1) else lines
+        val history = baseLines.map { line -> AiClient.Turn(if (line.mine) "user" else "assistant", line.text) }
+        val existingUser = if (isRetry) baseLines.lastOrNull()?.takeIf { it.mine && it.text == question } else null
+        val userLine = existingUser ?: ChatLine(java.util.UUID.randomUUID().toString(), true, question)
+        if (existingUser == null) lines = baseLines + userLine else lines = baseLines
         sending = true
         currentJob?.cancel()
         currentJob = scope.launch {
             try {
                 val id = withContext(Dispatchers.IO) {
                     val tid = ensureThread(question)
-                    chatStore.appendMessage(tid, AiChatMessage(id = userLine.id, role = "user", text = question, at = userLine.at))
+                    if (existingUser == null) chatStore.appendMessage(tid, AiChatMessage(id = userLine.id, role = "user", text = question, at = userLine.at))
                     chatStore.touchMeta(tid, folder = selectedFolder, moduleTitle = moduleTitle)
                     tid
                 }

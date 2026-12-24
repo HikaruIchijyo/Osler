@@ -133,26 +133,29 @@ object AiClient {
             val r = try {
                 conn = open(url, apiKey, "GET")
                 val code = conn.responseCode
-                if (code !in 200..299) return httpError(code, conn)
-                val root = JSONObject(readCapped(conn.inputStream!!))
-                val models = root.optJSONArray("models") ?: JSONArray()
-                val out = LinkedHashSet<String>()
-                for (i in 0 until models.length()) {
-                    val m = models.optJSONObject(i) ?: continue
-                    val methods = m.optJSONArray("supportedGenerationMethods") ?: continue
-                    var canGenerate = false
-                    for (j in 0 until methods.length()) {
-                        if (methods.optString(j) == "generateContent") { canGenerate = true; break }
-                    }
-                    if (!canGenerate) continue
-                    val id = m.optString("name").removePrefix("models/")
-                    if (isValidModel(id)) out += id
-                    if (out.size >= MAX_MODELS) break
-                }
-                if (out.isEmpty()) {
-                    Result.Err("No Gemini models are available for this key. Make sure the Gemini API is enabled.", 403)
+                if (code !in 200..299) {
+                    httpError(code, conn)
                 } else {
-                    Result.Ok(out.toList().sorted())
+                    val root = JSONObject(readCapped(conn.inputStream!!))
+                    val models = root.optJSONArray("models") ?: JSONArray()
+                    val out = LinkedHashSet<String>()
+                    for (i in 0 until models.length()) {
+                        val m = models.optJSONObject(i) ?: continue
+                        val methods = m.optJSONArray("supportedGenerationMethods") ?: continue
+                        var canGenerate = false
+                        for (j in 0 until methods.length()) {
+                            if (methods.optString(j) == "generateContent") { canGenerate = true; break }
+                        }
+                        if (!canGenerate) continue
+                        val id = m.optString("name").removePrefix("models/")
+                        if (isValidModel(id)) out += id
+                        if (out.size >= MAX_MODELS) break
+                    }
+                    if (out.isEmpty()) {
+                        Result.Err("No Gemini models are available for this key. Make sure the Gemini API is enabled.", 403)
+                    } else {
+                        Result.Ok(out.toList().sorted())
+                    }
                 }
             } catch (t: Throwable) {
                 networkError(t)
@@ -195,9 +198,10 @@ object AiClient {
                 val code = conn.responseCode
                 if (code !in 200..299) {
                     AppLog.e("AI", "Gemini rejected request", "model=$model http=$code")
-                    return httpError(code, conn)
+                    httpError(code, conn)
+                } else {
+                    parse(readCapped(conn.inputStream!!))
                 }
-                parse(readCapped(conn.inputStream!!))
             } catch (t: Throwable) {
                 networkError(t)
             } finally {
@@ -249,8 +253,12 @@ object AiClient {
         return Result.Err(msg, code)
     }
 
+    private fun redact(s: String): String =
+        s.replace(Regex("(?i)([?&]key=)[^&\\s]+"), "$1REDACTED").replace(KEY_LIKE, "AIzaREDACTED")
+
     private fun networkError(t: Throwable): Result.Err {
-        val detail = t.message?.take(120)?.let { " ($it)" }.orEmpty()
+        val raw = t.message.orEmpty()
+        val detail = redact(raw).take(120).let { if (it.isBlank()) "" else " ($it)" }
         AppLog.e("AI", "Gemini request failed", "reason=${t.javaClass.simpleName}$detail")
         return when (t) {
             is UnknownHostException -> Result.Err(
@@ -284,15 +292,23 @@ object AiClient {
 
     private fun buildPayload(context: String, question: String, history: List<Turn>, persona: String?): String {
         val contents = JSONArray()
+        val trimmed = history.takeLast(MAX_HISTORY_TURNS).dropWhile { it.role == "assistant" }.toMutableList()
+        if (trimmed.lastOrNull()?.role == "user") trimmed.removeAt(trimmed.lastIndex)
         var used = 0
-        history.takeLast(MAX_HISTORY_TURNS).forEach { turn ->
+        val kept = mutableListOf<Turn>()
+        for (turn in trimmed) {
             val text = AiContext.clip(turn.text, MAX_TURN_CHARS)
-            if (text.isBlank() || used + text.length > MAX_HISTORY_CHARS) return@forEach
+            if (text.isBlank()) continue
+            if (used + text.length > MAX_HISTORY_CHARS) break
             used += text.length
+            kept += turn.copy(text = text)
+        }
+        val finalTurns = kept.dropWhile { it.role == "assistant" }
+        finalTurns.forEach { turn ->
             contents.put(
                 JSONObject()
                     .put("role", if (turn.role == "assistant") "model" else "user")
-                    .put("parts", JSONArray().put(JSONObject().put("text", text))),
+                    .put("parts", JSONArray().put(JSONObject().put("text", turn.text))),
             )
         }
         contents.put(

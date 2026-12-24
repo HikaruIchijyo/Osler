@@ -176,12 +176,15 @@ fun DoctordleScreen(
                 val practiceFix = loaded.practiceCase != null && current.doctordlePracticeCaseId != loaded.practiceCase.caseId
                 if (dayFix || practiceFix) {
                     var next = current
-                    if (dayFix) next = next.copy(
-                        doctordleDateEpochDay = today,
-                        doctordleCaseId = loaded.dayCase.caseId,
-                        doctordleGuessesJson = "[]",
-                        doctordleSolved = false,
-                    )
+                    if (dayFix) {
+                        val alreadyDoneToday = oslerDb.doctordleToday(today) != null
+                        next = next.copy(
+                            doctordleDateEpochDay = today,
+                            doctordleCaseId = loaded.dayCase.caseId,
+                            doctordleGuessesJson = if (alreadyDoneToday) current.doctordleGuessesJson else "[]",
+                            doctordleSolved = if (alreadyDoneToday) current.doctordleSolved else false,
+                        )
+                    }
                     if (practiceFix) next = next.copy(
                         doctordlePracticeCaseId = loaded.practiceCase!!.caseId,
                         doctordlePracticeGuessesJson = "[]",
@@ -262,7 +265,7 @@ fun DoctordleScreen(
         }
         explainLoading = true
         explainJob?.cancel()
-        explainJob = scope.launch {
+        val job = scope.launch {
             try {
                 val (usableKeys, hasSaved) = withContext(Dispatchers.IO) {
                     val all = keyStore.loadKeys()
@@ -311,11 +314,12 @@ fun DoctordleScreen(
                 explainText = reply
                 explainError = if (reply == null) (error ?: "Could not reach Gemini.") else null
             } catch (_: kotlinx.coroutines.CancellationException) {
-                explainError = "Request stopped."
+                if (explainJob === coroutineContext[kotlinx.coroutines.Job]) explainError = "Request stopped."
             } finally {
-                explainLoading = false
+                if (explainJob === coroutineContext[kotlinx.coroutines.Job]) explainLoading = false
             }
         }
+        explainJob = job
     }
 
     fun commitDailyAnswer(solvedAnswer: Boolean) {
@@ -731,6 +735,7 @@ fun DoctordleScreen(
                         PillButton(
                             text = "Continue in AI chat",
                             onClick = {
+                                explainJob?.cancel(); explainJob = null
                                 showExplain = false
                                 onOpenAiChat(explainPrompt)
                             },
@@ -739,7 +744,7 @@ fun DoctordleScreen(
                         )
                     }
                     item {
-                        PillButton(text = "Close", onClick = { showExplain = false }, modifier = Modifier.fillMaxWidth(), filled = false)
+                        PillButton(text = "Close", onClick = { explainJob?.cancel(); explainJob = null; showExplain = false }, modifier = Modifier.fillMaxWidth(), filled = false)
                     }
                 }
             }
