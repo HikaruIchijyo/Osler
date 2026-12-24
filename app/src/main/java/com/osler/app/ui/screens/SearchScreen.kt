@@ -279,6 +279,7 @@ fun SearchScreen(
         }
         Column(Modifier.fillMaxSize()) {
             BackBar(first.packTitle, onBack = { fullSource = "" })
+            androidx.compose.foundation.text.selection.SelectionContainer {
             LazyColumn(
                 Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = LocalDockInset.current + 24.dp),
@@ -307,6 +308,7 @@ fun SearchScreen(
                         },
                     )
                 }
+            }
             }
         }
         return

@@ -4,6 +4,7 @@
 
 ### Fixed
 - **Text selection.** Common screens and QOTD content now allow long-press text selection/copy (SelectionContainer in shared screen scaffolds).
+- **Search detail view.** Full-source search results view also supports text selection.
 
 ## [1.4.4] — 2026-12-20
 
