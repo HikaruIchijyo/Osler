@@ -70,6 +70,7 @@ fun QotdScreen(onBack: () -> Unit, onStart: (QotdLaunch) -> Unit, onReport: () -
             }.getOrNull()
         }
     }
+    val loading = resolving || (answeredToday && done == null)
 
     Column(Modifier.fillMaxSize()) {
         BackBar("Question of the day", onBack)
@@ -79,15 +80,7 @@ fun QotdScreen(onBack: () -> Unit, onStart: (QotdLaunch) -> Unit, onReport: () -
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
             when {
-                resolving -> HairlineCard {
-                    Text("Question of the Day", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                    Text(
-                        "Checking today's question…",
-                        Modifier.padding(top = 4.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                loading -> QotdLoadingCard()
                 answeredToday -> QotdDoneCard(done = done, onReport = onReport)
                 else -> QotdCard(onStart = onStart, onReport = onReport, autoStart = autoStart)
             }
@@ -98,14 +91,25 @@ fun QotdScreen(onBack: () -> Unit, onStart: (QotdLaunch) -> Unit, onReport: () -
 }
 
 @Composable
+private fun QotdLoadingCard() {
+    val cs = MaterialTheme.colorScheme
+    HairlineCard {
+        Text("Question of the Day", style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+        Text(
+            "Loading question…",
+            Modifier.padding(top = 4.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = cs.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
 private fun QotdDoneCard(done: QotdDoneState?, onReport: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val rose = LocalOsler.current.tones.rose
     if (done == null) {
-        HairlineCard {
-            Text("Question of the Day", style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
-            Text("Loading today's question…", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-        }
+        QotdLoadingCard()
         return
     }
     val q = done.question

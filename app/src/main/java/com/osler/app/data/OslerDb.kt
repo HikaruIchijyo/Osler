@@ -112,6 +112,11 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
             createModuleSearchTables(db)
             v = 3
         }
+        if (v < 4) {
+            createModuleSearchFts(db)
+            rebuildModuleSearchFts(db)
+            v = 4
+        }
     }
 
     override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -137,7 +142,55 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_module_search_pack ON module_search(pack_folder)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_module_search_kind ON module_search(kind)")
+        createModuleSearchFts(db)
         // Token index state is stored in index_state (keyed by pack folder / global).
+    }
+
+    private fun createModuleSearchFts(db: SQLiteDatabase) {
+        runCatching {
+            db.execSQL(
+                """
+                CREATE VIRTUAL TABLE IF NOT EXISTS module_search_fts USING fts5(
+                    pack_folder UNINDEXED,
+                    kind UNINDEXED,
+                    item_id UNINDEXED,
+                    title,
+                    body,
+                    tags,
+                    specialty,
+                    norm,
+                    tokenize='unicode61 remove_diacritics 2'
+                )
+                """.trimIndent()
+            )
+        }
+    }
+
+    /** One-time migration: populate FTS from existing module_search rows (no pack re-read). */
+    private fun rebuildModuleSearchFts(db: SQLiteDatabase) {
+        runCatching {
+            val hasRows = db.rawQuery("SELECT COUNT(*) FROM module_search", null).use { c -> c.moveToFirst() && c.getInt(0) > 0 }
+            if (!hasRows) return
+            db.execSQL("DELETE FROM module_search_fts")
+            db.execSQL(
+                """
+                INSERT INTO module_search_fts(pack_folder,kind,item_id,title,body,tags,specialty,norm)
+                SELECT pack_folder,kind,item_id,title,body,tags,specialty,norm FROM module_search
+                """.trimIndent()
+            )
+        }.onFailure { AppLog.w("OslerDb", "FTS rebuild failed (will reindex lazily)", it.message.orEmpty()) }
+    }
+
+    private fun hasFtsTable(db: SQLiteDatabase = readableDatabase): Boolean = runCatching {
+        db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='module_search_fts' LIMIT 1", null).use { it.moveToFirst() }
+    }.getOrDefault(false)
+
+    private fun ftsMatchQuery(tokens: List<String>): String {
+        // Prefix tokens for instant-feel search; quote each token to avoid FTS syntax errors.
+        return tokens.mapNotNull { t ->
+            val clean = t.replace(""", "").replace("'", "").trim()
+            if (clean.length < 2) null else ""$clean"*"
+        }.joinToString(" AND ")
     }
 
     fun recordDoctordleRun(dayEpoch: Long, caseId: String, mode: String, solved: Boolean, guesses: Int, answeredAt: Long = System.currentTimeMillis()) {
@@ -401,9 +454,10 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
         db.beginTransaction()
         try {
             db.delete("module_search", "pack_folder=?", arrayOf(packFolder))
+            runCatching { db.execSQL("DELETE FROM module_search_fts WHERE pack_folder = ?", arrayOf(packFolder)) }
             for (r in rows.take(12000)) {
                 val norm = SearchText.normalize(listOf(r.title, r.body, r.tags, r.specialty).joinToString(" "))
-                db.insertWithOnConflict("module_search", null, ContentValues().apply {
+                val cv = ContentValues().apply {
                     put("pack_folder", r.packFolder)
                     put("kind", r.kind)
                     put("item_id", r.itemId)
@@ -412,7 +466,9 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
                     put("tags", r.tags.take(300))
                     put("specialty", r.specialty.take(300))
                     put("norm", norm.take(4000))
-                }, SQLiteDatabase.CONFLICT_REPLACE)
+                }
+                db.insertWithOnConflict("module_search", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+                runCatching { db.insert("module_search_fts", null, cv) }
             }
             if (marker.isNotBlank()) setIndexState("module_index::$packFolder", marker)
             setIndexState("module_index_rows::$packFolder", minOf(rows.size, 12000).toString())
@@ -428,6 +484,7 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
         db.beginTransaction()
         try {
             db.delete("module_search", "pack_folder=?", arrayOf(packFolder))
+            runCatching { db.execSQL("DELETE FROM module_search_fts WHERE pack_folder = ?", arrayOf(packFolder)) }
             db.delete("index_state", "key=?", arrayOf("module_index::$packFolder"))
             db.setTransactionSuccessful()
         } finally {
@@ -458,15 +515,83 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
     ).use { c -> buildList { while (c.moveToNext()) add(c.getString(0).orEmpty()) } }
 
     /**
-     * Offline ranked search over indexed module content. Uses token LIKE matching + simple
-     * field weights (title/specialty/tags > body) and a specialty/tag prior when query tokens
-     * match those fields. Code-only, no model weights.
+     * Offline ranked search over indexed module content.
+     * Fast path: FTS5 MATCH candidate retrieval. Fallback: legacy LIKE scan.
+     * Ranking stays code-only (field weights + specialty/tag prior).
      */
     fun searchModuleContent(query: String, limit: Int = 60, kinds: Set<String>? = null): List<ModuleSearchHit> {
         val q = SearchText.normalize(query).take(200)
         val tokens = SearchText.tokens(q)
         if (tokens.isEmpty()) return emptyList()
         val db = readableDatabase
+        val fts = runCatching { searchModuleContentFts(db, q, tokens, limit, kinds) }.getOrNull()
+        if (fts != null) return fts
+        return searchModuleContentLike(db, q, tokens, limit, kinds)
+    }
+
+    private fun searchModuleContentFts(
+        db: SQLiteDatabase,
+        q: String,
+        tokens: List<String>,
+        limit: Int,
+        kinds: Set<String>?,
+    ): List<ModuleSearchHit>? {
+        if (!hasFtsTable(db)) return null
+        val match = ftsMatchQuery(tokens)
+        if (match.isBlank()) return null
+        val where = buildString {
+            append("module_search_fts MATCH ?")
+            if (!kinds.isNullOrEmpty()) {
+                append(" AND kind IN (")
+                append(kinds.joinToString(",") { "?" })
+                append(")")
+            }
+        }
+        val args = ArrayList<String>(1 + (kinds?.size ?: 0))
+        args += match
+        kinds?.forEach { args += it }
+        val out = ArrayList<ModuleSearchHit>(limit)
+        db.rawQuery(
+            "SELECT pack_folder,kind,item_id,title,body,tags,specialty FROM module_search_fts WHERE $where ORDER BY bm25(module_search_fts) LIMIT 300",
+            args.toTypedArray()
+        ).use { c ->
+            val scored = ArrayList<ModuleSearchHit>(c.count.coerceAtLeast(0))
+            while (c.moveToNext()) {
+                val pack = c.getString(0).orEmpty()
+                val kind = c.getString(1).orEmpty()
+                val itemId = c.getInt(2)
+                val title = c.getString(3).orEmpty()
+                val body = c.getString(4).orEmpty()
+                val tags = c.getString(5).orEmpty()
+                val specialty = c.getString(6).orEmpty()
+                val titleN = SearchText.normalize(title)
+                val tagsN = SearchText.normalize(tags)
+                val specN = SearchText.normalize(specialty)
+                val bodyN = SearchText.normalize(body)
+                val score = SearchText.score(tokens, titleN, bodyN, tagsN, specN, q)
+                if (score <= 0) continue
+                val snippet = SearchText.snippet(body.ifBlank { title }, tokens)
+                scored += ModuleSearchHit(pack, kind, itemId, title, snippet, score)
+            }
+            scored.sortWith(compareByDescending<ModuleSearchHit> { it.score }.thenBy { it.title.lowercase() })
+            for (i in 0 until minOf(limit, scored.size)) out += scored[i]
+        }
+        // If FTS exists but is empty (pre-reindex), return null to allow LIKE fallback.
+        return if (out.isEmpty()) {
+            val ftsCount = runCatching {
+                db.rawQuery("SELECT COUNT(*) FROM module_search_fts", null).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+            }.getOrDefault(0)
+            if (ftsCount == 0) null else out
+        } else out
+    }
+
+    private fun searchModuleContentLike(
+        db: SQLiteDatabase,
+        q: String,
+        tokens: List<String>,
+        limit: Int,
+        kinds: Set<String>?,
+    ): List<ModuleSearchHit> {
         val where = buildString {
             append("(")
             append(tokens.joinToString(" AND ") { "norm LIKE ?" })
@@ -660,7 +785,7 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
     }
 
     companion object {
-        private const val VERSION = 3
+        private const val VERSION = 4
         private fun dbPath(context: Context): File = File(context.filesDir, "osler.db")
     }
 }

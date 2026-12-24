@@ -6,8 +6,10 @@
 - **AI local sources/citations.** AI chat loads local related hits, includes them in grounded context, and shows clickable source chips. Model can emit an `osler-sources` JSON block (parsed/hidden) for explicit citations.
 - **AI chat upgrades.** Suggestion chips, optional image attachment with size cap (sent only on Ask), image+question Ask, and concise-answer mode.
 - **AI settings.** Chat-feature toggles (suggestions, local sources, image attachments, concise answers) in AI settings.
+- **FTS5 module search.** Search index uses SQLite FTS5 for fast candidate retrieval (with BM25 ordering) and falls back to the legacy LIKE index when FTS is unavailable/empty.
 
 ### Fixed
+- **QOTD loading blink.** Question of the Day now uses a single loading state instead of flickering between “Checking today's question…” and a second loading screen.
 - **AI settings navigation.** Opening AI settings directly from AI chat returns to chat on back.
 - **Hardening.** Gemini API key stays header-only; server error text redacted; image size capped.
 
