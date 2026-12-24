@@ -147,7 +147,6 @@ fun SearchScreen(
                         val titleByFolder = rows.associate { it.pack.folderName to it.pack.title }
                         fun addIndexed(indexed: List<com.osler.app.data.OslerDb.ModuleSearchHit>) {
                             for (h in indexed) {
-                                if (h.packFolder !in titleByFolder) continue
                                 val kind = when (h.kind) {
                                     "drug" -> Hit.Kind.Drug
                                     "library" -> Hit.Kind.Article

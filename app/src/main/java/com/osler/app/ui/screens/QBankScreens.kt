@@ -285,6 +285,21 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                     if (settings.aiConsent && question.id > 0) {
                         ToolChip(Icons.Rounded.AutoAwesome, "Ask AI", false) { onAskAi(question.id) }
                     }
+                    if (question.id > 0) {
+                        ToolChip(
+                            icon = if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                            label = if (bookmarked) "Saved" else "Bookmark",
+                            on = bookmarked,
+                            onClick = {
+                                if (studyKey.isNotBlank()) {
+                                    bookmarked = !bookmarked
+                                    study.setBookmarked(session.folder, studyKey, bookmarked)
+                                    toast.show(if (bookmarked) "Saved to bookmarks" else "Removed bookmark")
+                                    AppLog.i("QBank", "Bookmark toggled", "folder=${session.folder} key=$studyKey bookmarked=$bookmarked")
+                                }
+                            },
+                        )
+                    }
                 }
                 HighlightableStem(
                     question.stem, marks, marking,
