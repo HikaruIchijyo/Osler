@@ -297,7 +297,7 @@ fun SearchScreen(
                 itemsIndexed(fullGroup.value, key = { i, hit -> "full-${hit.folder}-${hit.kind}-${hit.id}-$i" }) { _, hit ->
                     HitRow(
                         hit = hit,
-                        query = query,
+                        query = query.text,
                         key = "full-${hit.folder}-${hit.kind}-${hit.id}",
                         onClick = {
                             when (hit.kind) {
@@ -510,7 +510,7 @@ private fun SourceGroupCard(
         AnimatedVisibility(visible = expanded, enter = expandVertically() + fadeIn()) {
             Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 visible.forEachIndexed { i, hit ->
-                    HitRow(hit = hit, query = query, onClick = {
+                    HitRow(hit = hit, query = query.text, onClick = {
                         when (hit.kind) {
                             Hit.Kind.Flashcard, Hit.Kind.Question -> onOpenQuestion(hit.folder, hit.id, hit.title)
                             Hit.Kind.Article -> onOpenArticle(hit.folder, hit.id)
@@ -555,7 +555,7 @@ private fun HitRow(hit: Hit, query: String, onClick: () -> Unit, key: String) {
 }
 
 private fun highlight(text: String, query: String, bg: androidx.compose.ui.graphics.Color): AnnotatedString {
-    val q = query.text.trim()
+    val q = query.trim()
     if (q.length < 2) return AnnotatedString(text)
     return buildAnnotatedString {
         append(text)

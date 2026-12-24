@@ -222,6 +222,7 @@ fun AiChatScreen(
 
     var input by remember { mutableStateOf("") }
     var draftQuestion by remember(prefill, qid, docId, moduleTitle) { mutableStateOf<String?>(null) }
+    var networkError by remember { mutableStateOf<String?>(null) }
     var pendingImage by remember { mutableStateOf<AiClient.InlineImage?>(null) }
     var pendingImageBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -270,7 +271,6 @@ fun AiChatScreen(
         draftQuestion = draft.take(AiContext.MAX_QUESTION_CHARS).takeIf { it.isNotBlank() }
     }
     var sending by remember { mutableStateOf(false) }
-    var networkError by remember { mutableStateOf<String?>(null) }
     var lastFailedQuestion by remember { mutableStateOf<String?>(null) }
     var currentJob by remember { mutableStateOf<Job?>(null) }
     val listState = rememberLazyListState()
@@ -369,7 +369,7 @@ fun AiChatScreen(
                         append("\n\n<<<LOCAL RELATED SOURCES>>>\n")
                         sourceHits.forEachIndexed { i, h ->
                             append(i + 1).append(". [").append(h.kind).append("] ")
-                                .append(h.title.ifBlank { h.packTitle }).append(" (").append(h.packFolder).append(" #").append(h.itemId).append(")\n")
+                                .append(h.title.ifBlank { h.packFolder }).append(" (").append(h.packFolder).append(" #").append(h.itemId).append(")\n")
                         }
                         append("<<<END LOCAL RELATED SOURCES>>>")
                     }
