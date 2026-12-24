@@ -537,6 +537,14 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                                 prefill = prefill,
                                 onBack = { nav.popBackStack() },
                                 onOpenSettings = { nav.navigate("settings?tab=ai") },
+                                onOpenSource = { f, kind, itemId ->
+                                    when (kind) {
+                                        "drug" -> nav.navigate("drug/$f/$itemId")
+                                        "library" -> nav.navigate("reader/$f/$itemId")
+                                        "question", "flashcard" -> nav.navigate("bank/$f?qid=$itemId")
+                                        else -> nav.navigate("library/$f")
+                                    }
+                                },
                             )
                         } else {
                             AiOffPlaceholder("Ask AI")

@@ -9,6 +9,8 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -56,6 +58,7 @@ fun AiChatScreen(
     prefill: String? = null,
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenSource: (folder: String, kind: String, itemId: Int) -> Unit = { _, _, _ -> },
 ) {
     val context = LocalContext.current
     val settingsStore = remember { SettingsStore(context) }
@@ -69,18 +72,36 @@ fun AiChatScreen(
     var reference by remember(folder, qid, docId) { mutableStateOf("") }
     var modules by remember { mutableStateOf<List<PackInfo>>(emptyList()) }
     var showModulePicker by remember { mutableStateOf(false) }
+    var sourceHits by remember(selectedFolder, qid, docId) { mutableStateOf<List<com.osler.app.data.OslerDb.ModuleSearchHit>>(emptyList()) }
     LaunchedEffect(Unit) {
         modules = withContext(Dispatchers.IO) {
             runCatching { PackStore(context).installedPacks() }.getOrDefault(emptyList())
         }
     }
     LaunchedEffect(selectedFolder, qid, docId) {
-        if (selectedFolder.isBlank()) { moduleTitle = ""; reference = ""; return@LaunchedEffect }
-        val title = withContext(Dispatchers.IO) {
-            PackStore(context).find(selectedFolder)?.title?.take(120) ?: selectedFolder
+        if (selectedFolder.isBlank()) { moduleTitle = ""; reference = ""; sourceHits = emptyList(); return@LaunchedEffect }
+        val (title, ref, hits) = withContext(Dispatchers.IO) {
+            val t = PackStore(context).find(selectedFolder)?.title?.take(120) ?: selectedFolder
+            val r = AiContext.build(context, selectedFolder, qid, docId)
+            val q = when {
+                qid != null -> runCatching {
+                    val pack = PackStore(context).find(selectedFolder)
+                    if (pack != null) PackRepository(context).questions(pack, questionIds = listOf(qid)).firstOrNull()?.stem.orEmpty() else ""
+                }.getOrDefault("")
+                docId != null -> r.lineSequence().firstOrNull().orEmpty()
+                else -> t
+            }.take(120)
+            val h = runCatching {
+                ModuleSearchIndexer.ensureIndexed(context)
+                OslerDb(context).searchModuleContent(q.ifBlank { t }, limit = 6)
+                    .filter { it.packFolder == selectedFolder || it.packFolder.isNotBlank() }
+                    .take(5)
+            }.getOrDefault(emptyList())
+            Triple(t, r, h)
         }
         moduleTitle = title
-        reference = withContext(Dispatchers.IO) { AiContext.build(context, selectedFolder, qid, docId) }
+        reference = ref
+        sourceHits = hits
     }
 
     var threadId by remember(chatId) { mutableStateOf(chatId) }
@@ -219,12 +240,23 @@ fun AiChatScreen(
                         if (!pick.isNullOrBlank()) model = pick
                     }
                 }
+                val contextWithSources = buildString {
+                    append(reference)
+                    if (settings.aiShowSources && sourceHits.isNotEmpty()) {
+                        append("\n\n<<<LOCAL RELATED SOURCES>>>\n")
+                        sourceHits.forEachIndexed { i, h ->
+                            append(i + 1).append(". [").append(h.kind).append("] ")
+                                .append(h.title.ifBlank { h.packTitle }).append(" (").append(h.packFolder).append(" #").append(h.itemId).append(")\n")
+                        }
+                        append("<<<END LOCAL RELATED SOURCES>>>")
+                    }
+                }
                 val result = withContext(Dispatchers.IO) {
                     AiClient.generateWithFallback(
                         keys = allKeys,
                         hasSavedKeys = hasSaved,
                         model = model,
-                        context = reference,
+                        context = contextWithSources,
                         history = history,
                         question = question,
                         persona = promptText,
@@ -376,13 +408,28 @@ fun AiChatScreen(
                         )
                     }
                     SafeRichText(line.text, Modifier.padding(top = 6.dp))
-                    if (!line.mine && settings.aiShowSources && moduleTitle.isNotBlank()) {
-                        Text(
-                            "Source: $moduleTitle (local context)",
-                            Modifier.padding(top = 8.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                        )
+                    if (!line.mine && settings.aiShowSources && (moduleTitle.isNotBlank() || sourceHits.isNotEmpty())) {
+                        SectionLabel("Sources")
+                        if (moduleTitle.isNotBlank()) {
+                            Text(
+                                "Context: $moduleTitle",
+                                Modifier.padding(top = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                        if (sourceHits.isNotEmpty()) {
+                            Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                sourceHits.take(4).forEach { hit ->
+                                    PillButton(
+                                        hit.title.take(28).ifBlank { hit.kind },
+                                        { onOpenSource(hit.packFolder, hit.kind, hit.itemId) },
+                                        height = 34.dp,
+                                        filled = false,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

@@ -3,7 +3,8 @@
 ## [Unreleased — dev]
 
 ### Added
-- **AI chat upgrades.** Suggestion chips, local source label on grounded AI replies, optional image attachment (sent only on Ask), and concise-answer mode.
+- **AI local sources.** AI chat now pulls local related hits for the selected module/question and shows clickable source chips; related source metadata is included in AI context when enabled.
+- **AI chat upgrades.** Suggestion chips, optional image attachment (sent only on Ask), and concise-answer mode.
 - **AI settings.** New chat-feature toggles (suggestions, local sources, image attachments, concise answers) in AI settings.
 
 ### Fixed
