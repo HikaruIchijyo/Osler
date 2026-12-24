@@ -3,8 +3,7 @@
 ## [Unreleased — dev]
 
 ### Fixed
-- **Search.** Search no longer hangs on loading: unified index/DB lookup is time-bounded and search state is cleared reliably. Recent-search taps place the cursor at the end of the query.
-- **QOTD done view.** Completed QOTD shows a read-only question/result view (correct/your answer labels and explanation) instead of a confusing mixed screen.
+- **AI chat.** Draft question is shown in chat (not prefilled into the input box) and is sent automatically when you tap Ask with an empty input. Stop/cancel remains available while a request is in progress.
 
 ## [1.4.4] — 2026-12-20
 

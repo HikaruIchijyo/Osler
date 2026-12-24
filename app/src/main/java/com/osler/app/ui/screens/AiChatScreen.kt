@@ -94,10 +94,11 @@ fun AiChatScreen(
         loaded = true
     }
 
-    var input by remember(prefill, qid, docId, moduleTitle) { mutableStateOf(prefill.orEmpty().take(AiContext.MAX_QUESTION_CHARS)) }
+    var input by remember { mutableStateOf("") }
+    var draftQuestion by remember(prefill, qid, docId, moduleTitle) { mutableStateOf<String?>(null) }
     LaunchedEffect(prefill, qid, docId, moduleTitle, loaded) {
         if (!loaded) return@LaunchedEffect
-        if (qid == null && input.isNotBlank()) return@LaunchedEffect
+        if (lines.isNotEmpty()) { draftQuestion = null; return@LaunchedEffect }
         val draft = when {
             qid != null -> {
                 val q = withContext(Dispatchers.IO) {
@@ -115,7 +116,7 @@ fun AiChatScreen(
             moduleTitle.isNotBlank() -> "Help me study $moduleTitle."
             else -> ""
         }
-        if (draft.isNotBlank()) input = draft.take(AiContext.MAX_QUESTION_CHARS)
+        draftQuestion = draft.take(AiContext.MAX_QUESTION_CHARS).takeIf { it.isNotBlank() }
     }
     var sending by remember { mutableStateOf(false) }
     var networkError by remember { mutableStateOf<String?>(null) }
@@ -157,7 +158,7 @@ fun AiChatScreen(
     }
 
     fun ask() {
-        val question = input.trim()
+        val question = input.trim().ifBlank { draftQuestion?.trim().orEmpty() }
         if (question.isBlank() || sending || !settings.aiConsent || !keyStore.hasKey()) return
         val preflight = preflightNetwork()
         if (preflight != null) {
@@ -166,6 +167,7 @@ fun AiChatScreen(
         }
         val isRetry = question == lastFailedQuestion
         input = ""
+        draftQuestion = null
         networkError = null
         lastFailedQuestion = null
         val baseLines = if (isRetry && lines.lastOrNull()?.mine == false) lines.dropLast(1) else lines
@@ -314,12 +316,13 @@ fun AiChatScreen(
                     }
                 }
             }
-            if (lines.isEmpty() && !sending && input.isNotBlank()) {
+            val draft = draftQuestion
+            if (lines.isEmpty() && !sending && draft != null) {
                 item(key = "draft") {
                     HairlineCard {
                         SectionLabel("Draft question (not sent)")
-                        SafeRichText(input, Modifier.padding(top = 6.dp))
-                        Text("Edit below if needed, then tap Ask to send.", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                        SafeRichText(draft, Modifier.padding(top = 6.dp))
+                        Text("Tap Ask to send this draft, or type your own question below.", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     }
                 }
             }
@@ -372,7 +375,7 @@ fun AiChatScreen(
             if (sending) {
                 PillButton("Stop", { currentJob?.cancel() }, height = 52.dp, filled = false)
             } else {
-                PillButton("Ask", { ask() }, height = 52.dp, enabled = input.isNotBlank())
+                PillButton("Ask", { ask() }, height = 52.dp, enabled = input.isNotBlank() || draftQuestion != null)
             }
         }
     }
