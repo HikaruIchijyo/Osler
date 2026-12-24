@@ -85,40 +85,21 @@ private data class LoadedDoctordle(
 )
 
 private fun buildDoctordleExplainPrompt(case: DoctordleCase, guesses: List<DoctordleDaily.Guess>, solved: Boolean): String {
-    val clueText = case.clues.ifEmpty { listOf(case.clue) }.mapIndexed { i, c -> "${i + 1}. $c" }.joinToString("
-")
+    val clueText = case.clues.ifEmpty { listOf(case.clue) }.mapIndexed { i, c -> "${i + 1}. $c" }.joinToString("\n")
     val guessText = if (guesses.isEmpty()) "No guesses were made."
-    else guesses.mapIndexed { i, g -> "${i + 1}. ${g.name} (${if (g.correct) "correct" else "incorrect"})" }.joinToString("
-")
+    else guesses.mapIndexed { i, g -> "${i + 1}. ${g.name} (${if (g.correct) "correct" else "incorrect"})" }.joinToString("\n")
     val outcome = if (solved) "The user solved it." else "The answer was revealed / user did not solve it."
     return buildString {
-        append("Study aid only, not clinical advice. Explain this Doctordle case for medical exam study.
-
-")
-        append("Diagnosis: ").append(case.diagnosis).append('
-')
-        append("Outcome: ").append(outcome).append('
-')
-        append("Guesses:
-").append(guessText).append("
-
-")
-        append("Clues (verbatim):
-").append(clueText).append("
-
-")
-        if (case.description.isNotBlank()) append("Case note:
-").append(case.description.take(1600)).append("
-
-")
-        append("Please explain:
-")
-        append("1. Why this diagnosis fits the clues (map key clues to the diagnosis).
-")
-        append("2. Key discriminators that point to it.
-")
-        append("3. Common mimics/differentials to rule out and why.
-")
+        append("Study aid only, not clinical advice. Explain this Doctordle case for medical exam study.\n\n")
+        append("Diagnosis: ").append(case.diagnosis).append('\n')
+        append("Outcome: ").append(outcome).append('\n')
+        append("Guesses:\n").append(guessText).append("\n\n")
+        append("Clues (verbatim):\n").append(clueText).append("\n\n")
+        if (case.description.isNotBlank()) append("Case note:\n").append(case.description.take(1600)).append("\n\n")
+        append("Please explain:\n")
+        append("1. Why this diagnosis fits the clues (map key clues to the diagnosis).\n")
+        append("2. Key discriminators that point to it.\n")
+        append("3. Common mimics/differentials to rule out and why.\n")
         append("Keep it concise, structured, and exam-oriented.")
     }
 }
