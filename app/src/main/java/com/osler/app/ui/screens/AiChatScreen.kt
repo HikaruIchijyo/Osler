@@ -379,5 +379,3 @@ fun AiChatScreen(
         }
     }
 }
-
-@Composable
