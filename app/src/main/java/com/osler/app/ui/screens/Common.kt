@@ -87,12 +87,12 @@ fun BackBar(title: String, onBack: () -> Unit, trailing: @Composable () -> Unit 
         }
         return
     }
-    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         RoundIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack, outlined = false)
         SelectionContainer(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
         }
-        Box44 { trailing() }
+        Row(verticalAlignment = Alignment.CenterVertically) { trailing() }
     }
 }
 
