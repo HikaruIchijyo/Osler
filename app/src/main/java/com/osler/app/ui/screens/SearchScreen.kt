@@ -510,7 +510,7 @@ private fun SourceGroupCard(
         AnimatedVisibility(visible = expanded, enter = expandVertically() + fadeIn()) {
             Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 visible.forEachIndexed { i, hit ->
-                    HitRow(hit = hit, query = query.text, onClick = {
+                    HitRow(hit = hit, query = query, onClick = {
                         when (hit.kind) {
                             Hit.Kind.Flashcard, Hit.Kind.Question -> onOpenQuestion(hit.folder, hit.id, hit.title)
                             Hit.Kind.Article -> onOpenArticle(hit.folder, hit.id)
