@@ -497,7 +497,10 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onFinish = {
                                 when {
                                     quiz.qotd ->
-                                        nav.navigate(Routes.QotdReport) { popUpTo(Routes.Quiz) { inclusive = true } }
+                                        nav.navigate(Routes.QotdReport) {
+                                            popUpTo(Routes.Qotd) { inclusive = true }
+                                            launchSingleTop = true
+                                        }
                                     quiz.questions.size <= 1 ->
                                         nav.popBackStack(Routes.Quiz, inclusive = true)
                                     else ->

@@ -2,8 +2,10 @@
 
 ## [Unreleased — dev]
 
-### Added
-- **Doctordle AI explanation.** After a Doctordle case is solved or the answer is revealed, an **Explain with AI** button opens a bottom sheet that generates a study-focused explanation (why the diagnosis fits clues, discriminators, common mimics) using the existing Gemini setup. It respects consent/key checks, runs off the main thread, and can hand off to AI chat.
+### Fixed
+- **Doctordle daily rollover.** Doctordle now uses the current local day (not a stale remembered value), so a new day loads the new daily case instead of staying on yesterday's case.
+- **QOTD navigation/state.** After finishing QOTD, the report no longer leaves the old “How it works” QOTD screen behind on back. QOTD now waits for DB/settings state before showing the start flow, preventing the loading/answered race that could show the how-it-works screen or allow a re-attempt.
+- **Doctordle AI explanation sheet.** Explanation preview is short, renders Markdown/HTML safely, has no disclaimer text, and shows **Continue in AI chat** clearly.
 
 ## [1.4.4] — 2026-12-20
 

@@ -90,17 +90,13 @@ private fun buildDoctordleExplainPrompt(case: DoctordleCase, guesses: List<Docto
     else guesses.mapIndexed { i, g -> "${i + 1}. ${g.name} (${if (g.correct) "correct" else "incorrect"})" }.joinToString("\n")
     val outcome = if (solved) "The user solved it." else "The answer was revealed / user did not solve it."
     return buildString {
-        append("Study aid only, not clinical advice. Explain this Doctordle case for medical exam study.\n\n")
+        append("Explain this Doctordle case.\n\n")
         append("Diagnosis: ").append(case.diagnosis).append('\n')
         append("Outcome: ").append(outcome).append('\n')
         append("Guesses:\n").append(guessText).append("\n\n")
         append("Clues (verbatim):\n").append(clueText).append("\n\n")
         if (case.description.isNotBlank()) append("Case note:\n").append(case.description.take(1600)).append("\n\n")
-        append("Please explain:\n")
-        append("1. Why this diagnosis fits the clues (map key clues to the diagnosis).\n")
-        append("2. Key discriminators that point to it.\n")
-        append("3. Common mimics/differentials to rule out and why.\n")
-        append("Keep it concise, structured, and exam-oriented.")
+        append("Give a short explanation: why this diagnosis fits the clues, key discriminators, and main mimics to rule out. Keep it brief.")
     }
 }
 
@@ -125,7 +121,7 @@ fun DoctordleScreen(
     val oslerDb = remember { OslerDb(context) }
     val cs = MaterialTheme.colorScheme
     val rose = LocalOsler.current.tones.rose
-    val today = remember { DoctordleDaily.todayEpochDay() }
+    val today = DoctordleDaily.todayEpochDay()
     val maxGuesses = DoctordleDaily.MAX_GUESSES
 
     var loading by remember { mutableStateOf(true) }
@@ -146,7 +142,7 @@ fun DoctordleScreen(
     var explainPrompt by remember { mutableStateOf("") }
     val keyStore = remember { AiKeyStore(context) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(today) {
         val result = withContext(Dispatchers.IO) {
             runCatching {
                 // Read persisted settings first so the daily case is stable across restarts.
@@ -242,7 +238,7 @@ fun DoctordleScreen(
         if (!answered) return
         val prompt = buildDoctordleExplainPrompt(c, guesses, solved)
         explainPrompt = buildString {
-            append("Explain why ${c.diagnosis} is the diagnosis for this Doctordle case (study aid only, not clinical advice). ")
+            append("Explain why ${c.diagnosis} is the diagnosis for this Doctordle case. ")
             append("Clues: ")
             append(c.clues.ifEmpty { listOf(c.clue) }.joinToString(" | ").take(500))
             if (c.description.isNotBlank()) append(". Case note: ").append(c.description.take(350))
@@ -717,22 +713,28 @@ fun DoctordleScreen(
                     }
                     explainText != null -> item {
                         HairlineCard {
-                            OslerSelectableText(explainText!!, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
+                            val preview = explainText!!.take(900)
+                            SafeRichText(preview, modifier = Modifier.fillMaxWidth())
+                            if (explainText!!.length > 900) {
+                                Text("…", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                            }
                         }
                     }
                 }
-                item {
-                    Text("Study aid only — not clinical advice.", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-                }
                 if (!explainLoading) {
                     item {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            PillButton(text = "Close", onClick = { showExplain = false }, modifier = Modifier.weight(1f), filled = false)
-                            PillButton(text = "Continue in AI chat", onClick = {
+                        PillButton(
+                            text = "Continue in AI chat",
+                            onClick = {
                                 showExplain = false
                                 onOpenAiChat(explainPrompt)
-                            }, modifier = Modifier.weight(1f), enabled = explainPrompt.isNotBlank())
-                        }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = explainPrompt.isNotBlank(),
+                        )
+                    }
+                    item {
+                        PillButton(text = "Close", onClick = { showExplain = false }, modifier = Modifier.fillMaxWidth(), filled = false)
                     }
                 }
             }

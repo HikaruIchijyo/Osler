@@ -27,12 +27,17 @@ fun QotdScreen(onBack: () -> Unit, onStart: (QotdLaunch) -> Unit, onReport: () -
     val today = StudyInsights.todayEpochDay()
     val oslerDb = remember { com.osler.app.data.OslerDb(context) }
     val dbState = rememberDbState(today, settings.qotdHistoryJson, settings.qotdLastAnsweredEpochDay) {
-        oslerDb.importLegacyQotdHistory(settings.qotdHistoryJson)
-        val history = oslerDb.qotdHistoryDays()
-        val latest = oslerDb.latestQotd()
-        (history.containsKey(today)) to latest
+        runCatching {
+            oslerDb.importLegacyQotdHistory(settings.qotdHistoryJson)
+            val history = oslerDb.qotdHistoryDays()
+            val latest = oslerDb.latestQotd()
+            (history.containsKey(today)) to latest
+        }.getOrDefault(false to null)
     }
-    val answeredToday = dbState?.first ?: StudyInsights.isQotdAnswered(settings, today)
+    val dbAnswered = dbState?.first
+    val settingsAnswered = StudyInsights.isQotdAnswered(settings, today)
+    val answeredToday = dbAnswered == true || settingsAnswered
+    val resolving = dbAnswered == null && !settingsAnswered
     val lastCorrect = dbState?.second?.takeIf { it.first == today }?.second ?: settings.qotdLastCorrect
     val dbStreak = rememberDbState(dbState) { oslerDb.qotdStreak(today) }
     val streak = dbStreak ?: StudyInsights.streakFromHistory(StudyInsights.qotdHistory(settings).keys, today)
@@ -40,52 +45,68 @@ fun QotdScreen(onBack: () -> Unit, onStart: (QotdLaunch) -> Unit, onReport: () -
     Column(Modifier.fillMaxSize()) {
         BackBar("Question of the day", onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (answeredToday) {
-                val resultLabel = if (lastCorrect) "Correct" else "Incorrect"
-                val resultColor = if (lastCorrect) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                HairlineCard(onClick = onReport) {
-                    Text("You've done today's question", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+            when {
+                answeredToday -> {
+                    val resultLabel = if (lastCorrect) "Correct" else "Incorrect"
+                    val resultColor = if (lastCorrect) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                    HairlineCard(onClick = onReport) {
+                        Text("You've done today's question", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                        Text(
+                            "Result: $resultLabel · Streak $streak.",
+                            Modifier.padding(top = 4.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = resultColor,
+                        )
+                        Text(
+                            "Tap to see your streak and monthly analysis.",
+                            Modifier.padding(top = 4.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                resolving -> {
+                    HairlineCard {
+                        Text("Question of the Day", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                        Text(
+                            "Checking today's question…",
+                            Modifier.padding(top = 4.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                else -> {
+                    QotdCard(onStart = onStart, onReport = onReport, autoStart = autoStart)
+                }
+            }
+            if (!autoStart || answeredToday) {
+                HairlineCard {
+                    Text("How it works", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                     Text(
-                        "Result: $resultLabel · Streak $streak.",
+                        "One deterministic question per local day from your enabled QBank packs. You can turn it off in Settings > Study.",
                         Modifier.padding(top = 4.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = resultColor,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        "Tap to see your streak and monthly analysis.",
+                        "Answered today: ${if (answeredToday) "yes" else "not yet"} · Streak: $streak",
+                        Modifier.padding(top = 8.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                HairlineCard(onClick = {
+                    scope.launch { store.update(settings.copy(qotdSeenResetEpochDay = today)) }
+                }) {
+                    Text("Reset QOTD no-repeat pool", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        "If you've seen every question, reset the no-repeat pool to allow repeats (history stays).",
                         Modifier.padding(top = 4.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            } else {
-                QotdCard(onStart = onStart, onReport = onReport, autoStart = autoStart)
-            }
-            HairlineCard {
-                Text("How it works", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                Text(
-                    "One deterministic question per local day from your enabled QBank packs. You can turn it off in Settings > Study.",
-                    Modifier.padding(top = 4.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    "Answered today: ${if (answeredToday) "yes" else "not yet"} · Streak: $streak",
-                    Modifier.padding(top = 8.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            HairlineCard(onClick = {
-                scope.launch { store.update(settings.copy(qotdSeenResetEpochDay = today)) }
-            }) {
-                Text("Reset QOTD no-repeat pool", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                Text(
-                    "If you've seen every question, reset the no-repeat pool to allow repeats (history stays).",
-                    Modifier.padding(top = 4.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             Spacer(Modifier.height(24.dp))
         }
