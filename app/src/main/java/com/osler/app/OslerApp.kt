@@ -100,7 +100,7 @@ private object Routes {
     const val Qotd = "qotd?auto={auto}"
     const val QotdReport = "qotd-report"
     const val AiHome = "aichat-home"
-    const val AiChat = "aichat/{folder}?qid={qid}&docId={docId}&chatId={chatId}&prefill={prefill}"
+    const val AiChat = "aichat/{folder}?qid={qid}&docId={docId}&chatId={chatId}&prefill={prefill}&ref={ref}"
     const val SettingsAi = "settings?tab={tab}"
     const val Doctordle = "doctordle"
     const val DoctordleReport = "doctordle-report"
@@ -325,11 +325,24 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                     composable(Routes.Drug) { entry ->
                         val folder = entry.arguments?.getString("folder").orEmpty()
                         val docId = entry.arguments?.getString("docId")?.toIntOrNull() ?: 0
-                        DrugMonographScreen(folder, docId) { nav.popBackStack() }
+                        DrugMonographScreen(
+                            folder = folder,
+                            docId = docId,
+                            onBack = { nav.popBackStack() },
+                            onAskAi = { f, id, title ->
+                                if (settings.aiConsent) nav.navigate("aichat/$f?docId=$id&prefill=${android.net.Uri.encode("Explain this drug: $title. Give key uses, dosing considerations, contraindications, and important adverse effects.")}")
+                            },
+                        )
                     }
                     composable(Routes.Flashcards) { entry ->
                         val folder = entry.arguments?.getString("folder").orEmpty()
-                        FlashcardScreen(folder) { nav.popBackStack() }
+                        FlashcardScreen(
+                            folder = folder,
+                            onBack = { nav.popBackStack() },
+                            onAskAi = { f, title ->
+                                if (settings.aiConsent) nav.navigate("aichat/$f?prefill=${android.net.Uri.encode("Help me review this flashcard deck: $title. Quiz me and explain key concepts.")}")
+                            },
+                        )
                     }
                     composable(Routes.DueFlashcards) {
                         DueFlashcardsScreen(onBack = { nav.popBackStack() }) { folder, qid ->
@@ -343,9 +356,10 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                                 onBack = { nav.popBackStack() },
                                 onReport = { nav.navigate(Routes.DoctordleReport) { launchSingleTop = true } },
                                 onOpenAiSettings = { nav.navigate("settings?tab=ai") },
-                                onOpenAiChat = { prefill ->
+                                onOpenAiChat = { prefill, ref ->
                                     val encoded = android.net.Uri.encode(prefill)
-                                    nav.navigate("aichat/_?prefill=$encoded") { launchSingleTop = true }
+                                    val encodedRef = android.net.Uri.encode(ref)
+                                    nav.navigate("aichat/_?prefill=$encoded&ref=$encodedRef") { launchSingleTop = true }
                                 },
                             )
                         } else {
@@ -526,8 +540,11 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                         val folder = entry.arguments?.getString("folder").orEmpty().let { if (it == "_") "" else it }
                         val qid = entry.arguments?.getString("qid")?.toIntOrNull()?.takeIf { it > 0 }
                         val docId = entry.arguments?.getString("docId")?.toIntOrNull()?.takeIf { it > 0 }
-                        val chatId = entry.arguments?.getString("chatId")?.takeIf { !it.isNullOrBlank() }
+                        val chatIdArg = entry.arguments?.getString("chatId")?.takeIf { !it.isNullOrBlank() }
+                        val activeChatId = entry.savedStateHandle.get<String>("activeChatId")
+                        val chatId = chatIdArg ?: activeChatId
                         val prefill = entry.arguments?.getString("prefill")?.takeIf { !it.isNullOrBlank() }
+                        val initialRef = entry.arguments?.getString("ref")?.takeIf { !it.isNullOrBlank() }.orEmpty()
                         if (settings.aiConsent) {
                             AiChatScreen(
                                 folder = folder,
@@ -535,8 +552,10 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                                 docId = docId,
                                 chatId = chatId,
                                 prefill = prefill,
+                                initialReference = initialRef,
+                                onThreadCreated = { id -> entry.savedStateHandle["activeChatId"] = id },
                                 onBack = { nav.popBackStack() },
-                                onOpenSettings = { nav.navigate("settings?tab=ai") },
+                                onOpenSettings = { nav.navigate("settings?tab=ai") { launchSingleTop = true } },
                                 onOpenSource = { f, kind, itemId ->
                                     when (kind) {
                                         "drug" -> nav.navigate("drug/$f/$itemId")

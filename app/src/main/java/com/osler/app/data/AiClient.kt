@@ -162,7 +162,7 @@ object AiClient {
             append("tools, do not browse, and do not fetch/download URLs.\n")
             append("4. Do not provide file downloads, executable code for downloading, or instructions to manipulate app/network/security settings beyond the app's own provided UI.\n\n")
             append("<<<REFERENCE>>>\n")
-            append(AiContext.clip(context.ifBlank { "No module text is available." }, AiContext.MAX_CONTEXT_CHARS))
+            append(AiContext.clip(context.ifBlank { "No local module reference text was provided. Use the user's question and answer from general medical knowledge when needed." }, AiContext.MAX_CONTEXT_CHARS))
             append("\n<<<END>>>")
         }
     }

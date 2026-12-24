@@ -15,10 +15,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.osler.app.ui.components.OslerIcons as Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.FileDownload
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -735,7 +731,8 @@ fun SettingsScreen(
                 }
             }
             when (aiSelected) {
-                "Assistant" -> item {
+                "Assistant" -> {
+                item {
                     var promptSheetId by remember { mutableStateOf<String?>(null) }
                     var promptSheetMode by remember { mutableStateOf("pick") } // pick | view | edit
                     val sheetPrompt = aiPrompts.firstOrNull { it.id == promptSheetId }
@@ -760,7 +757,8 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-
+                }
+                item {
                     HairlineCard {
                         SectionLabel("Chat features")
                         SwitchRow("Suggestion chips", s.aiSuggestions) { onChange(s.copy(aiSuggestions = it)) }
@@ -776,7 +774,8 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-
+                }
+                item {
                     HairlineCard {
                         SectionLabel("Instructions / prompts")
                         Text(
@@ -828,7 +827,7 @@ fun SettingsScreen(
                     if (sheetPrompt != null) {
                         androidx.compose.material3.ModalBottomSheet(
                             onDismissRequest = { promptSheetId = null },
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
                             contentColor = MaterialTheme.colorScheme.onSurface,
                             scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f),
                         ) {
@@ -924,6 +923,7 @@ fun SettingsScreen(
                         }
                     }
                 }
+                }
                 "Model" -> item {
                     HairlineCard {
                         SectionLabel("Model")
@@ -980,7 +980,7 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Column(Modifier.padding(top = 4.dp)) {
+                            Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 aiModels.forEach { m ->
                                     val selected = s.aiModel == m
                                     HairlineCard(

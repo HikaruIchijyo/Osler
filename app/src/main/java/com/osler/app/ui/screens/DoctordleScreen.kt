@@ -111,7 +111,7 @@ fun DoctordleScreen(
     onBack: () -> Unit,
     onReport: () -> Unit = {},
     onOpenAiSettings: () -> Unit = {},
-    onOpenAiChat: (prefill: String) -> Unit = {},
+    onOpenAiChat: (prefill: String, context: String) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     val store = remember { SettingsStore(context) }
@@ -140,6 +140,7 @@ fun DoctordleScreen(
     var explainError by remember { mutableStateOf<String?>(null) }
     var explainJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var explainPrompt by remember { mutableStateOf("") }
+    var explainQuestion by remember { mutableStateOf("") }
     val keyStore = remember { AiKeyStore(context) }
 
     LaunchedEffect(today) {
@@ -249,12 +250,21 @@ fun DoctordleScreen(
         val c = case ?: return
         if (!answered) return
         val prompt = buildDoctordleExplainPrompt(c, guesses, solved)
-        explainPrompt = buildString {
+        val caseContext = buildString {
+            append("Doctordle case\n")
+            append("Diagnosis: ").append(c.diagnosis).append('\n')
+            append("Outcome: ").append(if (solved) "Solved by the user." else "Answer revealed / not solved.").append('\n')
+            val clueText = c.clues.ifEmpty { listOf(c.clue) }.filter { it.isNotBlank() }
+            if (clueText.isNotEmpty()) {
+                append("Clues:\n")
+                clueText.forEachIndexed { i, clue -> append(i + 1).append(". ").append(clue.take(220)).append('\n') }
+            }
+            if (c.description.isNotBlank()) append("Case note: ").append(c.description.take(500))
+        }.trim()
+        explainPrompt = caseContext
+        explainQuestion = buildString {
             append("Explain why ${c.diagnosis} is the diagnosis for this Doctordle case. ")
-            append("Clues: ")
-            append(c.clues.ifEmpty { listOf(c.clue) }.joinToString(" | ").take(500))
-            if (c.description.isNotBlank()) append(". Case note: ").append(c.description.take(350))
-            append(". Give key discriminators and common mimics to rule out.")
+            append("Give key discriminators and common mimics to rule out.")
         }
         explainText = null
         explainError = null
@@ -291,7 +301,7 @@ fun DoctordleScreen(
                         keys = allKeys,
                         hasSavedKeys = hasSaved,
                         model = model,
-                        context = "",
+                        context = caseContext,
                         history = emptyList(),
                         question = prompt,
                         persona = promptText,
@@ -743,10 +753,10 @@ fun DoctordleScreen(
                             onClick = {
                                 explainJob?.cancel(); explainJob = null
                                 showExplain = false
-                                onOpenAiChat(explainPrompt)
+                                onOpenAiChat(explainQuestion, explainPrompt)
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            enabled = explainPrompt.isNotBlank(),
+                            enabled = explainQuestion.isNotBlank(),
                         )
                     }
                     item {

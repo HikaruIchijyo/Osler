@@ -20,6 +20,7 @@ object AiContext {
             val repo = PackRepository(context)
             val parts = mutableListOf<String>()
             parts += "Module: ${clip(pack.title, 120)}"
+            val kind = PackCatalog.kindOf(pack, repo)
             when {
                 qid != null && qid > 0 -> {
                     val q = repo.questions(pack, questionIds = listOf(qid)).firstOrNull()
@@ -35,15 +36,46 @@ object AiContext {
                     }
                 }
                 docId != null && docId > 0 -> {
-                    val doc = repo.libraryDoc(pack, docId)
-                    parts += "Article: ${clip(doc.title, 160)}"
-                    if (doc.body.isNotBlank()) parts += clip(doc.body, MAX_CONTEXT_CHARS)
+                    if (kind.isDrug || repo.isLexiDatabase(pack)) {
+                        val drug = repo.drugMonograph(pack, docId)
+                        parts += "Drug monograph: ${clip(drug.title, 160)}"
+                        if (drug.chapter.isNotBlank()) parts += "Chapter: ${clip(drug.chapter, 160)}"
+                        val body = drug.sections.joinToString("\n\n") { s ->
+                            buildString {
+                                if (s.heading.isNotBlank()) append(s.heading).append(": ")
+                                append(s.body)
+                            }
+                        }
+                        if (body.isNotBlank()) parts += clip(body, MAX_CONTEXT_CHARS)
+                    } else {
+                        val doc = repo.libraryDoc(pack, docId)
+                        parts += "Article: ${clip(doc.title, 160)}"
+                        if (doc.body.isNotBlank()) parts += clip(doc.body, MAX_CONTEXT_CHARS)
+                    }
                 }
                 else -> {
-                    // Subject names only exist in QBank packs; skip the query for other kinds.
-                    if (PackCatalog.kindOf(pack, repo).isBank) {
-                        val names = repo.subjects(pack).take(20).joinToString(", ") { it.name }
-                        if (names.isNotBlank()) parts += "Topics in this module: ${clip(names, 600)}"
+                    when {
+                        kind.isBank -> {
+                            val names = repo.subjects(pack).take(20).joinToString(", ") { it.name }
+                            if (names.isNotBlank()) parts += "Topics in this module: ${clip(names, 600)}"
+                        }
+                        kind == PackKind.FLASHCARD -> {
+                            val cards = repo.flashcards(pack).take(12)
+                            if (cards.isNotEmpty()) {
+                                parts += "Flashcard deck excerpt:"
+                                cards.forEachIndexed { i, c ->
+                                    parts += "${i + 1}. Q: ${clip(c.front, 220)}\nA: ${clip(c.back, 320)}"
+                                }
+                            }
+                        }
+                        kind == PackKind.LIBRARY -> {
+                            val entries = repo.libraryEntries(pack).take(20).joinToString(", ") { it.name }
+                            if (entries.isNotBlank()) parts += "Topics in this module: ${clip(entries, 600)}"
+                        }
+                        kind.isDrug -> {
+                            val entries = repo.drugEntries(pack).take(20).joinToString(", ") { it.name }
+                            if (entries.isNotBlank()) parts += "Drugs in this module: ${clip(entries, 600)}"
+                        }
                     }
                 }
             }

@@ -152,7 +152,12 @@ private fun DrugLibraryScreen(folder: String, onBack: () -> Unit, onOpenDrug: (I
 
 /** One monograph, every section a collapsible card. */
 @Composable
-fun DrugMonographScreen(folder: String, docId: Int, onBack: () -> Unit) {
+fun DrugMonographScreen(
+    folder: String,
+    docId: Int,
+    onBack: () -> Unit,
+    onAskAi: (folder: String, docId: Int, title: String) -> Unit = { _, _, _ -> },
+) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val repo = remember { PackRepository(context) }
@@ -171,6 +176,14 @@ fun DrugMonographScreen(folder: String, docId: Int, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize()) {
         BackBar(m?.title?.takeIf { it.isNotBlank() } ?: "Monograph", onBack) {
+            if (m != null) {
+                RoundIconButton(
+                    icon = Icons.Rounded.AutoAwesome,
+                    desc = "Ask AI about this drug",
+                    tint = cs.primary,
+                    onClick = { onAskAi(folder, docId, m.title.ifBlank { "this drug" }) },
+                )
+            }
             RoundIconButton(
                 icon = Icons.Rounded.Bookmark,
                 desc = if (bookmarked) "Remove bookmark" else "Bookmark",

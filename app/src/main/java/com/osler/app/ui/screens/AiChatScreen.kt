@@ -153,6 +153,8 @@ fun AiChatScreen(
     docId: Int? = null,
     chatId: String? = null,
     prefill: String? = null,
+    initialReference: String = "",
+    onThreadCreated: (String) -> Unit = {},
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenSource: (folder: String, kind: String, itemId: Int) -> Unit = { _, _, _ -> },
@@ -165,8 +167,8 @@ fun AiChatScreen(
     val scope = rememberCoroutineScope()
 
     var selectedFolder by remember(folder, chatId) { mutableStateOf(folder) }
-    var moduleTitle by remember(folder, chatId) { mutableStateOf(folder) }
-    var reference by remember(folder, qid, docId) { mutableStateOf("") }
+    var moduleTitle by remember(folder, chatId) { mutableStateOf(if (folder.isBlank() && initialReference.isNotBlank()) "This case" else folder) }
+    var reference by remember(folder, qid, docId, initialReference) { mutableStateOf(if (folder.isBlank()) initialReference else "") }
     var modules by remember { mutableStateOf<List<PackInfo>>(emptyList()) }
     var showModulePicker by remember { mutableStateOf(false) }
     var sourceHits by remember(selectedFolder, qid, docId) { mutableStateOf<List<com.osler.app.data.OslerDb.ModuleSearchHit>>(emptyList()) }
@@ -175,11 +177,17 @@ fun AiChatScreen(
             runCatching { PackStore(context).installedPacks() }.getOrDefault(emptyList())
         }
     }
-    LaunchedEffect(selectedFolder, qid, docId) {
-        if (selectedFolder.isBlank()) { moduleTitle = ""; reference = ""; sourceHits = emptyList(); return@LaunchedEffect }
+    LaunchedEffect(selectedFolder, qid, docId, initialReference) {
+        if (selectedFolder.isBlank()) {
+            moduleTitle = if (initialReference.isNotBlank()) "This case" else ""
+            reference = initialReference
+            sourceHits = emptyList()
+            return@LaunchedEffect
+        }
         val (title, ref, hits) = withContext(Dispatchers.IO) {
             val t = PackStore(context).find(selectedFolder)?.title?.take(120) ?: selectedFolder
-            val r = AiContext.build(context, selectedFolder, qid, docId)
+            val built = AiContext.build(context, selectedFolder, qid, docId)
+            val r = built.ifBlank { initialReference }
             val q = when {
                 qid != null -> runCatching {
                     val pack = PackStore(context).find(selectedFolder)
@@ -285,6 +293,7 @@ fun AiChatScreen(
         if (!existing.isNullOrBlank()) return existing
         val created = chatStore.create(folder = selectedFolder, moduleTitle = moduleTitle, firstUserText = firstUserText)
         threadId = created.id
+        onThreadCreated(created.id)
         return created.id
     }
 
@@ -437,9 +446,9 @@ fun AiChatScreen(
                     Text(grounding, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PillButton(if (moduleTitle.isBlank()) "Choose module" else "Change module", { showModulePicker = true }, height = 40.dp, filled = false)
-                        if (moduleTitle.isNotBlank()) PillButton("Clear module", {
-                            selectedFolder = ""; moduleTitle = ""; reference = ""
+                        PillButton(if (selectedFolder.isBlank()) "Choose module" else "Change module", { showModulePicker = true }, height = 40.dp, filled = false)
+                        if (selectedFolder.isNotBlank()) PillButton("Clear module", {
+                            selectedFolder = ""; moduleTitle = ""; reference = ""; sourceHits = emptyList()
                         }, height = 40.dp, filled = false)
                     }
                     Text("Questions are sent to Gemini only when you tap Ask. Local chat history stays on this device.", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
@@ -634,7 +643,7 @@ fun AiChatScreen(
     if (showModulePicker) {
         androidx.compose.material3.ModalBottomSheet(
             onDismissRequest = { showModulePicker = false },
-            containerColor = cs.surfaceContainerHigh.copy(alpha = 0.96f),
+            containerColor = cs.surfaceContainer,
             contentColor = cs.onSurface,
             scrimColor = cs.scrim.copy(alpha = 0.32f),
             tonalElevation = 0.dp,

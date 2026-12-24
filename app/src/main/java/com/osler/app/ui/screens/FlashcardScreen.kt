@@ -41,7 +41,11 @@ import kotlinx.coroutines.withContext
 
 /** Flashcard deck for one pack: tap to flip, swipe-free buttons, bookmark per card. */
 @Composable
-fun FlashcardScreen(folder: String, onBack: () -> Unit) {
+fun FlashcardScreen(
+    folder: String,
+    onBack: () -> Unit,
+    onAskAi: (folder: String, title: String) -> Unit = { _, _ -> },
+) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val tones = LocalOsler.current.tones
@@ -66,6 +70,12 @@ fun FlashcardScreen(folder: String, onBack: () -> Unit) {
         BackBar(title, onBack) {
             if (cards.orEmpty().isNotEmpty()) {
                 val card = cards!![index.coerceIn(0, cards!!.lastIndex)]
+                RoundIconButton(
+                    icon = Icons.Rounded.AutoAwesome,
+                    desc = "Ask AI about this deck",
+                    tint = cs.primary,
+                    onClick = { onAskAi(folder, title) },
+                )
                 RoundIconButton(
                     icon = Icons.Rounded.Bookmark,
                     desc = if (bookmarked) "Remove bookmark" else "Bookmark card",
