@@ -166,30 +166,38 @@ fun SearchScreen(
                                 )
                             }
                         }
-                        // Fast path: query existing index first.
+                        // Ensure installed packs are indexed (cheap no-op when markers match).
+                        runCatching { com.osler.app.data.ModuleSearchIndexer.ensureIndexed(context) }
+                            .onFailure { t -> if (t !is CancellationException) AppLog.w("Search", "Index ensure failed", t.message.orEmpty(), t) }
                         addIndexed(db.searchModuleContent(q, limit = 80))
-                        if (out.isNotEmpty()) {
-                            indexedOk = true
-                            withContext(Dispatchers.Main) { results = out.toList() }
-                        } else {
-                            // Build missing indexes only when fast path found nothing.
-                            com.osler.app.data.ModuleSearchIndexer.ensureIndexed(context)
-                            addIndexed(db.searchModuleContent(q, limit = 80))
-                            indexedOk = true
-                            if (out.isNotEmpty()) withContext(Dispatchers.Main) { results = out.toList() }
-                        }
+                        indexedOk = true
+                        if (out.isNotEmpty()) withContext(Dispatchers.Main) { results = out.toList() }
                     }
                 }.onFailure { t ->
                     if (t !is CancellationException) AppLog.w("Search", "Unified index search failed", t.message.orEmpty(), t)
                     else if (!currentCoroutineContext().isActive) throw t
                 }
 
-                // Skip expensive per-pack deep scan when index already answered; it makes search feel stuck.
-                val needFallback = !indexedOk || out.size < 8
-                val fallbackDeadline = SystemClock.elapsedRealtime() + 8_000L
+                // Deep fallback: fills gaps (e.g. non-indexed library/drug content) but is bounded.
+                // Always run a limited pass so qbank-only index results don't hide drugs/articles.
+                val kindsCovered = out.map { it.kind }.toSet()
+                val needsMoreKinds = Hit.Kind.entries.any { k -> k !in kindsCovered }
+                val needFallback = !indexedOk || out.size < 8 || needsMoreKinds
+                val fallbackDeadline = SystemClock.elapsedRealtime() + if (out.isEmpty()) 10_000L else 4_000L
+                val maxFallbackHits = if (out.isEmpty()) 40 else 20
                 if (needFallback) for (row in rows) {
-                    if (SystemClock.elapsedRealtime() > fallbackDeadline || out.size >= 40) break
+                    if (SystemClock.elapsedRealtime() > fallbackDeadline || out.size >= 60) break
                     currentCoroutineContext().ensureActive()
+                    // Skip deep scan for a pack kind we already have enough of (keeps search responsive).
+                    val rowKind = when {
+                        row.kind == PackKind.QBank -> Hit.Kind.Question
+                        row.kind == PackKind.Flashcards -> Hit.Kind.Flashcard
+                        row.kind == PackKind.Library && repo.isLexiDatabase(row.pack) -> Hit.Kind.Drug
+                        row.kind == PackKind.Library -> Hit.Kind.Article
+                        else -> null
+                    }
+                    val kindCount = if (rowKind == null) 0 else out.count { it.kind == rowKind }
+                    if (rowKind != null && rowKind in kindsCovered && kindCount >= 5 && out.size >= maxFallbackHits) continue
                     val packHits: List<Hit> = try {
                         withTimeout(PACK_TIMEOUT_MS) {
                             when {

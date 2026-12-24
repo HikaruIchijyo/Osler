@@ -82,7 +82,7 @@ fun QotdScreen(onBack: () -> Unit, onStart: (QotdLaunch) -> Unit, onReport: () -
             when {
                 loading -> QotdLoadingCard()
                 answeredToday -> QotdDoneCard(done = done, onReport = onReport)
-                else -> QotdCard(onStart = onStart, onReport = onReport, autoStart = autoStart)
+                else -> QotdCard(onStart = onStart, onReport = onReport, autoStart = true)
             }
                 Spacer(Modifier.height(24.dp))
             }

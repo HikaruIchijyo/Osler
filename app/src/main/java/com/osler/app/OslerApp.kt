@@ -481,7 +481,11 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                         val auto = backStackEntry.arguments?.getBoolean("auto") == true
                         QotdScreen(
                             onBack = { nav.popBackStack() },
-                            onStart = { launch -> startQotd(launch) },
+                            onStart = { launch ->
+                                // Remove intermediate QOTD card screen so back stack stays clean.
+                                nav.popBackStack(Routes.Qotd, inclusive = true, saveState = false)
+                                startQotd(launch)
+                            },
                             onReport = { nav.navigate(Routes.QotdReport) { launchSingleTop = true } },
                             autoStart = auto,
                         )
@@ -509,11 +513,8 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             onBack = { nav.popBackStack() },
                             onFinish = {
                                 when {
-                                    quiz.qotd ->
-                                        nav.navigate(Routes.Qotd) {
-                                            popUpTo(Routes.Qotd) { inclusive = true }
-                                            launchSingleTop = true
-                                        }
+                                    // QOTD: return to the origin screen; the quiz already shows the answered question.
+                                    quiz.qotd -> nav.popBackStack()
                                     quiz.questions.size <= 1 ->
                                         nav.popBackStack(Routes.Quiz, inclusive = true)
                                     else ->

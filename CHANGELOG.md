@@ -9,7 +9,9 @@
 - **FTS5 module search.** Search index uses SQLite FTS5 for fast candidate retrieval (with BM25 ordering) and falls back to the legacy LIKE index when FTS is unavailable/empty.
 
 ### Fixed
-- **QOTD loading blink.** Question of the Day now uses a single loading state instead of flickering between “Checking today's question…” and a second loading screen.
+- **Search coverage.** Search no longer hides drugs/articles when QBank results are present; it ensures the index, uses FTS5 fast path, and runs a bounded fallback for missing content kinds.
+- **QOTD loading/navigation.** Question of the Day auto-starts into the question (no bank-details card blink) and returns cleanly after completion instead of stacking extra QOTD screens.
+- **QBank bookmark.** Bookmark is now an icon-only toggle in the question action row (no oversized wrapped label).
 - **AI settings navigation.** Opening AI settings directly from AI chat returns to chat on back.
 - **Hardening.** Gemini API key stays header-only; server error text redacted; image size capped.
 

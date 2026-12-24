@@ -286,19 +286,30 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                         ToolChip(Icons.Rounded.AutoAwesome, "Ask AI", false) { onAskAi(question.id) }
                     }
                     if (question.id > 0) {
-                        ToolChip(
-                            icon = if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                            label = if (bookmarked) "Saved" else "Bookmark",
-                            on = bookmarked,
+                        val haptic = rememberHaptic()
+                        Surface(
                             onClick = {
                                 if (studyKey.isNotBlank()) {
+                                    haptic(com.osler.app.ui.components.Tick.Select)
                                     bookmarked = !bookmarked
                                     study.setBookmarked(session.folder, studyKey, bookmarked)
                                     toast.show(if (bookmarked) "Saved to bookmarks" else "Removed bookmark")
                                     AppLog.i("QBank", "Bookmark toggled", "folder=${session.folder} key=$studyKey bookmarked=$bookmarked")
                                 }
                             },
-                        )
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (bookmarked) cs.primaryContainer else cs.surfaceContainerLow,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, if (bookmarked) androidx.compose.ui.graphics.Color.Transparent else cs.outlineVariant),
+                        ) {
+                            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                                Icon(
+                                    if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                    contentDescription = if (bookmarked) "Remove bookmark" else "Bookmark question",
+                                    modifier = Modifier.size(20.dp),
+                                    tint = if (bookmarked) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 }
                 HighlightableStem(
