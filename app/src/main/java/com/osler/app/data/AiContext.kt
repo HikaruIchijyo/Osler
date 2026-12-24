@@ -36,13 +36,14 @@ object AiContext {
                     }
                 }
                 docId != null && docId > 0 -> {
-                    if (kind.isDrug || repo.isLexiDatabase(pack)) {
+                    val isLexi = repo.isLexiDatabase(pack)
+                    if (isLexi) {
                         val drug = repo.drugMonograph(pack, docId)
                         parts += "Drug monograph: ${clip(drug.title, 160)}"
                         if (drug.chapter.isNotBlank()) parts += "Chapter: ${clip(drug.chapter, 160)}"
                         val body = drug.sections.joinToString("\n\n") { s ->
                             buildString {
-                                if (s.heading.isNotBlank()) append(s.heading).append(": ")
+                                if (s.label.isNotBlank()) append(s.label).append(": ")
                                 append(s.body)
                             }
                         }
@@ -54,12 +55,13 @@ object AiContext {
                     }
                 }
                 else -> {
+                    val isLexi = repo.isLexiDatabase(pack)
                     when {
                         kind.isBank -> {
                             val names = repo.subjects(pack).take(20).joinToString(", ") { it.name }
                             if (names.isNotBlank()) parts += "Topics in this module: ${clip(names, 600)}"
                         }
-                        kind == PackKind.FLASHCARD -> {
+                        kind.isFlashcards -> {
                             val cards = repo.flashcards(pack).take(12)
                             if (cards.isNotEmpty()) {
                                 parts += "Flashcard deck excerpt:"
@@ -68,13 +70,13 @@ object AiContext {
                                 }
                             }
                         }
-                        kind == PackKind.LIBRARY -> {
+                        isLexi -> {
+                            val names = repo.drugChapters(pack).take(20).map { it.title }.filter { it.isNotBlank() }
+                            if (names.isNotEmpty()) parts += "Drug chapters in this module: ${clip(names.joinToString(", "), 600)}"
+                        }
+                        kind.isLibrary -> {
                             val entries = repo.libraryEntries(pack).take(20).joinToString(", ") { it.name }
                             if (entries.isNotBlank()) parts += "Topics in this module: ${clip(entries, 600)}"
-                        }
-                        kind.isDrug -> {
-                            val entries = repo.drugEntries(pack).take(20).joinToString(", ") { it.name }
-                            if (entries.isNotBlank()) parts += "Drugs in this module: ${clip(entries, 600)}"
                         }
                     }
                 }

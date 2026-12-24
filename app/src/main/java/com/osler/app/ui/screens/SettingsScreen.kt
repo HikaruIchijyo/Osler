@@ -739,89 +739,89 @@ fun SettingsScreen(
                     var sheetName by remember(promptSheetId, promptSheetMode) { mutableStateOf(sheetPrompt?.name.orEmpty()) }
                     var sheetText by remember(promptSheetId, promptSheetMode) { mutableStateOf(sheetPrompt?.text.orEmpty()) }
 
-                    HairlineCard {
-                        SectionLabel("AI assistant (beta)")
-                        SwitchRow("Use Gemini assistant", s.aiConsent) { onChange(s.copy(aiConsent = it)) }
-                        Text(
-                            "Off until you turn it on. When you ask a question, text from the module you " +
-                                "have open is sent to Google Gemini using your own API key. Questions and " +
-                                "answers stay in memory and are never put in a backup.",
-                            Modifier.padding(top = 8.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            "AI can be wrong. Check important medical information against authoritative sources.",
-                            Modifier.padding(top = 6.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                item {
-                    HairlineCard {
-                        SectionLabel("Chat features")
-                        SwitchRow("Suggestion chips", s.aiSuggestions) { onChange(s.copy(aiSuggestions = it)) }
-                        SwitchRow("Show local sources", s.aiShowSources) { onChange(s.copy(aiShowSources = it)) }
-                        SwitchRow("Allow image attachments", s.aiAllowImages) { onChange(s.copy(aiAllowImages = it)) }
-                        SwitchRow("Online PubMed/PMC citations", s.aiOnlineSources) { onChange(s.copy(aiOnlineSources = it)) }
-                        Text("Shows clickable PubMed/PMC links when the AI includes PMID/PMCID IDs. No automatic browsing.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        SwitchRow("Prefer concise answers", s.aiConcise) { onChange(s.copy(aiConcise = it)) }
-                        Text(
-                            "Images are sent to Gemini only when you tap Ask. Local sources are opened inside Osler.",
-                            Modifier.padding(top = 8.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                item {
-                    HairlineCard {
-                        SectionLabel("Instructions / prompts")
-                        Text(
-                            "Tap a prompt to view, edit, or select it. The built-in safety rules always apply.",
-                            Modifier.padding(top = 4.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            aiPrompts.forEach { p ->
-                                val active = s.aiActivePromptId == p.id
-                                HairlineCard(onClick = { promptSheetId = p.id; promptSheetMode = "pick" }) {
-                                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                                        Column(Modifier.weight(1f).padding(end = 10.dp)) {
-                                            Text(
-                                                p.name,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                            )
-                                            Text(
-                                                if (active) "Active prompt" else "Tap to view / edit / select",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                        if (active) {
-                                            Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        HairlineCard {
+                            SectionLabel("AI assistant (beta)")
+                            SwitchRow("Use Gemini assistant", s.aiConsent) { onChange(s.copy(aiConsent = it)) }
+                            Text(
+                                "Off until you turn it on. When you ask a question, text from the module you " +
+                                    "have open is sent to Google Gemini using your own API key. Questions and " +
+                                    "answers stay in memory and are never put in a backup.",
+                                Modifier.padding(top = 8.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                "AI can be wrong. Check important medical information against authoritative sources.",
+                                Modifier.padding(top = 6.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+
+                        HairlineCard {
+                            SectionLabel("Chat features")
+                            SwitchRow("Suggestion chips", s.aiSuggestions) { onChange(s.copy(aiSuggestions = it)) }
+                            SwitchRow("Show local sources", s.aiShowSources) { onChange(s.copy(aiShowSources = it)) }
+                            SwitchRow("Allow image attachments", s.aiAllowImages) { onChange(s.copy(aiAllowImages = it)) }
+                            SwitchRow("Online PubMed/PMC citations", s.aiOnlineSources) { onChange(s.copy(aiOnlineSources = it)) }
+                            Text("Shows clickable PubMed/PMC links when the AI includes PMID/PMCID IDs. No automatic browsing.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            SwitchRow("Prefer concise answers", s.aiConcise) { onChange(s.copy(aiConcise = it)) }
+                            Text(
+                                "Images are sent to Gemini only when you tap Ask. Local sources are opened inside Osler.",
+                                Modifier.padding(top = 8.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+
+                        HairlineCard {
+                            SectionLabel("Instructions / prompts")
+                            Text(
+                                "Tap a prompt to view, edit, or select it. The built-in safety rules always apply.",
+                                Modifier.padding(top = 4.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                aiPrompts.forEach { p ->
+                                    val active = s.aiActivePromptId == p.id
+                                    HairlineCard(onClick = { promptSheetId = p.id; promptSheetMode = "pick" }) {
+                                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                                                Text(
+                                                    p.name,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                                )
+                                                Text(
+                                                    if (active) "Active prompt" else "Tap to view / edit / select",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                            if (active) {
+                                                Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                                            }
                                         }
                                     }
                                 }
                             }
+                            PillButton(
+                                "New prompt",
+                                onClick = {
+                                    val fresh = com.osler.app.data.AiPrompts.newPrompt()
+                                    val updated = com.osler.app.data.AiPrompts.upsert(s, fresh)
+                                    onChange(updated)
+                                    promptSheetId = fresh.id
+                                    promptSheetMode = "edit"
+                                    toast.show("New prompt added.")
+                                },
+                                modifier = Modifier.padding(top = 10.dp),
+                                height = 46.dp,
+                                filled = false,
+                            )
                         }
-                        PillButton(
-                            "New prompt",
-                            onClick = {
-                                val fresh = com.osler.app.data.AiPrompts.newPrompt()
-                                val updated = com.osler.app.data.AiPrompts.upsert(s, fresh)
-                                onChange(updated)
-                                promptSheetId = fresh.id
-                                promptSheetMode = "edit"
-                                toast.show("New prompt added.")
-                            },
-                            modifier = Modifier.padding(top = 10.dp),
-                            height = 46.dp,
-                            filled = false,
-                        )
                     }
 
                     if (sheetPrompt != null) {
