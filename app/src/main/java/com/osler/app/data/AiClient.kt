@@ -56,6 +56,7 @@ object AiClient {
     const val CODE_NETWORK = -4
     const val CODE_BLOCKED = -5
     const val CODE_PARSE = -6
+    const val QUOTA_COOLDOWN_MS = 60_000L
 
     sealed interface Result<out T> {
         data class Ok<out T>(val value: T) : Result<T>
@@ -65,6 +66,49 @@ object AiClient {
     data class Turn(val role: String, val text: String)
 
     fun isValidModel(model: String): Boolean = MODEL_ID.matches(model)
+
+    /**
+     * Try keys in order (skipping exhausted ones) and mark quota-exhausted keys.
+     * Blocking: callers should run on IO.
+     */
+    fun generateWithFallback(
+        keys: List<Pair<String, String>>,
+        hasSavedKeys: Boolean,
+        model: String,
+        context: String,
+        history: List<Turn>,
+        question: String,
+        persona: String? = null,
+        isExhausted: (String) -> Boolean,
+        markExhausted: (String, Long) -> Unit,
+        clearExhausted: (String) -> Unit,
+    ): Result<String> {
+        val usable = keys.filter { (id, _) -> !isExhausted(id) }
+        if (usable.isEmpty()) {
+            return Result.Err(
+                if (hasSavedKeys) "No usable API key right now (keys are cooling down after quota). Add another key or try again shortly."
+                else "No API key found. Add your Gemini API key in Settings › AI."
+            )
+        }
+        var lastErr: Result.Err? = null
+        for ((kid, key) in usable) {
+            when (val result = generate(key, model, context, history, question, persona)) {
+                is Result.Ok -> {
+                    clearExhausted(kid)
+                    return result
+                }
+                is Result.Err -> {
+                    lastErr = result
+                    if (result.code == 429 || result.code == 403) {
+                        markExhausted(kid, System.currentTimeMillis() + QUOTA_COOLDOWN_MS)
+                        continue
+                    }
+                    return result
+                }
+            }
+        }
+        return lastErr ?: Result.Err("Could not reach Gemini.")
+    }
 
     /**
      * Pick the most economical but capable model from a fetched list.

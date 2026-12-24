@@ -267,16 +267,13 @@ fun DoctordleScreen(
         explainJob?.cancel()
         val job = scope.launch {
             try {
-                val (usableKeys, hasSaved) = withContext(Dispatchers.IO) {
-                    val all = keyStore.loadKeys()
-                    all.filter { (kid, _) -> !keyStore.isExhausted(kid) } to keyStore.hasKey()
+                val (allKeys, hasSaved) = withContext(Dispatchers.IO) {
+                    keyStore.loadKeys() to keyStore.hasKey()
                 }
                 val promptText = AiPrompts.activeText(settings)
-                var reply: String? = null
-                var error: String? = null
                 var model = if (AiClient.isValidModel(settings.aiModel)) settings.aiModel else AiClient.DEFAULT_MODEL
                 if (settings.aiModel.isBlank() || settings.aiModel == AiClient.DEFAULT_MODEL || !AiClient.isValidModel(settings.aiModel)) {
-                    val firstKey = usableKeys.firstOrNull()?.second
+                    val firstKey = allKeys.firstOrNull { (id, _) -> !keyStore.isExhausted(id) }?.second ?: allKeys.firstOrNull()?.second
                     if (firstKey != null) {
                         val fetched = withContext(Dispatchers.IO) { AiClient.fetchModels(firstKey) }
                         if (fetched is AiClient.Result.Ok) {
@@ -285,34 +282,22 @@ fun DoctordleScreen(
                         }
                     }
                 }
-                for ((kid, key) in usableKeys) {
-                    val result = withContext(Dispatchers.IO) {
-                        AiClient.generate(key, model, "", emptyList(), prompt, promptText)
-                    }
-                    when (result) {
-                        is AiClient.Result.Ok -> {
-                            reply = result.value
-                            withContext(Dispatchers.IO) { keyStore.clearExhausted(kid) }
-                            break
-                        }
-                        is AiClient.Result.Err -> {
-                            error = result.message
-                            if (result.code == 429 || result.code == 403) {
-                                withContext(Dispatchers.IO) {
-                                    keyStore.markExhausted(kid, System.currentTimeMillis() + 60_000L)
-                                }
-                                continue
-                            }
-                            break
-                        }
-                    }
+                val result = withContext(Dispatchers.IO) {
+                    AiClient.generateWithFallback(
+                        keys = allKeys,
+                        hasSavedKeys = hasSaved,
+                        model = model,
+                        context = "",
+                        history = emptyList(),
+                        question = prompt,
+                        persona = promptText,
+                        isExhausted = { keyStore.isExhausted(it) },
+                        markExhausted = { id, until -> keyStore.markExhausted(id, until) },
+                        clearExhausted = { keyStore.clearExhausted(it) },
+                    )
                 }
-                if (usableKeys.isEmpty()) {
-                    error = if (hasSaved) "No usable API key right now (keys cooling down after quota). Add another key or try again shortly."
-                    else "No Gemini API key found. Add a key in Settings › AI."
-                }
-                explainText = reply
-                explainError = if (reply == null) (error ?: "Could not reach Gemini.") else null
+                explainText = (result as? AiClient.Result.Ok)?.value
+                explainError = (result as? AiClient.Result.Err)?.message
             } catch (_: kotlinx.coroutines.CancellationException) {
                 if (explainJob === coroutineContext[kotlinx.coroutines.Job]) explainError = "Request stopped."
             } finally {
@@ -336,13 +321,12 @@ fun DoctordleScreen(
                     totalCorrectAnswers = oslerDb.qotdHistoryDays().count { it.value },
                 )
             }
-            val fresh = store.settings.first()
-            store.update(
+            store.update { fresh ->
                 fresh.copy(
                     doctordleSolved = solvedAnswer,
                     doctordleLastAnsweredEpochDay = today,
                 )
-            )
+            }
         }
     }
 
@@ -393,7 +377,7 @@ fun DoctordleScreen(
         if (isDaily) {
             scope.launch {
                 val latest = store.settings.first()
-                val next = latest.copy(
+                val base = latest.copy(
                     doctordleDateEpochDay = today,
                     doctordleCaseId = c.caseId,
                     doctordleGuessesJson = DoctordleDaily.serializeGuesses(nextGuesses),
@@ -409,32 +393,40 @@ fun DoctordleScreen(
                             totalCorrectAnswers = oslerDb.qotdHistoryDays().count { it.value },
                         )
                     }
-                    store.update(
-                        next.copy(
+                    store.update { fresh ->
+                        fresh.copy(
+                            doctordleDateEpochDay = today,
+                            doctordleCaseId = c.caseId,
+                            doctordleGuessesJson = DoctordleDaily.serializeGuesses(nextGuesses),
                             doctordleSolved = true,
                             doctordleLastAnsweredEpochDay = today,
                         )
-                    )
+                    }
                 } else {
-                    store.update(next)
+                    store.update { fresh ->
+                        fresh.copy(
+                            doctordleDateEpochDay = today,
+                            doctordleCaseId = c.caseId,
+                            doctordleGuessesJson = DoctordleDaily.serializeGuesses(nextGuesses),
+                        )
+                    }
                 }
             }
         } else {
             scope.launch {
-                val latest = store.settings.first()
-                val seenJson = if (correct) {
-                    val nextSeen = DoctordleDaily.parseSeenIds(latest.doctordlePracticeSeenJson).toMutableSet().apply { if (c.caseId.isNotBlank()) add(c.caseId) }
-                    DoctordleDaily.serializeSeenIds(nextSeen)
-                } else latest.doctordlePracticeSeenJson
-                store.update(
-                    latest.copy(
+                store.update { fresh ->
+                    val seenJson = if (correct) {
+                        val nextSeen = DoctordleDaily.parseSeenIds(fresh.doctordlePracticeSeenJson).toMutableSet().apply { if (c.caseId.isNotBlank()) add(c.caseId) }
+                        DoctordleDaily.serializeSeenIds(nextSeen)
+                    } else fresh.doctordlePracticeSeenJson
+                    fresh.copy(
                         doctordlePracticeCaseId = c.caseId,
                         doctordlePracticeGuessesJson = DoctordleDaily.serializeGuesses(nextGuesses),
                         doctordlePracticeSolved = correct,
                         doctordlePracticeAnswered = correct, // wrong+exhausted: wait for explicit Reveal
                         doctordlePracticeSeenJson = seenJson,
                     )
-                )
+                }
                 if (correct) {
                     withContext(Dispatchers.IO) {
                         oslerDb.recordDoctordleRun(today, c.caseId, "practice", true, nextGuesses.size)
@@ -457,16 +449,15 @@ fun DoctordleScreen(
             commitDailyAnswer(solvedAnswer = false)
         } else {
             scope.launch {
-                val latest = store.settings.first()
-                val nextSeen = DoctordleDaily.parseSeenIds(latest.doctordlePracticeSeenJson).toMutableSet().apply { if (c.caseId.isNotBlank()) add(c.caseId) }
-                store.update(
-                    latest.copy(
+                store.update { fresh ->
+                    val nextSeen = DoctordleDaily.parseSeenIds(fresh.doctordlePracticeSeenJson).toMutableSet().apply { if (c.caseId.isNotBlank()) add(c.caseId) }
+                    fresh.copy(
                         doctordlePracticeCaseId = c.caseId,
                         doctordlePracticeAnswered = true,
                         doctordlePracticeSolved = false,
                         doctordlePracticeSeenJson = DoctordleDaily.serializeSeenIds(nextSeen),
                     )
-                )
+                }
                 withContext(Dispatchers.IO) { oslerDb.recordDoctordleRun(today, c.caseId, "practice", false, practiceGuesses.size) }
             }
         }

@@ -3,8 +3,9 @@
 ## [Unreleased — dev]
 
 ### Fixed
-- **Text selection.** Common screens and QOTD content now allow long-press text selection/copy (SelectionContainer in shared screen scaffolds).
-- **Search detail view.** Full-source search results view also supports text selection.
+- **Deeper refactor/hardening.** Added atomic `SettingsStore.update {}` read-modify-write API and migrated Doctordle daily/practice writes to it to prevent stale settings overwrites.
+- **AI dedup.** Centralized Gemini key-fallback/cooldown handling in `AiClient.generateWithFallback(...)` and reused it in AI chat and Doctordle explain.
+- **Text selection.** Common screens and QOTD content allow long-press text selection/copy (shared scaffolds); search full-source detail view also selectable.
 
 ## [1.4.4] — 2026-12-20
 

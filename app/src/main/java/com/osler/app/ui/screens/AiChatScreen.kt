@@ -37,7 +37,7 @@ import kotlinx.coroutines.withContext
 private data class ChatLine(val id: String, val mine: Boolean, val text: String, val at: Long = System.currentTimeMillis())
 
 /** How long a key stays skipped after a quota error. */
-private const val QUOTA_COOLDOWN_MS = 60_000
+private const val QUOTA_COOLDOWN_MS = AiClient.QUOTA_COOLDOWN_MS
 
 /**
  * AI chat. Messages are saved in the local SQLite chat DB (and included in StudyBackup) only
@@ -185,54 +185,36 @@ fun AiChatScreen(
                     chatStore.touchMeta(tid, folder = selectedFolder, moduleTitle = moduleTitle)
                     tid
                 }
-                val (usableKeys, hasSaved) = withContext(Dispatchers.IO) {
-                    val all = keyStore.loadKeys()
-                    all.filter { (kid, _) -> !keyStore.isExhausted(kid) } to keyStore.hasKey()
+                val (allKeys, hasSaved) = withContext(Dispatchers.IO) {
+                    keyStore.loadKeys() to keyStore.hasKey()
                 }
                 val promptText = AiPrompts.activeText(settings)
-                var reply: String? = null
-                var error: String? = null
                 var model = if (AiClient.isValidModel(settings.aiModel)) settings.aiModel else AiClient.DEFAULT_MODEL
                 // Auto economical selection: when default/blank/invalid, prefer cheap capable flash-lite/flash.
                 if (settings.aiModel.isBlank() || settings.aiModel == AiClient.DEFAULT_MODEL || !AiClient.isValidModel(settings.aiModel)) {
-                    val firstKey = usableKeys.firstOrNull()?.second
+                    val firstKey = allKeys.firstOrNull { (id, _) -> !keyStore.isExhausted(id) }?.second ?: allKeys.firstOrNull()?.second
                     if (firstKey != null) {
                         val fetched = withContext(Dispatchers.IO) { AiClient.fetchModels(firstKey) }
-                        if (fetched is AiClient.Result.Ok) {
-                            val pick = AiClient.pickEconomicalModel(fetched.value)
-                            if (!pick.isNullOrBlank()) model = pick
-                        }
+                        val pick = if (fetched is AiClient.Result.Ok) AiClient.pickEconomicalModel(fetched.value) else null
+                        if (!pick.isNullOrBlank()) model = pick
                     }
                 }
-                for ((kid, key) in usableKeys) {
-                    val result = withContext(Dispatchers.IO) {
-                        AiClient.generate(key, model, reference, history, question, promptText)
-                    }
-                    when (result) {
-                        is AiClient.Result.Ok -> {
-                            reply = result.value
-                            withContext(Dispatchers.IO) { keyStore.clearExhausted(kid) }
-                            break
-                        }
-                        is AiClient.Result.Err -> {
-                            error = result.message
-                            if (result.code == 429 || result.code == 403) {
-                                withContext(Dispatchers.IO) {
-                                    keyStore.markExhausted(kid, System.currentTimeMillis() + QUOTA_COOLDOWN_MS)
-                                }
-                                continue
-                            }
-                            break
-                        }
-                    }
+                val result = withContext(Dispatchers.IO) {
+                    AiClient.generateWithFallback(
+                        keys = allKeys,
+                        hasSavedKeys = hasSaved,
+                        model = model,
+                        context = reference,
+                        history = history,
+                        question = question,
+                        persona = promptText,
+                        isExhausted = { keyStore.isExhausted(it) },
+                        markExhausted = { id, until -> keyStore.markExhausted(id, until) },
+                        clearExhausted = { keyStore.clearExhausted(it) },
+                    )
                 }
-                if (usableKeys.isEmpty()) {
-                    error = if (hasSaved) {
-                        "No usable API key right now (keys are cooling down after quota). Add another key or try again shortly."
-                    } else {
-                        "No API key found. Add your Gemini API key in Settings › AI."
-                    }
-                }
+                val reply = (result as? AiClient.Result.Ok)?.value
+                val error = (result as? AiClient.Result.Err)?.message
                 val answer = reply ?: error ?: "Could not reach Gemini."
                 val aiLine = ChatLine(java.util.UUID.randomUUID().toString(), false, answer)
                 lines = lines + aiLine

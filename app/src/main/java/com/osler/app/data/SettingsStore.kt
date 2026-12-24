@@ -12,7 +12,10 @@ import com.osler.app.ui.theme.AppSettings
 import com.osler.app.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private val Context.settingsDataStore by preferencesDataStore(name = "osler_settings")
 
@@ -20,6 +23,7 @@ private val Context.settingsDataStore by preferencesDataStore(name = "osler_sett
 class SettingsStore(context: Context) {
 
     private val app = context.applicationContext
+    private val mutex = Mutex()
 
     private object Keys {
         val mode = stringPreferencesKey("theme_mode")
@@ -134,6 +138,14 @@ class SettingsStore(context: Context) {
                 aiActivePromptId = p[Keys.aiActivePromptId] ?: "default",
             )
         }
+
+    /** Atomic read-modify-write to avoid cross-screen stale overwrites. */
+    suspend fun update(transform: (AppSettings) -> AppSettings) {
+        mutex.withLock {
+            val current = settings.first()
+            update(transform(current))
+        }
+    }
 
     suspend fun update(settings: AppSettings) {
         app.settingsDataStore.edit { p ->
