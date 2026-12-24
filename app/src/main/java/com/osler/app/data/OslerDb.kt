@@ -251,6 +251,18 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
         }
     }
 
+    data class QotdRecord(val dayEpoch: Long, val pack: String, val questionId: Int, val answerIndex: Int, val correct: Boolean)
+
+    fun qotdRecord(dayEpoch: Long): QotdRecord? {
+        val db = readableDatabase
+        return db.rawQuery(
+            "SELECT day_epoch, pack, question_id, answer_index, correct FROM qotd_history WHERE completed=1 AND day_epoch=? LIMIT 1",
+            arrayOf(dayEpoch.toString()),
+        ).use { c ->
+            if (c.moveToFirst()) QotdRecord(c.getLong(0), c.getString(1).orEmpty(), c.getInt(2), c.getInt(3), c.getInt(4) == 1) else null
+        }
+    }
+
     /** Consecutive answered-day streak ending today or yesterday, computed from DB history. */
     fun qotdStreak(todayEpochDay: Long): Int = StudyInsights.streakFromHistory(qotdHistoryDays().keys, todayEpochDay)
 
