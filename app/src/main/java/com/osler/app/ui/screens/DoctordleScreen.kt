@@ -130,7 +130,6 @@ fun DoctordleScreen(
     var query by remember { mutableStateOf(TextFieldValue("")) }
     var selected by remember { mutableStateOf<DiagnosisOption?>(null) }
     var explainRequest by remember { mutableStateOf<AiExplainRequest?>(null) }
-    val keyStore = remember { AiKeyStore(context) }
 
     LaunchedEffect(today) {
         val result = withContext(Dispatchers.IO) {

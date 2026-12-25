@@ -44,9 +44,9 @@ import com.osler.app.data.AiContext
 import com.osler.app.data.AiKeyStore
 import com.osler.app.data.AppLog
 import com.osler.app.data.AiPrompts
-import com.osler.app.data.AppSettings
 import com.osler.app.data.SettingsStore
 import com.osler.app.data.Tone
+import com.osler.app.ui.theme.AppSettings
 import com.osler.app.ui.components.HairlineCard
 import com.osler.app.ui.components.IconChip
 import com.osler.app.ui.components.SectionLabel
