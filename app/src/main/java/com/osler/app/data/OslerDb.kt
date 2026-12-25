@@ -793,6 +793,3 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
         private fun dbPath(context: Context): File = File(context.filesDir, "osler.db")
     }
 }
-Dir, "osler.db")
-    }
-}
