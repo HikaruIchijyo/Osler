@@ -24,6 +24,10 @@ data class AiChatThread(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
     val messages: List<AiChatMessage> = emptyList(),
+    /** Stable identity for contextual "Ask AI" (one thread per item). Blank for freeform chats. */
+    val contextKey: String = "",
+    val contextType: String = "",
+    val contextJson: String = "",
 )
 
 /**
@@ -54,7 +58,7 @@ class AiChatStore(context: Context) {
 
     fun list(): List<AiChatThread> = withDb { db ->
         db.rawQuery(
-            "SELECT id,title,folder,module_title,created_at,updated_at FROM threads ORDER BY updated_at DESC LIMIT $MAX_THREADS",
+            "SELECT id,title,folder,module_title,created_at,updated_at,context_key,context_type,context_json FROM threads ORDER BY updated_at DESC LIMIT $MAX_THREADS",
             null,
         ).use { c ->
             buildList {
@@ -67,6 +71,9 @@ class AiChatStore(context: Context) {
                             moduleTitle = c.getString(3).orEmpty(),
                             createdAt = c.getLong(4),
                             updatedAt = c.getLong(5),
+                            contextKey = runCatching { c.getString(6) }.getOrNull().orEmpty(),
+                            contextType = runCatching { c.getString(7) }.getOrNull().orEmpty(),
+                            contextJson = runCatching { c.getString(8) }.getOrNull().orEmpty(),
                         )
                     )
                 }
@@ -77,7 +84,7 @@ class AiChatStore(context: Context) {
     fun load(id: String): AiChatThread? = withDb { db ->
         val key = safeId(id)
         val thread = db.rawQuery(
-            "SELECT id,title,folder,module_title,created_at,updated_at FROM threads WHERE id=? LIMIT 1",
+            "SELECT id,title,folder,module_title,created_at,updated_at,context_key,context_type,context_json FROM threads WHERE id=? LIMIT 1",
             arrayOf(key),
         ).use { c ->
             if (!c.moveToFirst()) null else AiChatThread(
@@ -87,6 +94,9 @@ class AiChatStore(context: Context) {
                 moduleTitle = c.getString(3).orEmpty(),
                 createdAt = c.getLong(4),
                 updatedAt = c.getLong(5),
+                contextKey = runCatching { c.getString(6) }.getOrNull().orEmpty(),
+                contextType = runCatching { c.getString(7) }.getOrNull().orEmpty(),
+                contextJson = runCatching { c.getString(8) }.getOrNull().orEmpty(),
             )
         }
         if (thread == null) null else {
@@ -112,7 +122,24 @@ class AiChatStore(context: Context) {
         }
     }
 
-    fun create(folder: String = "", moduleTitle: String = "", firstUserText: String = ""): AiChatThread {
+    fun findByContextKey(contextKey: String): AiChatThread? = withDb { db ->
+        val key = contextKey.trim().take(MAX_META)
+        if (key.isBlank()) return@withDb null
+        val id = db.rawQuery(
+            "SELECT id FROM threads WHERE context_key=? ORDER BY updated_at DESC LIMIT 1",
+            arrayOf(key),
+        ).use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: return@withDb null
+        load(id)
+    }
+
+    fun create(
+        folder: String = "",
+        moduleTitle: String = "",
+        firstUserText: String = "",
+        contextKey: String = "",
+        contextType: String = "",
+        contextJson: String = "",
+    ): AiChatThread {
         val title = makeTitle(firstUserText, moduleTitle)
         val now = System.currentTimeMillis()
         val thread = AiChatThread(
@@ -121,9 +148,43 @@ class AiChatStore(context: Context) {
             moduleTitle = moduleTitle,
             createdAt = now,
             updatedAt = now,
+            contextKey = contextKey.trim().take(MAX_META),
+            contextType = contextType.trim().take(MAX_META),
+            contextJson = contextJson.trim().take(MAX_CONTEXT_JSON),
         )
         save(thread)
         return thread
+    }
+
+    fun openOrCreateContext(
+        contextKey: String,
+        folder: String = "",
+        moduleTitle: String = "",
+        title: String = "",
+        contextType: String = "",
+        contextJson: String = "",
+    ): AiChatThread {
+        val key = contextKey.trim().take(MAX_META)
+        val existing = findByContextKey(key)
+        if (existing != null) {
+            val next = existing.copy(
+                folder = folder.ifBlank { existing.folder },
+                moduleTitle = moduleTitle.ifBlank { existing.moduleTitle },
+                title = if (existing.title.isBlank() || existing.title == "New chat") title.ifBlank { existing.title } else existing.title,
+                contextType = contextType.ifBlank { existing.contextType },
+                contextJson = contextJson.ifBlank { existing.contextJson },
+            )
+            if (next != existing) save(next.copy(updatedAt = System.currentTimeMillis()))
+            return load(existing.id) ?: next
+        }
+        return create(
+            folder = folder,
+            moduleTitle = moduleTitle,
+            firstUserText = title,
+            contextKey = key,
+            contextType = contextType,
+            contextJson = contextJson,
+        ).let { if (title.isNotBlank()) { val t = it.copy(title = title.take(MAX_TITLE)); save(t); t } else it }
     }
 
     fun save(thread: AiChatThread) = withDb { db ->
@@ -234,6 +295,9 @@ class AiChatStore(context: Context) {
             title = thread.title.take(MAX_TITLE).ifBlank { "New chat" },
             folder = thread.folder.take(MAX_META),
             moduleTitle = thread.moduleTitle.take(MAX_META),
+            contextKey = thread.contextKey.trim().take(MAX_META),
+            contextType = thread.contextType.trim().take(MAX_META),
+            contextJson = thread.contextJson.trim().take(MAX_CONTEXT_JSON),
             messages = thread.messages.takeLast(MAX_MESSAGES).map {
                 it.copy(
                     id = safeId(it.id),
@@ -252,6 +316,9 @@ class AiChatStore(context: Context) {
                 put("module_title", trimmed.moduleTitle)
                 put("created_at", trimmed.createdAt)
                 put("updated_at", trimmed.updatedAt)
+                put("context_key", trimmed.contextKey)
+                put("context_type", trimmed.contextType)
+                put("context_json", trimmed.contextJson)
             },
             SQLiteDatabase.CONFLICT_REPLACE,
         )
@@ -287,7 +354,8 @@ class AiChatStore(context: Context) {
                     db.execSQL(
                         "CREATE TABLE IF NOT EXISTS threads (" +
                             "id TEXT PRIMARY KEY, title TEXT NOT NULL, folder TEXT NOT NULL, " +
-                            "module_title TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)",
+                            "module_title TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, " +
+                            "context_key TEXT NOT NULL DEFAULT '', context_type TEXT NOT NULL DEFAULT '', context_json TEXT NOT NULL DEFAULT '')",
                     )
                     db.execSQL(
                         "CREATE TABLE IF NOT EXISTS messages (" +
@@ -296,6 +364,7 @@ class AiChatStore(context: Context) {
                             "sources_json TEXT NOT NULL DEFAULT '')",
                     )
                     db.execSQL("CREATE INDEX IF NOT EXISTS idx_messages_thread ON messages(thread_id, seq)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS idx_threads_context ON threads(context_key, updated_at DESC)")
                     db.execSQL("PRAGMA user_version = $DB_VERSION")
                     db.setTransactionSuccessful()
                 } finally {
@@ -306,6 +375,12 @@ class AiChatStore(context: Context) {
                 try {
                     if (version < 2) {
                         runCatching { db.execSQL("ALTER TABLE messages ADD COLUMN sources_json TEXT NOT NULL DEFAULT ''") }
+                    }
+                    if (version < 3) {
+                        runCatching { db.execSQL("ALTER TABLE threads ADD COLUMN context_key TEXT NOT NULL DEFAULT ''") }
+                        runCatching { db.execSQL("ALTER TABLE threads ADD COLUMN context_type TEXT NOT NULL DEFAULT ''") }
+                        runCatching { db.execSQL("ALTER TABLE threads ADD COLUMN context_json TEXT NOT NULL DEFAULT ''") }
+                        runCatching { db.execSQL("CREATE INDEX IF NOT EXISTS idx_threads_context ON threads(context_key, updated_at DESC)") }
                     }
                     db.execSQL("PRAGMA user_version = $DB_VERSION")
                     db.setTransactionSuccessful()
@@ -414,12 +489,13 @@ class AiChatStore(context: Context) {
     }
 
     companion object {
-        const val DB_VERSION = 2
+        const val DB_VERSION = 3
         const val MAX_THREADS = 100
         const val MAX_MESSAGES = 120
         const val MAX_TEXT = 8000
         private const val MAX_TITLE = 80
         private const val MAX_META = 120
+        private const val MAX_CONTEXT_JSON = 4000
         private const val MAX_SOURCES_JSON = 4000
     }
 }

@@ -45,6 +45,8 @@ fun FlashcardScreen(
     folder: String,
     onBack: () -> Unit,
     onAskAi: (folder: String, title: String) -> Unit = { _, _ -> },
+    onOpenAiChat: (String) -> Unit = {},
+    onOpenAiSettings: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -55,6 +57,7 @@ fun FlashcardScreen(
     var index by remember(folder) { mutableIntStateOf(0) }
     var flipped by remember(folder) { mutableStateOf(false) }
     var bookmarked by remember(folder) { mutableStateOf(false) }
+    var aiRequest by remember(folder) { mutableStateOf<AiExplainRequest?>(null) }
 
     LaunchedEffect(folder) {
         val loaded = withContext(Dispatchers.IO) {
@@ -74,7 +77,22 @@ fun FlashcardScreen(
                     icon = Icons.Rounded.AutoAwesome,
                     desc = "Ask AI about this deck",
                     tint = cs.primary,
-                    onClick = { onAskAi(folder, title) },
+                    onClick = {
+                        val safeTitle = title.ifBlank { "Flashcards" }
+                        val keySuffix = safeTitle.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(48).ifBlank { "deck" }
+                        aiRequest = AiExplainRequest(
+                            contextKey = "flashcards:$folder:$keySuffix",
+                            contextType = "flashcards",
+                            title = safeTitle,
+                            prompt = "Help me review this flashcard deck: $safeTitle. Quiz me on the key concepts, explain important distinctions, and give high-yield clinical pearls.",
+                            folder = folder,
+                            moduleTitle = safeTitle,
+                            contextJson = org.json.JSONObject().apply {
+                                put("folder", folder)
+                                put("title", safeTitle)
+                            }.toString(),
+                        )
+                    },
                 )
                 RoundIconButton(
                     icon = Icons.Rounded.Bookmark,
@@ -208,6 +226,14 @@ fun FlashcardScreen(
                 }
             }
         }
+    }
+    aiRequest?.let { req ->
+        AiExplainSheet(
+            request = req,
+            onDismiss = { aiRequest = null },
+            onOpenChat = { chatId -> aiRequest = null; onOpenAiChat(chatId) },
+            onOpenAiSettings = { aiRequest = null; onOpenAiSettings() },
+        )
     }
 }
 

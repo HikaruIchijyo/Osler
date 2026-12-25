@@ -59,7 +59,13 @@ private data class Crumb(val id: Int, val name: String)
 
 /** A library pack: drill through its table of contents, or search every article. */
 @Composable
-fun LibraryScreen(folder: String, onBack: () -> Unit, onOpenDoc: (Int) -> Unit) {
+fun LibraryScreen(
+    folder: String,
+    onBack: () -> Unit,
+    onOpenDoc: (Int) -> Unit,
+    onOpenAiChat: (String) -> Unit = {},
+    onOpenAiSettings: () -> Unit = {},
+) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     var row by remember(folder) { mutableStateOf<CatalogRow?>(null) }
@@ -89,6 +95,7 @@ fun LibraryScreen(folder: String, onBack: () -> Unit, onOpenDoc: (Int) -> Unit) 
     }
     val searching = query.trim().length >= 2
     val study = remember { StudyStore(context) }
+    var aiRequest by remember(folder) { mutableStateOf<AiExplainRequest?>(null) }
     var lastDoc by remember(folder) { mutableStateOf<Int?>(null) }
     var lastTitle by remember(folder) { mutableStateOf("") }
     LaunchedEffect(folder, row) {
@@ -123,7 +130,31 @@ fun LibraryScreen(folder: String, onBack: () -> Unit, onOpenDoc: (Int) -> Unit) 
         BackBar(
             if (crumbs.size > 1) here.name else (row?.pack?.title ?: "Library"),
             onBack = { if (crumbs.size > 1) crumbs = crumbs.dropLast(1) else onBack() },
-        )
+        ) {
+            if (crumbs.size == 1) {
+                RoundIconButton(
+                    icon = Icons.Rounded.AutoAwesome,
+                    desc = "Ask AI about this module",
+                    tint = cs.primary,
+                    onClick = {
+                        val title = row?.pack?.title?.ifBlank { "This module" } ?: "This module"
+                        aiRequest = AiExplainRequest(
+                            contextKey = "module:$folder",
+                            contextType = "module",
+                            title = title,
+                            prompt = "Help me study this module: $title. Give a high-yield overview, key topics to focus on, and how to approach it.",
+                            folder = folder,
+                            moduleTitle = title,
+                            contextJson = org.json.JSONObject().apply {
+                                put("folder", folder)
+                                put("title", title)
+                                put("kind", "library")
+                            }.toString(),
+                        )
+                    },
+                )
+            }
+        }
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 28.dp),
@@ -199,6 +230,14 @@ fun LibraryScreen(folder: String, onBack: () -> Unit, onOpenDoc: (Int) -> Unit) 
                 }
             }
         }
+    }
+    aiRequest?.let { req ->
+        AiExplainSheet(
+            request = req,
+            onDismiss = { aiRequest = null },
+            onOpenChat = { chatId -> aiRequest = null; onOpenAiChat(chatId) },
+            onOpenAiSettings = { aiRequest = null; onOpenAiSettings() },
+        )
     }
 }
 
@@ -366,7 +405,14 @@ private object ReaderCache {
 
 /** One article, with a bookmark and a private note. */
 @Composable
-fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit, onAskAi: () -> Unit = {}) {
+fun ReaderScreen(
+    folder: String,
+    docId: Int,
+    onBack: () -> Unit,
+    onAskAi: () -> Unit = {},
+    onOpenAiChat: (String) -> Unit = {},
+    onOpenAiSettings: () -> Unit = {},
+) {
     val context = LocalContext.current
     val settingsStore = remember { SettingsStore(context) }
     val settings by settingsStore.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
@@ -451,6 +497,7 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit, onAskAi: () -> 
         marks = next
     }
     val toast = LocalToast.current
+    var aiRequest by remember(folder, docId) { mutableStateOf<AiExplainRequest?>(null) }
 
     LaunchedEffect(ready?.doc?.id) {
         ready?.doc?.let { d ->
@@ -488,7 +535,23 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit, onAskAi: () -> 
                     RoundIconButton(
                         icon = Icons.Rounded.AutoAwesome,
                         desc = "Ask AI about this article",
-                        onClick = onAskAi,
+                        onClick = {
+                            val title = ready?.doc?.title?.ifBlank { "Article" } ?: "Article"
+                            aiRequest = AiExplainRequest(
+                                contextKey = "article:$folder:$docId",
+                                contextType = "article",
+                                title = title,
+                                prompt = "Summarize this article and explain the key clinical points.",
+                                folder = folder,
+                                moduleTitle = title,
+                                docId = docId,
+                                contextJson = org.json.JSONObject().apply {
+                                    put("folder", folder)
+                                    put("docId", docId)
+                                    put("title", title)
+                                }.toString(),
+                            )
+                        },
                     )
                 }
                 Spacer(Modifier.width(8.dp))
@@ -681,6 +744,14 @@ fun ReaderScreen(folder: String, docId: Int, onBack: () -> Unit, onAskAi: () -> 
                 }) { Text("Delete", color = LocalOsler.current.tones.rose) }
             },
             dismissButton = { TextButton({ confirmDeleteNote = false }) { Text("Cancel") } },
+        )
+    }
+    aiRequest?.let { req ->
+        AiExplainSheet(
+            request = req,
+            onDismiss = { aiRequest = null },
+            onOpenChat = { chatId -> aiRequest = null; onOpenAiChat(chatId) },
+            onOpenAiSettings = { aiRequest = null; onOpenAiSettings() },
         )
     }
 }

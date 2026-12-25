@@ -151,7 +151,7 @@ class QuizSession {
 
 /** Question screen (secondary, no dock). Renders a real question from the installed pack. */
 @Composable
-fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Unit, onOpenQuestion: (String, Int, String) -> Unit = { _, _, _ -> }, onAskAi: (Int) -> Unit = {}) {
+fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Unit, onOpenQuestion: (String, Int, String) -> Unit = { _, _, _ -> }, onAskAi: (Int) -> Unit = {}, onOpenAiChat: (String) -> Unit = {}, onOpenAiSettings: () -> Unit = {}) {
     val context = LocalContext.current
     val progress = remember { ProgressStore(context) }
     val settingsStore = remember { SettingsStore(context) }
@@ -224,6 +224,7 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
     val fraction = (session.index + if (revealed) 1 else 0).toFloat() / session.questions.size
     val focus = LocalOsler.current.qbankStyle == 2
     var showExplanation by remember(session.index, revealed) { mutableStateOf(!focus) }
+    var aiRequest by remember { mutableStateOf<AiExplainRequest?>(null) }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -283,7 +284,22 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
                     }
                     if (!focus) ToolChip(Icons.Rounded.EditNote, "Note", editingNote) { editingNote = !editingNote }
                     if (settings.aiConsent && question.id > 0) {
-                        ToolChip(Icons.Rounded.AutoAwesome, "Ask AI", false) { onAskAi(question.id) }
+                        ToolChip(Icons.Rounded.AutoAwesome, "Ask AI", false) {
+                            aiRequest = AiExplainRequest(
+                                contextKey = "qbank:${session.folder}:${question.id}",
+                                contextType = "qbank_question",
+                                title = "Explain this question",
+                                prompt = "Explain this question and why the correct answer is right. Include why the other options are wrong and the key exam pearl.",
+                                folder = session.folder,
+                                moduleTitle = session.title,
+                                qid = question.id,
+                                contextJson = org.json.JSONObject().apply {
+                                    put("folder", session.folder)
+                                    put("qid", question.id)
+                                    put("stem", question.stem.take(180))
+                                }.toString(),
+                            )
+                        }
                     }
                 }
                 HighlightableStem(
@@ -434,6 +450,14 @@ fun QuestionScreen(session: QuizSession, onBack: () -> Unit, onFinish: () -> Uni
             },
             onNext = { if (!session.advance()) onFinish() },
             modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+    aiRequest?.let { req ->
+        AiExplainSheet(
+            request = req,
+            onDismiss = { aiRequest = null },
+            onOpenChat = { chatId -> aiRequest = null; onOpenAiChat(chatId) },
+            onOpenAiSettings = { aiRequest = null; onOpenAiSettings() },
         )
     }
     if (confirmDeleteNote) {

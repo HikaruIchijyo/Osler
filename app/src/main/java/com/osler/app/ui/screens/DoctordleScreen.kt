@@ -26,12 +26,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.Surface
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -50,9 +48,6 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.osler.app.data.AiClient
-import com.osler.app.data.AiKeyStore
-import com.osler.app.data.AiPrompts
 import com.osler.app.data.AppLog
 import com.osler.app.data.DiagnosisOption
 import com.osler.app.data.DoctordleCase
@@ -111,7 +106,7 @@ fun DoctordleScreen(
     onBack: () -> Unit,
     onReport: () -> Unit = {},
     onOpenAiSettings: () -> Unit = {},
-    onOpenAiChat: (prefill: String, context: String) -> Unit = { _, _ -> },
+    onOpenAiChat: (chatId: String, prefill: String) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     val store = remember { SettingsStore(context) }
@@ -134,13 +129,7 @@ fun DoctordleScreen(
 
     var query by remember { mutableStateOf(TextFieldValue("")) }
     var selected by remember { mutableStateOf<DiagnosisOption?>(null) }
-    var showExplain by remember { mutableStateOf(false) }
-    var explainLoading by remember { mutableStateOf(false) }
-    var explainText by remember { mutableStateOf<String?>(null) }
-    var explainError by remember { mutableStateOf<String?>(null) }
-    var explainJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    var explainPrompt by remember { mutableStateOf("") }
-    var explainQuestion by remember { mutableStateOf("") }
+    var explainRequest by remember { mutableStateOf<AiExplainRequest?>(null) }
     val keyStore = remember { AiKeyStore(context) }
 
     LaunchedEffect(today) {
@@ -261,64 +250,20 @@ fun DoctordleScreen(
             }
             if (c.description.isNotBlank()) append("Case note: ").append(c.description.take(500))
         }.trim()
-        explainPrompt = caseContext
-        explainQuestion = buildString {
-            append("Explain why ${c.diagnosis} is the diagnosis for this Doctordle case. ")
-            append("Give key discriminators and common mimics to rule out.")
-        }
-        explainText = null
-        explainError = null
-        showExplain = true
-        if (!settings.aiConsent) {
-            explainError = "AI consent is off. Enable AI in Settings to use explanations."
-            return
-        }
-        if (!keyStore.hasKey()) {
-            explainError = "No Gemini API key found. Add a key in Settings › AI."
-            return
-        }
-        explainLoading = true
-        explainJob?.cancel()
-        val job = scope.launch {
-            try {
-                val (allKeys, hasSaved) = withContext(Dispatchers.IO) {
-                    keyStore.loadKeys() to keyStore.hasKey()
-                }
-                val promptText = AiPrompts.activeText(settings)
-                var model = if (AiClient.isValidModel(settings.aiModel)) settings.aiModel else AiClient.DEFAULT_MODEL
-                if (settings.aiModel.isBlank() || settings.aiModel == AiClient.DEFAULT_MODEL || !AiClient.isValidModel(settings.aiModel)) {
-                    val firstKey = allKeys.firstOrNull { (id, _) -> !keyStore.isExhausted(id) }?.second ?: allKeys.firstOrNull()?.second
-                    if (firstKey != null) {
-                        val fetched = withContext(Dispatchers.IO) { AiClient.fetchModels(firstKey) }
-                        if (fetched is AiClient.Result.Ok) {
-                            val pick = AiClient.pickEconomicalModel(fetched.value)
-                            if (!pick.isNullOrBlank()) model = pick
-                        }
-                    }
-                }
-                val result = withContext(Dispatchers.IO) {
-                    AiClient.generateWithFallback(
-                        keys = allKeys,
-                        hasSavedKeys = hasSaved,
-                        model = model,
-                        context = caseContext,
-                        history = emptyList(),
-                        question = prompt,
-                        persona = promptText,
-                        isExhausted = { keyStore.isExhausted(it) },
-                        markExhausted = { id, until -> keyStore.markExhausted(id, until) },
-                        clearExhausted = { keyStore.clearExhausted(it) },
-                    )
-                }
-                explainText = (result as? AiClient.Result.Ok)?.value
-                explainError = (result as? AiClient.Result.Err)?.message
-            } catch (_: kotlinx.coroutines.CancellationException) {
-                if (explainJob === coroutineContext[kotlinx.coroutines.Job]) explainError = "Request stopped."
-            } finally {
-                if (explainJob === coroutineContext[kotlinx.coroutines.Job]) explainLoading = false
-            }
-        }
-        explainJob = job
+        explainRequest = AiExplainRequest(
+            contextKey = "doctordle:${c.caseId}",
+            contextType = "doctordle",
+            title = c.diagnosis,
+            prompt = prompt,
+            moduleTitle = "Doctordle: ${c.diagnosis}",
+            contextJson = org.json.JSONObject().apply {
+                put("caseId", c.caseId)
+                put("diagnosis", c.diagnosis)
+                put("mode", mode.name)
+                put("outcome", if (solved) "solved" else "revealed")
+                put("clues", caseContext.take(1200))
+            }.toString(),
+        )
     }
 
     fun commitDailyAnswer(solvedAnswer: Boolean) {
@@ -690,80 +635,12 @@ fun DoctordleScreen(
         }
     }
 
-    if (showExplain) {
-        ModalBottomSheet(
-            onDismissRequest = {
-                explainJob?.cancel()
-                explainLoading = false
-                showExplain = false
-            },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = cs.surface,
-        ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                contentPadding = PaddingValues(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        IconChip(Icons.Rounded.Lightbulb, Tone.Amber, size = 40.dp, radius = 13.dp)
-                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text("Why this diagnosis?", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
-                            Text(case?.diagnosis.orEmpty(), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-                when {
-                    explainLoading -> item {
-                        Row(Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = cs.primary)
-                            Spacer(Modifier.width(12.dp))
-                            Text("Explaining the case…", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-                        }
-                        PillButton(text = "Stop", onClick = { explainJob?.cancel(); explainLoading = false; explainError = "Request stopped." }, modifier = Modifier.fillMaxWidth(), filled = false)
-                    }
-                    explainError != null -> item {
-                        HairlineCard {
-                            Text(explainError!!, style = MaterialTheme.typography.bodyMedium, color = rose)
-                            val needsSetup = !settings.aiConsent || !keyStore.hasKey()
-                            if (needsSetup) {
-                                Spacer(Modifier.height(8.dp))
-                                PillButton(text = "Open AI settings", onClick = { showExplain = false; onOpenAiSettings() }, modifier = Modifier.fillMaxWidth())
-                            } else {
-                                Spacer(Modifier.height(8.dp))
-                                PillButton(text = "Try again", onClick = { startExplain() }, modifier = Modifier.fillMaxWidth())
-                            }
-                        }
-                    }
-                    explainText != null -> item {
-                        HairlineCard {
-                            val preview = explainText!!.take(900)
-                            SafeRichText(preview, modifier = Modifier.fillMaxWidth())
-                            if (explainText!!.length > 900) {
-                                Text("…", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
-                if (!explainLoading) {
-                    item {
-                        PillButton(
-                            text = "Continue in AI chat",
-                            onClick = {
-                                explainJob?.cancel(); explainJob = null
-                                showExplain = false
-                                onOpenAiChat(explainQuestion, explainPrompt)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = explainQuestion.isNotBlank(),
-                        )
-                    }
-                    item {
-                        PillButton(text = "Close", onClick = { explainJob?.cancel(); explainJob = null; showExplain = false }, modifier = Modifier.fillMaxWidth(), filled = false)
-                    }
-                }
-            }
-        }
+    explainRequest?.let { req ->
+        AiExplainSheet(
+            request = req,
+            onDismiss = { explainRequest = null },
+            onOpenChat = { chatId -> explainRequest = null; onOpenAiChat(chatId, "") },
+            onOpenAiSettings = { explainRequest = null; onOpenAiSettings() },
+        )
     }
 }

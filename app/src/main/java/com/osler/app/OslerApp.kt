@@ -307,20 +307,34 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                     }
                     composable(Routes.Library) { entry ->
                         val folder = entry.arguments?.getString("folder").orEmpty()
-                        LibraryScreen(folder, { nav.popBackStack() }) { docId -> nav.navigate("reader/$folder/$docId") }
+                        LibraryScreen(
+                            folder = folder,
+                            onBack = { nav.popBackStack() },
+                            onOpenDoc = { docId -> nav.navigate("reader/$folder/$docId") },
+                            onOpenAiChat = { chatId -> nav.navigate("aichat/_?chatId=$chatId") { launchSingleTop = true } },
+                            onOpenAiSettings = { nav.navigate("settings?tab=ai") { launchSingleTop = true } },
+                        )
                     }
                     composable(Routes.Reader) { entry ->
                         val folder = entry.arguments?.getString("folder").orEmpty()
                         val docId = entry.arguments?.getString("docId")?.toIntOrNull() ?: 0
-                        ReaderScreen(folder, docId, { nav.popBackStack() }) {
-                            if (settings.aiConsent) {
-                                nav.navigate("aichat/$folder?docId=$docId&prefill=${android.net.Uri.encode("Summarize this article and explain the key clinical points.")}")
-                            }
-                        }
+                        ReaderScreen(
+                            folder = folder,
+                            docId = docId,
+                            onBack = { nav.popBackStack() },
+                            onOpenAiChat = { chatId -> nav.navigate("aichat/_?chatId=$chatId") { launchSingleTop = true } },
+                            onOpenAiSettings = { nav.navigate("settings?tab=ai") { launchSingleTop = true } },
+                        )
                     }
                     composable(Routes.Drugs) { entry ->
                         val folder = entry.arguments?.getString("folder").orEmpty()
-                        DrugsScreen(folder, { nav.popBackStack() }) { docId -> nav.navigate("drug/$folder/$docId") }
+                        DrugsScreen(
+                            folder = folder,
+                            onBack = { nav.popBackStack() },
+                            onOpenDoc = { docId -> nav.navigate("drug/$folder/$docId") },
+                            onOpenAiChat = { chatId -> nav.navigate("aichat/_?chatId=$chatId") { launchSingleTop = true } },
+                            onOpenAiSettings = { nav.navigate("settings?tab=ai") { launchSingleTop = true } },
+                        )
                     }
                     composable(Routes.Drug) { entry ->
                         val folder = entry.arguments?.getString("folder").orEmpty()
@@ -329,9 +343,8 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             folder = folder,
                             docId = docId,
                             onBack = { nav.popBackStack() },
-                            onAskAi = { f, id, title ->
-                                if (settings.aiConsent) nav.navigate("aichat/$f?docId=$id&prefill=${android.net.Uri.encode("Explain this drug: $title. Give key uses, dosing considerations, contraindications, and important adverse effects.")}")
-                            },
+                            onOpenAiChat = { chatId -> nav.navigate("aichat/_?chatId=$chatId") { launchSingleTop = true } },
+                            onOpenAiSettings = { nav.navigate("settings?tab=ai") { launchSingleTop = true } },
                         )
                     }
                     composable(Routes.Flashcards) { entry ->
@@ -339,9 +352,8 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                         FlashcardScreen(
                             folder = folder,
                             onBack = { nav.popBackStack() },
-                            onAskAi = { f, title ->
-                                if (settings.aiConsent) nav.navigate("aichat/$f?prefill=${android.net.Uri.encode("Help me review this flashcard deck: $title. Quiz me and explain key concepts.")}")
-                            },
+                            onOpenAiChat = { chatId -> nav.navigate("aichat/_?chatId=$chatId") { launchSingleTop = true } },
+                            onOpenAiSettings = { nav.navigate("settings?tab=ai") { launchSingleTop = true } },
                         )
                     }
                     composable(Routes.DueFlashcards) {
@@ -356,10 +368,8 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                                 onBack = { nav.popBackStack() },
                                 onReport = { nav.navigate(Routes.DoctordleReport) { launchSingleTop = true } },
                                 onOpenAiSettings = { nav.navigate("settings?tab=ai") },
-                                onOpenAiChat = { prefill, ref ->
-                                    val encoded = android.net.Uri.encode(prefill)
-                                    val encodedRef = android.net.Uri.encode(ref)
-                                    nav.navigate("aichat/_?prefill=$encoded&ref=$encodedRef") { launchSingleTop = true }
+                                onOpenAiChat = { chatId, _ ->
+                                    nav.navigate("aichat/_?chatId=$chatId") { launchSingleTop = true }
                                 },
                             )
                         } else {
@@ -525,6 +535,8 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                             },
                             onOpenQuestion = { folder, id, title -> startReview(folder, listOf(id), title) },
                             onAskAi = { id -> if (settings.aiConsent) nav.navigate("aichat/${quiz.folder}?qid=$id&prefill=${android.net.Uri.encode("Explain this question and why the correct answer is right.")}") },
+                            onOpenAiChat = { chatId -> nav.navigate("aichat/_?chatId=$chatId") { launchSingleTop = true } },
+                            onOpenAiSettings = { nav.navigate("settings?tab=ai") { launchSingleTop = true } },
                         )
                     }
                     composable(Routes.AiHome) {

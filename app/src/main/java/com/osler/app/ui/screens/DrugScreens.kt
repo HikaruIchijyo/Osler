@@ -36,7 +36,13 @@ import kotlinx.coroutines.withContext
  * Non-Lexi reference packs fall back to the generic library browser.
  */
 @Composable
-fun DrugsScreen(folder: String, onBack: () -> Unit, onOpenDoc: (Int) -> Unit) {
+fun DrugsScreen(
+    folder: String,
+    onBack: () -> Unit,
+    onOpenDoc: (Int) -> Unit,
+    onOpenAiChat: (String) -> Unit = {},
+    onOpenAiSettings: () -> Unit = {},
+) {
     val context = LocalContext.current
     val repo = remember { PackRepository(context) }
     var row by remember(folder) { mutableStateOf<CatalogRow?>(null) }
@@ -52,13 +58,19 @@ fun DrugsScreen(folder: String, onBack: () -> Unit, onOpenDoc: (Int) -> Unit) {
         null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp)
         }
-        false -> LibraryScreen(folder, onBack, onOpenDoc)
-        true -> DrugLibraryScreen(folder, onBack, onOpenDoc)
+        false -> LibraryScreen(folder, onBack, onOpenDoc, onOpenAiChat, onOpenAiSettings)
+        true -> DrugLibraryScreen(folder, onBack, onOpenDoc, onOpenAiChat, onOpenAiSettings)
     }
 }
 
 @Composable
-private fun DrugLibraryScreen(folder: String, onBack: () -> Unit, onOpenDrug: (Int) -> Unit) {
+private fun DrugLibraryScreen(
+    folder: String,
+    onBack: () -> Unit,
+    onOpenDrug: (Int) -> Unit,
+    onOpenAiChat: (String) -> Unit = {},
+    onOpenAiSettings: () -> Unit = {},
+) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val repo = remember { PackRepository(context) }
@@ -85,9 +97,32 @@ private fun DrugLibraryScreen(folder: String, onBack: () -> Unit, onOpenDrug: (I
         }
     }
     val searching = q.length >= 2
+    var aiRequest by remember(folder) { mutableStateOf<AiExplainRequest?>(null) }
 
     Column(Modifier.fillMaxSize()) {
-        BackBar(pack?.title?.ifBlank { "Drug reference" } ?: "Drug reference", onBack)
+        BackBar(pack?.title?.ifBlank { "Drug reference" } ?: "Drug reference", onBack) {
+            RoundIconButton(
+                icon = Icons.Rounded.AutoAwesome,
+                desc = "Ask AI about this module",
+                tint = cs.primary,
+                onClick = {
+                    val title = pack?.title?.ifBlank { "Drug reference" } ?: "Drug reference"
+                    aiRequest = AiExplainRequest(
+                        contextKey = "module:$folder",
+                        contextType = "module",
+                        title = title,
+                        prompt = "Help me study this drug reference module: $title. Give a high-yield overview, common drug classes to know, and how to review it effectively.",
+                        folder = folder,
+                        moduleTitle = title,
+                        contextJson = org.json.JSONObject().apply {
+                            put("folder", folder)
+                            put("title", title)
+                            put("kind", "drug")
+                        }.toString(),
+                    )
+                },
+            )
+        }
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp),
@@ -148,6 +183,14 @@ private fun DrugLibraryScreen(folder: String, onBack: () -> Unit, onOpenDrug: (I
             }
         }
     }
+    aiRequest?.let { req ->
+        AiExplainSheet(
+            request = req,
+            onDismiss = { aiRequest = null },
+            onOpenChat = { chatId -> aiRequest = null; onOpenAiChat(chatId) },
+            onOpenAiSettings = { aiRequest = null; onOpenAiSettings() },
+        )
+    }
 }
 
 /** One monograph, every section a collapsible card. */
@@ -157,6 +200,8 @@ fun DrugMonographScreen(
     docId: Int,
     onBack: () -> Unit,
     onAskAi: (folder: String, docId: Int, title: String) -> Unit = { _, _, _ -> },
+    onOpenAiChat: (String) -> Unit = {},
+    onOpenAiSettings: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -173,6 +218,7 @@ fun DrugMonographScreen(
     val key = "drug:$docId"
     var bookmarked by remember(folder, docId) { mutableStateOf(study.isBookmarked(folder, key)) }
     val m = monograph
+    var aiRequest by remember { mutableStateOf<AiExplainRequest?>(null) }
 
     Column(Modifier.fillMaxSize()) {
         BackBar(m?.title?.takeIf { it.isNotBlank() } ?: "Monograph", onBack) {
@@ -181,7 +227,18 @@ fun DrugMonographScreen(
                     icon = Icons.Rounded.AutoAwesome,
                     desc = "Ask AI about this drug",
                     tint = cs.primary,
-                    onClick = { onAskAi(folder, docId, m.title.ifBlank { "this drug" }) },
+                    onClick = {
+                        aiRequest = AiExplainRequest(
+                            contextKey = "drug:$folder:$docId",
+                            contextType = "drug",
+                            title = m.title.ifBlank { "Drug monograph" },
+                            prompt = "Explain this drug monograph: ${m.title}. Give key uses, dosing considerations, contraindications, major adverse effects, and practical exam/clinical pearls.",
+                            folder = folder,
+                            moduleTitle = m.title,
+                            docId = docId,
+                            contextJson = org.json.JSONObject().apply { put("folder", folder); put("docId", docId); put("title", m.title) }.toString(),
+                        )
+                    },
                 )
             }
             RoundIconButton(
@@ -284,6 +341,14 @@ fun DrugMonographScreen(
                 }
             }
         }
+    }
+    aiRequest?.let { req ->
+        AiExplainSheet(
+            request = req,
+            onDismiss = { aiRequest = null },
+            onOpenChat = { chatId -> aiRequest = null; onOpenAiChat(chatId) },
+            onOpenAiSettings = { aiRequest = null; onOpenAiSettings() },
+        )
     }
 }
 
