@@ -60,12 +60,11 @@ private data class Hit(
     val snippet: String,
     val kind: Kind,
 ) {
-    enum class Kind { Article, Drug, Flashcard, Question }
+    enum class Kind { Article, Drug }
 }
 
 private enum class Scope(val label: String, val kinds: Set<Hit.Kind>?) {
     All("All", null),
-    Questions("Questions", setOf(Hit.Kind.Question, Hit.Kind.Flashcard)),
     Articles("Articles", setOf(Hit.Kind.Article)),
     Drugs("Drugs", setOf(Hit.Kind.Drug));
 }
@@ -73,13 +72,12 @@ private enum class Scope(val label: String, val kinds: Set<Hit.Kind>?) {
 // Short enough to feel instant, long enough that typing fast doesn't start a scan per keystroke.
 private const val DEBOUNCE_MS = 90L
 // One slow/broken pack must never pin the spinner forever; skip it and keep the other results.
-private const val PACK_TIMEOUT_MS = 8_000L
+private const val PACK_TIMEOUT_MS = 5_000L
 private const val PREVIEW_COUNT = 3
 
 /**
- * Global search across installed packs: library articles, drug monographs, and flashcards.
- * QBank/question results are intentionally excluded. Existing query/debounce/search logic and
- * navigation targets are preserved; this screen owns UI and recent-search persistence only.
+ * Global search across installed library/drug packs (no QBank/flashcards).
+ * Index-first for speed; bounded fallback only when library results are missing.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -139,98 +137,82 @@ fun SearchScreen(
         try {
             withContext(Dispatchers.IO) {
                 val seen = HashSet<String>()
-                // Unified offline index (fast, ranked, code-only; includes specialty/tag prior).
+                val titleByFolder = rows.associate { it.pack.folderName to it.pack.title }
+                fun addIndexed(indexed: List<com.osler.app.data.OslerDb.ModuleSearchHit>) {
+                    for (h in indexed) {
+                        val kind = when (h.kind) {
+                            "drug" -> Hit.Kind.Drug
+                            "library" -> Hit.Kind.Article
+                            else -> continue // QBank/flashcards intentionally excluded
+                        }
+                        val key = "${h.packFolder}|${kind.name.lowercase()}|${h.itemId}"
+                        if (!seen.add(key)) continue
+                        out += Hit(
+                            folder = h.packFolder,
+                            packTitle = titleByFolder[h.packFolder] ?: h.packFolder,
+                            id = h.itemId,
+                            title = h.title.ifBlank { "Result ${h.itemId}" },
+                            snippet = h.snippet,
+                            kind = kind,
+                        )
+                    }
+                }
+
+                // Fast path: indexed FTS search, balanced by kind (drugs/articles).
                 var indexedOk = false
                 runCatching {
-                    withTimeout(10_000L) {
+                    withTimeout(8_000L) {
                         val db = com.osler.app.data.OslerDb(context)
-                        val titleByFolder = rows.associate { it.pack.folderName to it.pack.title }
-                        fun addIndexed(indexed: List<com.osler.app.data.OslerDb.ModuleSearchHit>) {
-                            for (h in indexed) {
-                                val kind = when (h.kind) {
-                                    "drug" -> Hit.Kind.Drug
-                                    "library" -> Hit.Kind.Article
-                                    "flashcard" -> Hit.Kind.Flashcard
-                                    "question" -> Hit.Kind.Question
-                                    else -> continue
-                                }
-                                val key = "${h.packFolder}|${kind.name.lowercase()}|${h.itemId}"
-                                if (!seen.add(key)) continue
-                                out += Hit(
-                                    folder = h.packFolder,
-                                    packTitle = titleByFolder[h.packFolder] ?: h.packFolder,
-                                    id = h.itemId,
-                                    title = h.title.ifBlank { "Result ${h.itemId}" },
-                                    snippet = h.snippet,
-                                    kind = kind,
-                                )
-                            }
-                        }
-                        // Fast path: query existing index first (no rebuild on every keystroke).
-                        addIndexed(db.searchModuleContent(q, limit = 80))
-                        if (out.isNotEmpty()) {
-                            indexedOk = true
-                            withContext(Dispatchers.Main) { results = out.toList() }
-                        } else {
-                            // Only build missing indexes when the fast path found nothing.
-                            com.osler.app.data.ModuleSearchIndexer.ensureIndexed(context)
-                            addIndexed(db.searchModuleContent(q, limit = 80))
-                            indexedOk = true
-                            if (out.isNotEmpty()) withContext(Dispatchers.Main) { results = out.toList() }
-                        }
+                        val drugHits = db.searchModuleContent(q, limit = 35, kinds = setOf("drug"))
+                        val articleHits = db.searchModuleContent(q, limit = 35, kinds = setOf("library"))
+                        addIndexed(drugHits)
+                        addIndexed(articleHits)
+                        indexedOk = true
+                        if (out.isNotEmpty()) withContext(Dispatchers.Main) { results = out.toList() }
                     }
                 }.onFailure { t ->
                     if (t !is CancellationException) AppLog.w("Search", "Unified index search failed", t.message.orEmpty(), t)
                     else if (!currentCoroutineContext().isActive) throw t
                 }
 
-                // Bounded deep fallback only for missing kinds / empty index results.
+                // If index is empty, build it once and retry (not on every keystroke).
+                if (indexedOk && out.isEmpty()) {
+                    runCatching {
+                        withTimeout(20_000L) { com.osler.app.data.ModuleSearchIndexer.ensureIndexed(context) }
+                        val db = com.osler.app.data.OslerDb(context)
+                        addIndexed(db.searchModuleContent(q, limit = 35, kinds = setOf("drug")))
+                        addIndexed(db.searchModuleContent(q, limit = 35, kinds = setOf("library")))
+                        if (out.isNotEmpty()) withContext(Dispatchers.Main) { results = out.toList() }
+                    }.onFailure { t ->
+                        if (t !is CancellationException) AppLog.w("Search", "Index build failed", t.message.orEmpty(), t)
+                        else if (!currentCoroutineContext().isActive) throw t
+                    }
+                }
+
+                // Bounded fallback only for library/drug packs still missing from results.
                 val kindsCovered = out.map { it.kind }.toSet()
-                val hasDrugOrLibrary = rows.any { it.kind == PackKind.Library }
-                val missingLibraryKind = hasDrugOrLibrary && Hit.Kind.Drug !in kindsCovered && Hit.Kind.Article !in kindsCovered
-                val needFallback = !indexedOk || out.isEmpty() || missingLibraryKind
-                val fallbackDeadline = SystemClock.elapsedRealtime() + if (out.isEmpty()) 8_000L else 2_500L
+                val hasLibraryPacks = rows.any { it.kind == PackKind.Library }
+                val missingLibraryKind = hasLibraryPacks && (Hit.Kind.Drug !in kindsCovered || Hit.Kind.Article !in kindsCovered)
+                val needFallback = out.isEmpty() || missingLibraryKind
+                val fallbackDeadline = SystemClock.elapsedRealtime() + if (out.isEmpty()) 8_000L else 2_000L
                 if (needFallback) for (row in rows) {
                     if (SystemClock.elapsedRealtime() > fallbackDeadline || out.size >= 60) break
+                    if (row.kind != PackKind.Library) continue
                     currentCoroutineContext().ensureActive()
-                    val rowKind = when {
-                        row.kind == PackKind.QBank -> Hit.Kind.Question
-                        row.kind == PackKind.Flashcards -> Hit.Kind.Flashcard
-                        row.kind == PackKind.Library && repo.isLexiDatabase(row.pack) -> Hit.Kind.Drug
-                        row.kind == PackKind.Library -> Hit.Kind.Article
-                        else -> null
-                    }
-                    // Don't rescan kinds we already have enough of.
-                    val kindCount = if (rowKind == null) 0 else out.count { it.kind == rowKind }
-                    if (rowKind != null && rowKind in kindsCovered && kindCount >= 5) continue
+                    val isLexi = runCatching { repo.isLexiDatabase(row.pack) }.getOrDefault(false)
+                    val rowKind = if (isLexi) Hit.Kind.Drug else Hit.Kind.Article
+                    val kindCount = out.count { it.kind == rowKind }
+                    if (rowKind in kindsCovered && kindCount >= 5) continue
                     val packHits: List<Hit> = try {
                         withTimeout(PACK_TIMEOUT_MS) {
-                            when {
-                                row.kind == PackKind.Flashcards ->
-                                    repo.searchQuestions(row.pack, q, limit = 15).map { hit ->
-                                        Hit(
-                                            row.pack.folderName, row.pack.title, hit.id,
-                                            hit.title.ifBlank { "Card ${hit.id}" },
-                                            hit.stem.take(180), Hit.Kind.Flashcard,
-                                        )
-                                    }
-                                row.kind == PackKind.QBank ->
-                                    repo.searchQuestions(row.pack, q, limit = 15).map { hit ->
-                                        Hit(
-                                            row.pack.folderName, row.pack.title, hit.id,
-                                            hit.title.ifBlank { "Question ${hit.id}" },
-                                            hit.stem.take(180), Hit.Kind.Question,
-                                        )
-                                    }
-                                row.kind == PackKind.Library && repo.isLexiDatabase(row.pack) ->
-                                    repo.searchDrugs(row.pack, q, limit = 15).map { drug ->
-                                        Hit(row.pack.folderName, row.pack.title, drug.id, drug.title, "Drug monograph", Hit.Kind.Drug)
-                                    }
-                                row.kind == PackKind.Library ->
-                                    repo.searchLibrary(row.pack, q).take(15).map { doc ->
-                                        Hit(row.pack.folderName, row.pack.title, doc.id, doc.title, doc.body.take(160), Hit.Kind.Article)
-                                    }
-                                else -> emptyList()
+                            if (isLexi) {
+                                repo.searchDrugs(row.pack, q, limit = 15).map { drug ->
+                                    Hit(row.pack.folderName, row.pack.title, drug.id, drug.title, "Drug monograph", Hit.Kind.Drug)
+                                }
+                            } else {
+                                repo.searchLibrary(row.pack, q).take(15).map { doc ->
+                                    Hit(row.pack.folderName, row.pack.title, doc.id, doc.title, doc.body.take(160), Hit.Kind.Article)
+                                }
                             }
                         }
                     } catch (ce: CancellationException) {
@@ -301,8 +283,6 @@ fun SearchScreen(
         val (icon, tone) = when (first.kind) {
             Hit.Kind.Article -> Icons.Rounded.MenuBook to Tone.Blue
             Hit.Kind.Drug -> Icons.Rounded.Medication to Tone.Violet
-            Hit.Kind.Flashcard -> Icons.Rounded.Style to Tone.Amber
-            Hit.Kind.Question -> Icons.Rounded.Quiz to Tone.Teal
         }
         Column(Modifier.fillMaxSize()) {
             BackBar(first.packTitle, onBack = { fullSource = "" })
@@ -328,7 +308,6 @@ fun SearchScreen(
                         key = "full-${hit.folder}-${hit.kind}-${hit.id}",
                         onClick = {
                             when (hit.kind) {
-                                Hit.Kind.Flashcard, Hit.Kind.Question -> onOpenQuestion(hit.folder, hit.id, hit.title)
                                 Hit.Kind.Article -> onOpenArticle(hit.folder, hit.id)
                                 Hit.Kind.Drug -> onOpenDrug(hit.folder, hit.id)
                             }
@@ -341,7 +320,7 @@ fun SearchScreen(
         return
     }
 
-    TopLevelScreen("Search", subtitle = if (root) "Questions, articles, drugs and cards" else null) {
+    TopLevelScreen("Search", subtitle = if (root) "Drugs and library articles" else null) {
         item(key = "search-field") {
             OutlinedTextField(
                 value = query,
@@ -349,7 +328,7 @@ fun SearchScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).focusRequester(focusRequester),
                 shape = CircleShape,
-                placeholder = { Text("Questions, articles, drugs, cards", style = MaterialTheme.typography.bodyMedium) },
+                placeholder = { Text("Drugs, articles, topics", style = MaterialTheme.typography.bodyMedium) },
                 leadingIcon = { Icon(Icons.Rounded.Search, null, tint = cs.onSurfaceVariant) },
                 trailingIcon = {
                     if (query.text.isNotEmpty()) {
@@ -425,7 +404,7 @@ fun SearchScreen(
                         onRun = { query = TextFieldValue(it, TextRange(it.length)) },
                         onRemove = { historyStore.remove(it); historyVersion++ },
                         onClear = { historyStore.clear(); historyVersion++ },
-                        onScope = { label -> scope = when (label) { "Articles" -> Scope.Articles.name; "Drugs" -> Scope.Drugs.name; "Questions" -> Scope.Questions.name; "Flashcards" -> Scope.Questions.name; else -> Scope.All.name } },
+                        onScope = { label -> scope = when (label) { "Articles" -> Scope.Articles.name; "Drugs" -> Scope.Drugs.name; else -> Scope.All.name } },
                     )
                 }
             }
@@ -490,7 +469,7 @@ private fun EmptyQueryState(
         }
         SectionLabel("Search in")
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Questions", "Articles", "Drugs").forEach { label ->
+            listOf("Drugs", "Articles").forEach { label ->
                 FilterPill(label, selected = false) { onScope(label) }
             }
         }
@@ -516,8 +495,6 @@ private fun SourceGroupCard(
     val (icon, tone) = when (first.kind) {
         Hit.Kind.Article -> Icons.Rounded.MenuBook to Tone.Blue
         Hit.Kind.Drug -> Icons.Rounded.Medication to Tone.Violet
-        Hit.Kind.Flashcard -> Icons.Rounded.Style to Tone.Amber
-        Hit.Kind.Question -> Icons.Rounded.Quiz to Tone.Teal
     }
     val visible = if (showAll) hits else hits.take(PREVIEW_COUNT)
     HairlineCard(padding = 12.dp) {
@@ -539,7 +516,6 @@ private fun SourceGroupCard(
                 visible.forEachIndexed { i, hit ->
                     HitRow(hit = hit, query = query, onClick = {
                         when (hit.kind) {
-                            Hit.Kind.Flashcard, Hit.Kind.Question -> onOpenQuestion(hit.folder, hit.id, hit.title)
                             Hit.Kind.Article -> onOpenArticle(hit.folder, hit.id)
                             Hit.Kind.Drug -> onOpenDrug(hit.folder, hit.id)
                         }
