@@ -835,7 +835,7 @@ class PackRepository(context: Context) {
         val viewfield = tableName(db, "viewfield") ?: return emptyMap()
         val out = mutableMapOf<Int, Int>()
         runCatching {
-            db.rawQuery("SELECT fieldtype_id, sequence FROM \"$viewfield\"", null).use { c ->
+            db.rawQuery("SELECT fieldtype_id, sequence FROM ${ident(viewfield)}", null).use { c ->
                 while (c.moveToNext()) out.putIfAbsent(c.getInt(0), c.getInt(1))
             }
         }
@@ -846,7 +846,7 @@ class PackRepository(context: Context) {
         val viewfield = tableName(db, "viewfield") ?: return emptyMap()
         val out = mutableMapOf<Int, String>()
         runCatching {
-            db.rawQuery("SELECT fieldtype_id, label FROM \"$viewfield\" ORDER BY sequence", null).use { c ->
+            db.rawQuery("SELECT fieldtype_id, label FROM ${ident(viewfield)} ORDER BY sequence", null).use { c ->
                 while (c.moveToNext()) {
                     val id = c.getInt(0)
                     val label = cleanHtml(c.getString(1))

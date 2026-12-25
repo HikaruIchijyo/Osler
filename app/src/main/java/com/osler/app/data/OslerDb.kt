@@ -580,13 +580,9 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
             scored.sortWith(compareByDescending<ModuleSearchHit> { it.score }.thenBy { it.title.lowercase() })
             for (i in 0 until minOf(limit, scored.size)) out += scored[i]
         }
-        // If FTS exists but is empty (pre-reindex), return null to allow LIKE fallback.
-        return if (out.isEmpty()) {
-            val ftsCount = runCatching {
-                db.rawQuery("SELECT COUNT(*) FROM module_search_fts", null).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
-            }.getOrDefault(0)
-            if (ftsCount == 0) null else out
-        } else out
+        // If FTS returns no scored hits (including empty index), fall back to LIKE so
+        // differently-tokenized or partially-indexed content can still be found.
+        return if (out.isEmpty()) null else out
     }
 
     private fun searchModuleContentLike(

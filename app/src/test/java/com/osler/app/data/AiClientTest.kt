@@ -35,4 +35,16 @@ class AiClientTest {
         assertTrue(prompt.contains("Osler, a calm, precise medical-study tutor"))
         assertTrue(prompt.contains("<<<REFERENCE>>>"))
     }
+
+    @Test
+    fun redact_masksCommonSecretForms() {
+        val raw = "url?key=abc123&foo=1 Authorization: Bearer ya29.secret x-goog-api-key: AIzaREALKEY1234567890 api_key=xyz access_token=tok"
+        val redacted = AiClient.redact(raw)
+        assertFalse(redacted.contains("abc123"))
+        assertFalse(redacted.contains("ya29.secret"))
+        assertFalse(redacted.contains("AIzaREALKEY1234567890"))
+        assertFalse(redacted.contains("api_key=xyz"))
+        assertFalse(redacted.contains("access_token=tok"))
+        assertTrue(redacted.contains("REDACTED"))
+    }
 }

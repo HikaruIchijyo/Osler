@@ -219,7 +219,7 @@ private fun LexiCalculatorBody(docId: Int, onBack: () -> Unit) {
                                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
                                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                                     val scheme = request.url.scheme?.lowercase()
-                                    return if (scheme == "http" || scheme == "https" || scheme == "file" || scheme == "content") {
+                                    return if (scheme == "http" || scheme == "https" || scheme == "file" || scheme == "content" || scheme == "javascript" || scheme == "data" || scheme == "blob") {
                                         WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
                                     } else {
                                         super.shouldInterceptRequest(view, request)

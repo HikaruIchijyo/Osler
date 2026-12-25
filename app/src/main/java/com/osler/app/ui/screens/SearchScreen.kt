@@ -119,7 +119,8 @@ fun SearchScreen(
             .onFailure { AppLog.e("Search", "Catalog load failed", it.message.orEmpty(), it) }
     }
 
-    val searchCache = remember { mutableMapOf<String, List<Hit>>() }
+    val searchCache = remember { object : java.util.LinkedHashMap<String, List<Hit>>(32, 0.75f, true) { override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Hit>>?) = size > 40 } }
+    val lexiCache = remember { mutableMapOf<String, Boolean>() }
     LaunchedEffect(query.text, rows) {
         val q = query.text.trim()
         if (q.length < 2) {
@@ -188,14 +189,18 @@ fun SearchScreen(
                 val missingLibraryKind = hasLibraryPacks && (Hit.Kind.Drug !in kindsCovered || Hit.Kind.Article !in kindsCovered)
                 val needFallback = !indexedOk || out.isEmpty() || missingLibraryKind
                 val fallbackDeadline = SystemClock.elapsedRealtime() + if (out.isEmpty()) 4_000L else 900L
+                var packsScanned = 0
                 if (needFallback) for (row in rows) {
-                    if (SystemClock.elapsedRealtime() > fallbackDeadline || out.size >= 60) break
+                    if (SystemClock.elapsedRealtime() > fallbackDeadline || out.size >= 60 || packsScanned >= 12) break
                     if (row.kind != PackKind.Library) continue
                     currentCoroutineContext().ensureActive()
-                    val isLexi = runCatching { repo.isLexiDatabase(row.pack) }.getOrDefault(false)
+                    val isLexi = lexiCache.getOrPut(row.pack.folderName) {
+                        runCatching { repo.isLexiDatabase(row.pack) }.getOrDefault(false)
+                    }
                     val rowKind = if (isLexi) Hit.Kind.Drug else Hit.Kind.Article
                     val kindCount = out.count { it.kind == rowKind }
                     if (rowKind in kindsCovered && kindCount >= 5) continue
+                    packsScanned++
                     val packHits: List<Hit> = try {
                         withTimeout(PACK_TIMEOUT_MS) {
                             if (isLexi) {
@@ -436,7 +441,7 @@ private fun EmptyQueryState(
         HairlineCard {
             Text("Search everything", style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
             Text(
-                "Type at least two letters. Osler looks through articles, drugs, and flashcards in every installed pack.",
+                "Type at least two letters. Osler looks through articles and drug references in your installed packs.",
                 Modifier.padding(top = 4.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurfaceVariant,

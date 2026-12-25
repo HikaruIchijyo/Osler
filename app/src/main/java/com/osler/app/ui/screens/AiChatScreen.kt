@@ -551,7 +551,11 @@ fun AiChatScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.weight(1f)) {
-                            SectionLabel(if (line.mine) "You" else "Osler AI")
+                            Text(
+                                if (line.mine) "You" else "Osler AI",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (line.mine) cs.primary else cs.onSurfaceVariant,
+                            )
                         }
                         if (line.mine) {
                             Icon(
@@ -566,7 +570,7 @@ fun AiChatScreen(
                             "Copy",
                             Modifier.clickable { clipboard.setText(androidx.compose.ui.text.AnnotatedString(displayText)) }.padding(horizontal = 8.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.primary,
+                            color = cs.onSurfaceVariant,
                         )
                     }
                     if (!line.mine || expanded) {

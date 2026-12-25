@@ -698,8 +698,23 @@ private fun QuestionReferences(
             if (folder.isBlank()) return@withContext emptyList()
             val p = PackStore(context).find(folder) ?: return@withContext emptyList()
             val repo = PackRepository(context)
-            val pool = repo.questions(p)
             val explicit = repo.questionRefs(p)
+            val explicitIds = (explicit[question.id] ?: emptyList()).filter { it > 0 && it != question.id }.distinct()
+            val explicitPool = if (explicitIds.isEmpty()) emptyList() else repo.questions(p, questionIds = explicitIds)
+            if (explicitIds.isNotEmpty() && explicitPool.size >= explicitIds.size.coerceAtMost(3)) {
+                // Fast path: resolve explicit refs only (no full-bank scan).
+                val byId = explicitPool.associateBy { it.id }
+                val resolved = explicitIds.mapNotNull { id -> byId[id]?.let { q -> QuestionLinks.Related(q.id, q.title.ifBlank { q.stem }.ifBlank { "Question ${q.id}" }, "linked") } }
+                if (resolved.size >= minOf(3, explicitIds.size)) return@withContext resolved.take(3)
+            }
+            // Bounded fallback: sample same subject/system instead of loading the whole bank.
+            val candidateIds = LinkedHashSet<Int>()
+            candidateIds += explicitIds
+            if (question.subjectId > 0) candidateIds += repo.pickQuestionIds(p, subjectIds = listOf(question.subjectId), count = 24)
+            if (question.systemId > 0) candidateIds += repo.pickQuestionIds(p, systemIds = listOf(question.systemId), count = 24)
+            if (candidateIds.isEmpty()) candidateIds += repo.pickQuestionIds(p, count = 24)
+            candidateIds.remove(question.id)
+            val pool = if (candidateIds.isEmpty()) explicitPool else repo.questions(p, questionIds = candidateIds.take(48).toList())
             QuestionLinks.related(question, pool, explicit)
         }
     }
