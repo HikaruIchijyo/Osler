@@ -197,8 +197,10 @@ fun AiChatScreen(
                 else -> t
             }.take(120)
             val h = runCatching {
-                ModuleSearchIndexer.ensureIndexed(context)
-                OslerDb(context).searchModuleContent(q.ifBlank { t }, limit = 6)
+                val db = OslerDb(context)
+                // Avoid expensive full re-index on every chat open; prewarm/install indexing covers normal cases.
+                if (db.indexedPackCount() == 0) ModuleSearchIndexer.ensureIndexed(context)
+                db.searchModuleContent(q.ifBlank { t }, limit = 6)
                     .filter { it.packFolder == selectedFolder || it.packFolder.isNotBlank() }
                     .take(5)
             }.getOrDefault(emptyList())

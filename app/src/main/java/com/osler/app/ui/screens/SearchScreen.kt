@@ -94,6 +94,7 @@ fun SearchScreen(
     val toast = LocalToast.current
     val dockInset = LocalDockInset.current
     val repo = remember(context) { PackRepository(context) }
+    val oslerDb = remember(context) { com.osler.app.data.OslerDb(context) }
     val historyStore = remember(context) { SearchHistoryStore(context) }
     val focusRequester = remember { FocusRequester() }
 
@@ -171,9 +172,8 @@ fun SearchScreen(
                 var indexedOk = false
                 runCatching {
                     withTimeout(5_000L) {
-                        val db = com.osler.app.data.OslerDb(context)
-                        addIndexed(db.searchModuleContent(q, limit = 40, kinds = setOf("drug")))
-                        addIndexed(db.searchModuleContent(q, limit = 40, kinds = setOf("library")))
+                        addIndexed(oslerDb.searchModuleContent(q, limit = 40, kinds = setOf("drug")))
+                        addIndexed(oslerDb.searchModuleContent(q, limit = 40, kinds = setOf("library")))
                         indexedOk = true
                         if (out.isNotEmpty()) withContext(Dispatchers.Main) { results = out.toList() }
                     }
