@@ -158,43 +158,28 @@ fun SearchScreen(
                     }
                 }
 
-                // Fast path: indexed FTS search, balanced by kind (drugs/articles).
+                // Fast path: indexed search (FTS with LIKE fallback inside OslerDb), balanced by kind.
                 var indexedOk = false
                 runCatching {
-                    withTimeout(8_000L) {
+                    withTimeout(5_000L) {
                         val db = com.osler.app.data.OslerDb(context)
-                        val drugHits = db.searchModuleContent(q, limit = 35, kinds = setOf("drug"))
-                        val articleHits = db.searchModuleContent(q, limit = 35, kinds = setOf("library"))
-                        addIndexed(drugHits)
-                        addIndexed(articleHits)
+                        addIndexed(db.searchModuleContent(q, limit = 40, kinds = setOf("drug")))
+                        addIndexed(db.searchModuleContent(q, limit = 40, kinds = setOf("library")))
                         indexedOk = true
                         if (out.isNotEmpty()) withContext(Dispatchers.Main) { results = out.toList() }
                     }
                 }.onFailure { t ->
-                    if (t !is CancellationException) AppLog.w("Search", "Unified index search failed", t.message.orEmpty(), t)
+                    if (t !is CancellationException) AppLog.w("Search", "Indexed search failed", t.message.orEmpty(), t)
                     else if (!currentCoroutineContext().isActive) throw t
                 }
 
-                // If index is empty, build it once and retry (not on every keystroke).
-                if (indexedOk && out.isEmpty()) {
-                    runCatching {
-                        withTimeout(20_000L) { com.osler.app.data.ModuleSearchIndexer.ensureIndexed(context) }
-                        val db = com.osler.app.data.OslerDb(context)
-                        addIndexed(db.searchModuleContent(q, limit = 35, kinds = setOf("drug")))
-                        addIndexed(db.searchModuleContent(q, limit = 35, kinds = setOf("library")))
-                        if (out.isNotEmpty()) withContext(Dispatchers.Main) { results = out.toList() }
-                    }.onFailure { t ->
-                        if (t !is CancellationException) AppLog.w("Search", "Index build failed", t.message.orEmpty(), t)
-                        else if (!currentCoroutineContext().isActive) throw t
-                    }
-                }
-
-                // Bounded fallback only for library/drug packs still missing from results.
+                // No query-time index rebuild (that was causing the "keeps searching" stall).
+                // If index is missing, do a bounded direct library scan as fallback and build index in background.
                 val kindsCovered = out.map { it.kind }.toSet()
                 val hasLibraryPacks = rows.any { it.kind == PackKind.Library }
                 val missingLibraryKind = hasLibraryPacks && (Hit.Kind.Drug !in kindsCovered || Hit.Kind.Article !in kindsCovered)
-                val needFallback = out.isEmpty() || missingLibraryKind
-                val fallbackDeadline = SystemClock.elapsedRealtime() + if (out.isEmpty()) 8_000L else 2_000L
+                val needFallback = !indexedOk || out.isEmpty() || missingLibraryKind
+                val fallbackDeadline = SystemClock.elapsedRealtime() + if (out.isEmpty()) 6_000L else 1_500L
                 if (needFallback) for (row in rows) {
                     if (SystemClock.elapsedRealtime() > fallbackDeadline || out.size >= 60) break
                     if (row.kind != PackKind.Library) continue
@@ -206,11 +191,11 @@ fun SearchScreen(
                     val packHits: List<Hit> = try {
                         withTimeout(PACK_TIMEOUT_MS) {
                             if (isLexi) {
-                                repo.searchDrugs(row.pack, q, limit = 15).map { drug ->
+                                repo.searchDrugs(row.pack, q, limit = 12).map { drug ->
                                     Hit(row.pack.folderName, row.pack.title, drug.id, drug.title, "Drug monograph", Hit.Kind.Drug)
                                 }
                             } else {
-                                repo.searchLibrary(row.pack, q).take(15).map { doc ->
+                                repo.searchLibrary(row.pack, q).take(12).map { doc ->
                                     Hit(row.pack.folderName, row.pack.title, doc.id, doc.title, doc.body.take(160), Hit.Kind.Article)
                                 }
                             }
@@ -232,6 +217,8 @@ fun SearchScreen(
                     }
                     packsDone++
                 }
+
+                // No query-time index rebuild. Prewarm/import handles indexing in background.
             }
             ranFor = q
             historyStore.add(q)

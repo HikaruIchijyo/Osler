@@ -19,6 +19,10 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
 ) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
+        runCatching { db.enableWriteAheadLogging() }
+        runCatching { db.execSQL("PRAGMA synchronous=NORMAL") }
+        runCatching { db.execSQL("PRAGMA temp_store=MEMORY") }
+        runCatching { db.execSQL("PRAGMA busy_timeout=5000") }
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -787,5 +791,8 @@ class OslerDb(context: Context) : SQLiteOpenHelper(
     companion object {
         private const val VERSION = 4
         private fun dbPath(context: Context): File = File(context.filesDir, "osler.db")
+    }
+}
+Dir, "osler.db")
     }
 }

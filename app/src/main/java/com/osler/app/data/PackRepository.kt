@@ -695,10 +695,11 @@ class PackRepository(context: Context) {
 
     /** Searches drug titles and index terms across every chapter that holds documents. */
     fun searchDrugs(pack: PackInfo, query: String, limit: Int = 80): List<DrugEntry> = withDb(pack) { db ->
-        if (query.isBlank()) return@withDb emptyList<DrugEntry>()
+        val q = query.trim()
+        if (q.length < 2) return@withDb emptyList<DrugEntry>()
         val document = tableName(db, "document") ?: return@withDb emptyList<DrugEntry>()
-        val like = "%${query.trim()}%"
-        val prefix = "${query.trim()}%"
+        val like = "%${q}%"
+        val prefix = "${q}%"
         val out = mutableListOf<DrugEntry>()
         val indexItem = tableName(db, "indexitem")
         val link = tableName(db, "indexitem_document")
