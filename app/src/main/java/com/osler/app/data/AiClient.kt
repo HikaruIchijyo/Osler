@@ -301,7 +301,7 @@ object AiClient {
     }
 
     internal fun redact(s: String): String =
-        s.replace(Regex("(?i)([?&](?:key|api_key|apiKey|access_token|token)=)[^&\\s]+"), "$1REDACTED")
+        s.replace(Regex("(?i)((?:[?&]|^|[\\s(])(?:key|api_key|apiKey|access_token|token)=)[^&\\s),;]+"), "$1REDACTED")
             .replace(Regex("(?i)(authorization\\s*:\\s*bearer\\s+)[^\\s,;]+"), "$1REDACTED")
             .replace(Regex("(?i)(bearer\\s+)[A-Za-z0-9._\\-]+"), "$1REDACTED")
             .replace(Regex("(?i)(x-goog-api-key\\s*[:=]\\s*)[^\\s,;]+"), "$1REDACTED")
