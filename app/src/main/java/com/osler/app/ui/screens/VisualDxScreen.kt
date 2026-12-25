@@ -66,10 +66,16 @@ private data class VdxDx(val diagnosesModulesId: Int, val name: String, val matc
 private data class VdxDetail(val name: String, val fields: List<Pair<String, String>>, val imageFiles: List<String>)
 
 @Composable
-fun VisualDxScreen(folder: String, onBack: () -> Unit) {
+fun VisualDxScreen(
+    folder: String,
+    onBack: () -> Unit,
+    onOpenAiChat: (String) -> Unit = {},
+    onOpenAiSettings: () -> Unit = {},
+) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
+    var aiRequest by remember { mutableStateOf<AiExplainRequest?>(null) }
 
     var focuses by remember { mutableStateOf<List<VdxFocus>>(emptyList()) }
     var loadError by remember { mutableStateOf<String?>(null) }
@@ -472,7 +478,34 @@ fun VisualDxScreen(folder: String, onBack: () -> Unit) {
     BackHandler { goBack() }
 
     Column(Modifier.fillMaxSize()) {
-        BackBar(title, onBack = { goBack() })
+        BackBar(title, onBack = { goBack() }) {
+            if (step == VdxStep.Detail && detail != null) {
+                val settingsStore = remember { com.osler.app.data.SettingsStore(context) }
+                val settingsState = settingsStore.settings.collectAsState(initial = com.osler.app.ui.theme.AppSettings())
+                if (settingsState.value.aiConsent) {
+                    RoundIconButton(
+                        androidx.compose.material.icons.Icons.Rounded.AutoAwesome,
+                        "Ask AI",
+                        onClick = {
+                            val d = detail!!
+                            val contextText = buildString {
+                                append("VisualDx diagnosis: ").append(d.name).append("\n")
+                                d.fields.take(8).forEach { (k, v) -> append(k).append(": ").append(v.take(600)).append("\n") }
+                            }
+                            aiRequest = AiExplainRequest(
+                                contextKey = "visualdx:$folder:${d.name.lowercase().replace(Regex("[^a-z0-9]+"), "-").take(80)}",
+                                contextType = "visualdx",
+                                title = d.name,
+                                prompt = "Explain this VisualDx diagnosis: key features, differential diagnosis clues, and what to look for. Be practical and exam-focused.",
+                                folder = folder,
+                                moduleTitle = "VisualDx",
+                                contextJson = contextText.take(com.osler.app.data.AiContext.MAX_CONTEXT_CHARS),
+                            )
+                        },
+                    )
+                }
+            }
+        }
 
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = cs.primary, trackColor = cs.surfaceVariant)
 
@@ -820,6 +853,14 @@ fun VisualDxScreen(folder: String, onBack: () -> Unit) {
                 }
             }
         }
+    }
+    aiRequest?.let { req ->
+        AiExplainSheet(
+            request = req,
+            onDismiss = { aiRequest = null },
+            onOpenChat = { chatId -> aiRequest = null; onOpenAiChat(chatId) },
+            onOpenAiSettings = { aiRequest = null; onOpenAiSettings() },
+        )
     }
 }
 

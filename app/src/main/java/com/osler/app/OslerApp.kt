@@ -282,11 +282,14 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                                         val repo = PackRepository(context)
                                         val subjects = repo.subjects(pack).filter { it.id in subjectIds }
                                         val systems = repo.systems(pack).filter { it.id in systemIds }
-                                        val questions = repo.questions(
+                                        val pickedIds = repo.pickQuestionIds(
                                             pack,
                                             subjectIds.takeIf { it.isNotEmpty() },
                                             systemIds.takeIf { it.isNotEmpty() },
-                                        ).shuffled().take(count)
+                                            count = count,
+                                        )
+                                        val questions = if (pickedIds.isEmpty()) emptyList() else repo.questions(pack, questionIds = pickedIds)
+                                            .sortedBy { pickedIds.indexOf(it.id) }
                                         val title = when {
                                             subjects.size == 1 && systems.isEmpty() -> subjects.first().name
                                             systems.size == 1 && subjects.isEmpty() -> systems.first().name
@@ -419,7 +422,12 @@ fun OslerApp(vm: AppViewModel = viewModel()) {
                     }
                     composable(Routes.VisualDx) { entry ->
                         val folder = entry.arguments?.getString("folder").orEmpty()
-                        VisualDxScreen(folder) { nav.popBackStack() }
+                        VisualDxScreen(
+                            folder = folder,
+                            onBack = { nav.popBackStack() },
+                            onOpenAiChat = { chatId -> nav.navigate("aichat/_?chatId=$chatId") { launchSingleTop = true } },
+                            onOpenAiSettings = { nav.navigate("settings?tab=ai") { launchSingleTop = true } },
+                        )
                     }
                     composable(Routes.Review) { entry ->
                         val tab = entry.arguments?.getString("tab")?.toIntOrNull() ?: 0

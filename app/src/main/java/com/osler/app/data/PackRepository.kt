@@ -165,6 +165,32 @@ class PackRepository(context: Context) {
         list.map { s -> s.copy(count = if (s.count > 0) s.count else grouped[s.id] ?: 0) }
     } ?: emptyList()
 
+    /** Lightweight id picker for session start: avoids loading full stems/options for whole banks. */
+    fun pickQuestionIds(
+        pack: PackInfo,
+        subjectIds: List<Int>? = null,
+        systemIds: List<Int>? = null,
+        count: Int = 0,
+    ): List<Int> = withDb(pack) { db ->
+        val where = mutableListOf<String>()
+        val args = mutableListOf<String>()
+        if (!subjectIds.isNullOrEmpty()) {
+            where += "subId IN (" + subjectIds.joinToString(",") { "?" } + ")"
+            subjectIds.forEach { args += it.toString() }
+        }
+        if (!systemIds.isNullOrEmpty()) {
+            where += "sysId IN (" + systemIds.joinToString(",") { "?" } + ")"
+            systemIds.forEach { args += it.toString() }
+        }
+        val clause = if (where.isEmpty()) "" else "WHERE " + where.joinToString(" AND ")
+        val ids = ArrayList<Int>()
+        db.rawQuery("SELECT id FROM Questions $clause ORDER BY id", args.toTypedArray()).use { c ->
+            while (c.moveToNext()) ids += c.getInt(0)
+        }
+        val wanted = count.coerceAtLeast(0)
+        if (wanted <= 0 || ids.size <= wanted) ids.shuffled() else ids.shuffled().take(wanted)
+    } ?: emptyList()
+
     /**
      * Questions in a pack, optionally limited to one subject (and/or one system).
      *

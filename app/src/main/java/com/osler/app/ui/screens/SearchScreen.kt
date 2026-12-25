@@ -119,11 +119,19 @@ fun SearchScreen(
             .onFailure { AppLog.e("Search", "Catalog load failed", it.message.orEmpty(), it) }
     }
 
+    val searchCache = remember { mutableMapOf<String, List<Hit>>() }
     LaunchedEffect(query.text, rows) {
         val q = query.text.trim()
         if (q.length < 2) {
             results = emptyList()
             ranFor = ""
+            searching = false
+            return@LaunchedEffect
+        }
+        val cached = searchCache[q.lowercase()]
+        if (cached != null) {
+            results = cached
+            ranFor = q
             searching = false
             return@LaunchedEffect
         }
@@ -179,7 +187,7 @@ fun SearchScreen(
                 val hasLibraryPacks = rows.any { it.kind == PackKind.Library }
                 val missingLibraryKind = hasLibraryPacks && (Hit.Kind.Drug !in kindsCovered || Hit.Kind.Article !in kindsCovered)
                 val needFallback = !indexedOk || out.isEmpty() || missingLibraryKind
-                val fallbackDeadline = SystemClock.elapsedRealtime() + if (out.isEmpty()) 6_000L else 1_500L
+                val fallbackDeadline = SystemClock.elapsedRealtime() + if (out.isEmpty()) 4_000L else 900L
                 if (needFallback) for (row in rows) {
                     if (SystemClock.elapsedRealtime() > fallbackDeadline || out.size >= 60) break
                     if (row.kind != PackKind.Library) continue
@@ -221,6 +229,7 @@ fun SearchScreen(
                 // No query-time index rebuild. Prewarm/import handles indexing in background.
             }
             ranFor = q
+            searchCache[q.lowercase()] = out.toList()
             historyStore.add(q)
             historyVersion++
             val ms = SystemClock.elapsedRealtime() - started

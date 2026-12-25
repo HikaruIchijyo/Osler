@@ -544,9 +544,29 @@ fun AiChatScreen(
                 val displayText = cleanText
                 val citedSources = (line.sources + parsedSources).distinctBy { it.url.ifBlank { "${it.folder}/${it.kind}/${it.itemId}" } }
                 val pubmed = if (!line.mine && settings.aiOnlineSources) parsePubMedCitations(displayText) else emptyList()
-                HairlineCard {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) { SectionLabel(if (line.mine) "You" else "Osler AI") }
+                var expanded by remember(line.id) { mutableStateOf(!line.mine) }
+                HairlineCard(
+                    tint = if (line.mine) cs.primary.copy(alpha = 0.06f) else null,
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable(enabled = line.mine) { expanded = !expanded },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.weight(1f)) {
+                            SectionLabel(
+                                if (line.mine) "You" else "Osler AI",
+                                tone = if (line.mine) com.osler.app.data.Tone.Neutral else com.osler.app.data.Tone.Violet,
+                            )
+                        }
+                        if (line.mine) {
+                            Icon(
+                                if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                contentDescription = if (expanded) "Collapse" else "Expand",
+                                tint = cs.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                        }
                         Text(
                             "Copy",
                             Modifier.clickable { clipboard.setText(androidx.compose.ui.text.AnnotatedString(displayText)) }.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -554,7 +574,17 @@ fun AiChatScreen(
                             color = cs.primary,
                         )
                     }
-                    SafeRichText(displayText, Modifier.padding(top = 6.dp))
+                    if (!line.mine || expanded) {
+                        SafeRichText(displayText, Modifier.padding(top = 6.dp))
+                    } else {
+                        Text(
+                            displayText.replace("\n", " ").take(120) + if (displayText.length > 120) "…" else "",
+                            Modifier.padding(top = 6.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 2,
+                        )
+                    }
                     val localChips = when {
                         citedSources.isNotEmpty() -> citedSources.filter { it.url.isBlank() }
                         settings.aiShowSources && sourceHits.isNotEmpty() -> sourceHits.take(4).map { ChatSource(it.title, it.packFolder, it.kind, it.itemId) }

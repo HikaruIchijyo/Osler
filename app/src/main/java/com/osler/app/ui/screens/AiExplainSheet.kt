@@ -51,6 +51,7 @@ import com.osler.app.ui.components.HairlineCard
 import com.osler.app.ui.components.IconChip
 import com.osler.app.ui.components.SectionLabel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -117,8 +118,9 @@ fun AiExplainSheet(
             loading = false
             return
         }
-        val hasKey = withContext(Dispatchers.IO) { keyStore.hasKey() }
-        if (!settings.aiConsent || !hasKey) {
+        val consent = withContext(Dispatchers.IO) { settingsStore.settings.first().aiConsent }
+        val hasStoredKey = withContext(Dispatchers.IO) { keyStore.hasKey() }
+        if (!consent || !hasStoredKey) {
             loading = false
             error = null
             answer = null
@@ -126,16 +128,17 @@ fun AiExplainSheet(
         }
         val prompt = req.prompt.take(AiContext.MAX_QUESTION_CHARS)
         val result = withContext(Dispatchers.IO) {
+            val s = settingsStore.settings.first()
             val packCtx = AiContext.build(context, req.folder, req.qid, req.docId)
             val ctx = listOf(packCtx, req.contextJson.takeIf { it.isNotBlank() && packCtx.isBlank() }.orEmpty())
                 .filter { it.isNotBlank() }
                 .joinToString("\n\n")
             val (allKeys, hasSaved) = keyStore.loadKeys() to keyStore.hasKey()
-            val promptText = AiPrompts.activeText(settings)
+            val promptText = AiPrompts.activeText(s)
             AiClient.generateWithFallback(
                 keys = allKeys,
                 hasSavedKeys = hasSaved,
-                model = settings.aiModel,
+                model = s.aiModel,
                 context = ctx,
                 history = emptyList(),
                 question = prompt,
@@ -171,14 +174,20 @@ fun AiExplainSheet(
     val hasKey = remember(req.contextKey) { keyStore.hasKey() }
     val canUseAi = settings.aiConsent && hasKey
 
-    LaunchedEffect(req.contextKey, settings.aiConsent, hasKey) {
-        // Always load cached answer for this context; generate only when missing and configured.
-        runCatching { generate(force = false) }.onFailure { t ->
+    LaunchedEffect(req.contextKey) {
+        // Run once per context. Read settings/key inside generate() to avoid restarts from async settings load.
+        // If cancelled by composition leave, ignore silently (sheet dismissed).
+        try {
+            generate(force = false)
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            // composition left / sheet dismissed; no UI error
+        } catch (t: Throwable) {
+            AppLog.w("AiExplain", "Explain failed", "key=${req.contextKey}: ${t.message}", t)
             error = t.message ?: "AI request failed."
             loading = false
         }
     }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -228,7 +237,7 @@ fun AiExplainSheet(
                 }
                 answer != null -> {
                     item { SectionLabel("Explanation") }
-                    item { HairlineCard(padding = 16.dp) { Text(answer.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = cs.onSurface) } }
+                    item { HairlineCard(padding = 16.dp) { MdText(answer.orEmpty()) } }
                     item {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { scope.launch { generate(force = true) } }) {
