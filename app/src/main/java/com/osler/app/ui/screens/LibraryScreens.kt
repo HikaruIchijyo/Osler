@@ -530,30 +530,28 @@ fun ReaderScreen(
                         },
                     )
                 }
-                if (settings.aiConsent) {
-                    Spacer(Modifier.width(8.dp))
-                    RoundIconButton(
-                        icon = Icons.Rounded.AutoAwesome,
-                        desc = "Ask AI about this article",
-                        onClick = {
-                            val title = ready?.doc?.title?.ifBlank { "Article" } ?: "Article"
-                            aiRequest = AiExplainRequest(
-                                contextKey = "article:$folder:$docId",
-                                contextType = "article",
-                                title = title,
-                                prompt = "Summarize this article and explain the key clinical points.",
-                                folder = folder,
-                                moduleTitle = title,
-                                docId = docId,
-                                contextJson = org.json.JSONObject().apply {
-                                    put("folder", folder)
-                                    put("docId", docId)
-                                    put("title", title)
-                                }.toString(),
-                            )
-                        },
-                    )
-                }
+                Spacer(Modifier.width(8.dp))
+                RoundIconButton(
+                    icon = Icons.Rounded.AutoAwesome,
+                    desc = "Ask AI about this article",
+                    onClick = {
+                        val title = ready?.doc?.title?.ifBlank { "Article" } ?: "Article"
+                        aiRequest = AiExplainRequest(
+                            contextKey = "article:$folder:$docId",
+                            contextType = "article",
+                            title = title,
+                            prompt = "Summarize this article and explain the key clinical points.",
+                            folder = folder,
+                            moduleTitle = title,
+                            docId = docId,
+                            contextJson = org.json.JSONObject().apply {
+                                put("folder", folder)
+                                put("docId", docId)
+                                put("title", title)
+                            }.toString(),
+                        )
+                    },
+                )
                 Spacer(Modifier.width(8.dp))
                 RoundIconButton(
                     icon = Icons.Rounded.Bookmark,
@@ -592,7 +590,8 @@ fun ReaderScreen(
         }
         val d = ready.doc
         val sections = ready.sections
-        val expanded = remember(d.id) { mutableStateMapOf<Int, Boolean>() }
+        val expanded = remember(d.id) { mutableStateMapOf<Int, Boolean>().apply { if (sections.isNotEmpty()) put(0, true) } }
+        val allExpanded = sections.isNotEmpty() && sections.indices.all { expanded[it] == true }
 
         LazyColumn(
             Modifier.fillMaxSize().imePadding(),
@@ -603,12 +602,26 @@ fun ReaderScreen(
                 HairlineCard {
                     Text(d.title, style = MaterialTheme.typography.headlineSmall, color = cs.onSurface)
                     if (sections.isNotEmpty()) {
-                        Text(
-                            "${sections.size} section${if (sections.size == 1) "" else "s"}",
-                            Modifier.padding(top = 6.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
-                        )
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "${sections.size} section${if (sections.size == 1) "" else "s"}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.onSurfaceVariant,
+                            )
+                            Text(
+                                if (allExpanded) "Collapse all" else "Expand all",
+                                modifier = Modifier.clickable {
+                                    val target = !allExpanded
+                                    sections.indices.forEach { expanded[it] = target }
+                                }.padding(horizontal = 8.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.primary,
+                            )
+                        }
                     }
                 }
             }
@@ -620,22 +633,22 @@ fun ReaderScreen(
                 }
             } else {
                 itemsIndexed(sections, key = { i, sec -> "${d.id}-$i-${sec.heading}" }) { i, sec ->
-                    val isExpanded = expanded[i] ?: false
+                    val isExpanded = expanded[i] == true
                     HairlineCard(onClick = { expanded[i] = !isExpanded }) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     sec.heading.ifBlank { "Information" },
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = cs.primary,
+                                    color = if (isExpanded) cs.primary else cs.onSurface,
                                 )
                                 if (!isExpanded && sec.body.isNotBlank()) {
                                     Text(
-                                        sec.body.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().take(90),
+                                        sec.body.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().take(110),
                                         Modifier.padding(top = 4.dp),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = cs.onSurfaceVariant,
-                                        maxLines = 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
@@ -647,14 +660,16 @@ fun ReaderScreen(
                                 modifier = Modifier.size(20.dp),
                             )
                         }
-                        if (isExpanded && sec.body.isNotBlank()) {
-                            Spacer(Modifier.height(8.dp))
-                            HorizontalDivider(color = cs.outlineVariant.fade(0.45f))
-                            Spacer(Modifier.height(8.dp))
-                            HighlightableBody(
-                                sec.body, marks, marking,
-                                onMarks = setMarks,
-                            )
+                        androidx.compose.animation.AnimatedVisibility(visible = isExpanded && sec.body.isNotBlank()) {
+                            Column {
+                                Spacer(Modifier.height(10.dp))
+                                HorizontalDivider(color = cs.outlineVariant.fade(0.45f))
+                                Spacer(Modifier.height(10.dp))
+                                HighlightableBody(
+                                    sec.body, marks, marking,
+                                    onMarks = setMarks,
+                                )
+                            }
                         }
                     }
                 }
