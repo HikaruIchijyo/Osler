@@ -237,7 +237,7 @@ fun AiExplainSheet(
                 }
                 answer != null -> {
                     item { SectionLabel("Explanation") }
-                    item { HairlineCard(padding = 16.dp) { MdText(answer.orEmpty()) } }
+                    item { HairlineCard(padding = 16.dp) { SafeRichText(answer.orEmpty()) } }
                     item {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { scope.launch { generate(force = true) } }) {

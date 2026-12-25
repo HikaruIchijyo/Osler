@@ -545,18 +545,13 @@ fun AiChatScreen(
                 val citedSources = (line.sources + parsedSources).distinctBy { it.url.ifBlank { "${it.folder}/${it.kind}/${it.itemId}" } }
                 val pubmed = if (!line.mine && settings.aiOnlineSources) parsePubMedCitations(displayText) else emptyList()
                 var expanded by remember(line.id) { mutableStateOf(!line.mine) }
-                HairlineCard(
-                    tint = if (line.mine) cs.primary.copy(alpha = 0.06f) else null,
-                ) {
+                HairlineCard {
                     Row(
                         Modifier.fillMaxWidth().clickable(enabled = line.mine) { expanded = !expanded },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.weight(1f)) {
-                            SectionLabel(
-                                if (line.mine) "You" else "Osler AI",
-                                tone = if (line.mine) com.osler.app.data.Tone.Neutral else com.osler.app.data.Tone.Violet,
-                            )
+                            SectionLabel(if (line.mine) "You" else "Osler AI")
                         }
                         if (line.mine) {
                             Icon(
